@@ -147,7 +147,7 @@ export default async function ClientDetailPage({
               action={
                 <div className="flex gap-1.5">
                   <AddRefundDialog kind="client" id={id} />
-                  <AddClientPaymentDialog clientId={id} projects={projects} />
+                  <AddClientPaymentDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} />
                 </div>
               }
             >

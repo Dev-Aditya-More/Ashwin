@@ -117,7 +117,7 @@ export default async function VendorDetailPage({
             <Section title="Payments Made" action={
                 <div className="flex gap-1.5">
                   <AddRefundDialog kind="vendor" id={id} />
-                  <AddVendorPaymentDialog vendorId={id} />
+                  <AddVendorPaymentDialog vendorId={id} balance={Number(balance.balance) || 0} />
                 </div>
               }>
               <Table>

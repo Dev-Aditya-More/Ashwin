@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { PaymentModeSelect, ProjectSelect } from "@/components/admin/dialogs/shared";
+import { AmountWithBalance, PaymentModeSelect, ProjectSelect } from "@/components/admin/dialogs/shared";
 import { VendorBillFields } from "@/components/admin/dialogs/VendorBillFields";
 import {
   createVendorRecord,
@@ -138,7 +138,7 @@ export function EditVendorBillDialog({
   );
 }
 
-export function AddVendorPaymentDialog({ vendorId }: { vendorId: string }) {
+export function AddVendorPaymentDialog({ vendorId, balance = 0 }: { vendorId: string; balance?: number }) {
   return (
     <FormDialog
       trigger={
@@ -151,10 +151,7 @@ export function AddVendorPaymentDialog({ vendorId }: { vendorId: string }) {
       submitLabel="Add Payment"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="amount">Amount (₹)</Label>
-          <Input id="amount" name="amount" type="number" min="0" step="0.01" required />
-        </div>
+        <AmountWithBalance balance={balance} />
         <div className="space-y-1.5">
           <Label htmlFor="payment_date">Date</Label>
           <Input id="payment_date" name="payment_date" type="date" defaultValue={today()} max={endOfCurrentMonth()} />

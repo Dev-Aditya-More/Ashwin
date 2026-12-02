@@ -79,12 +79,20 @@ const FONT = "'Segoe UI',Calibri,'Helvetica Neue',Helvetica,Arial,sans-serif";
  */
 const GHOLE = "Ghole Complex, Near Mhaske Petrol Pump, Beed Bypass Road";
 const COMPANY = {
-  enterprises: { shop: "Shop No. 10", address: `${GHOLE}, Satara Parisar, Chh. Sambhajinagar - 431010`, phone: "9822990577", email: "ashwin.enterrprises@gmail.com" },
-  arnav: { shop: "Shop No. 8-9", address: `${GHOLE}, Chh. Sambhajinagar - 431002`, phone: "9665343737", email: "arnavglassservices@gmail.com" },
-  ashwin: { shop: "Shop No. 10", address: `${GHOLE}, Satara Parisar, Chh. Sambhajinagar - 431010`, phone: "9822990577", email: "vikas@ashwin.world" },
+  enterprises: { name: "ASHWIN ENTERPRISES", shop: "Shop No. 10", address: `${GHOLE}, Satara Parisar, Chh. Sambhajinagar - 431010`, phone: "9822990577", email: "ashwin.enterrprises@gmail.com" },
+  arnav: { name: "ARNAV GLASS SERVICES", shop: "Shop No. 8-9", address: `${GHOLE}, Chh. Sambhajinagar - 431002`, phone: "9665343737", email: "arnavglassservices@gmail.com" },
+  ashwin: { name: "ASHWIN", shop: "Shop No. 10", address: `${GHOLE}, Satara Parisar, Chh. Sambhajinagar - 431010`, phone: "9822990577", email: "vikas@ashwin.world" },
 };
 const companyFor = (workType: unknown) => (isFeeWork(workType) ? COMPANY.ashwin : COMPANY.enterprises);
 const GSTIN = "27AEGPT6645A1ZF";
+
+/** Bank account each issuer is paid into (same accounts as on the Tax Invoice / Bill of Supply). */
+const BANK = {
+  enterprises: "Account Name: ASHWIN ENTERPRISES<br>Bank: ICICI BANK LIMITED, AURANGABAD<br>Account No.: 110505002754<br>IFSC: ICIC0006970<br>UPI ID: ashwinenterprises@icici",
+  arnav: "Account Name: ARNAV GLASS SERVICES<br>Bank: HDFC Bank Ltd., Beed Bypass Road, Chh. Sambhajinagar<br>Account No.: 50200061793113<br>IFSC: HDFC0009426",
+  ashwin: "Account Name: Vikas Karbhrai Thokal<br>Bank: SBI, Satara Parisar Branch, Beed Bypass Road, Chh. Sambhajinagar<br>Account No.: 30705278225<br>IFSC: SBIN0021138",
+};
+const bankFor = (workType: unknown) => (isFeeWork(workType) ? BANK.ashwin : BANK.enterprises);
 
 /** A4 height minus the 12.7 mm margin spacers repeated on every page. */
 const PIN_PAGE = { content: ".page", spacer: ".spacer", usableMm: 297 - 25.4, repeat: ".items thead", widthMm: 210 };
@@ -173,7 +181,8 @@ const DIVINE_QUOTE_CSS = `.dvq .qrow{display:flex;justify-content:space-between;
 .dvq .terms-heading{color:var(--ac);border-bottom-color:var(--ac)}.dvq .address{border-top:2px solid var(--ac)}.dvq .thankyou{color:var(--ac2)}.dvq .to{line-height:1.6;font-size:10px}.dvq .to b.pn{color:var(--ac2);font-size:14px;line-height:1.5}
 .ise .dvh{height:27mm;margin-bottom:2mm}.ise .dvb{border-radius:0 0 10mm 0}.ise .dvl{width:30mm;height:13mm;left:3mm;top:3mm}.ise .dvg{left:3mm;bottom:2.5mm;font-size:8.5px;line-height:1.4}.ise .dvo{height:16mm;border-radius:8mm 0 0 8mm;left:26%}.ise .dvt{font-size:20px;bottom:1mm}
 .ise .qrow{margin-bottom:3mm}.ise .qmeta{font-size:9.5px}
-.ise .charges td,.ise .summary .words{border-color:#888}.ise .charges .grand td{background:var(--ac);color:#fff}.ise .address{margin-top:6px}`;
+.ise .charges td,.ise .summary .words{border-color:#888}.ise .charges .grand td{background:var(--ac);color:#fff}.ise .address{margin-top:6px}
+.ise .dvg{font-size:9px}.ise .dvo{font-size:9px}`;
 
 export function printQuotationOrEstimate(
   kind: "quotation" | "estimate",
@@ -214,26 +223,31 @@ export function printQuotationOrEstimate(
 
   const charges = quote ? null : chargesTable(d);
   const summary = charges
-    ? `<div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}</div>${charges.html}</div>`
+    ? `<div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}<div class="bank"><b>Bank Details:</b><br>${bankFor(d.workType)}</div></div>${charges.html}</div>`
     : "";
   const sign = `<div class="forco"><b>For</b> ${brandLogo(d.workType, "forlogo")}<div class="signgap"></div>Authorised Signatory</div>`;
-  const footer = `<div class="address">${companyAddress(d.workType)}</div>`;
+  const footer = "";
   const estimateBottom = quote
     ? ""
     : `<div class="tail">${summary}<div class="esign"><div class="receiver">Client’s Signature: ______________________</div>${sign}</div>${footer}</div>`;
   const toExtra = !quote && d.workType ? [`Work: ${esc(d.workType)}`] : [];
 
   const title = docTitle(d.client, (quote ? "Q-" : "E-") + d.no);
-  // Divine layout is for the Tax Invoice only for now. To bring it back here, restore the next line and delete the one after it.
-  // const divine = getPrintTheme().invoiceLayout === "divine";
-  const divine = false;
-  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 ${quote ? "portrait" : "landscape"};margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:9px;--ink:#333;--c-title:#000;--c-client:#1B2A6B;--c-co:#000}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
-.page{min-height:264mm;display:flex;flex-direction:column}.isq .page{min-height:0}.ise .page{min-height:183mm}.ise .frame>thead>tr>td{height:8mm}.ise .frame>tfoot>tr>td{height:11mm}.ise .top{margin:0 0 6px}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0 8px}
+  // Same look as the Tax Invoice (Settings → Print): Divine coloured header, or the classic boxed letterhead.
+  const divine = getPrintTheme().invoiceLayout === "divine";
+  const co = companyFor(d.workType);
+  const docName = quote ? "QUOTATION" : "ESTIMATE";
+  const classicHead = `<table class="hd2"><tr><td class="lg">${brandLogo(d.workType, "hlogo")}</td><td class="co"><div class="fn">${esc(co.name)}</div>${esc(co.shop)}, ${esc(co.address)}<br>Phone: ${esc(co.phone)} · Email: ${esc(co.email)}<br><b>GSTIN: ${GSTIN}</b></td><td class="mt"><div class="dtitle">${docName}</div><b>${quote ? "Quotation" : "Estimate"} No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}</td></tr></table>`;
+  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 ${quote ? "portrait" : "landscape"};margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:${quote ? 10 : 11.5}px;--ink:#333;--c-title:#000;--c-client:#1B2A6B;--c-co:#000}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
+.page{min-height:264mm;display:flex;flex-direction:column}.isq .page{min-height:0}.ise .page{min-height:184mm}.ise .top{margin:0 0 6px}
+.hd2{width:100%;border-collapse:collapse;margin-bottom:6px}.hd2 td{border:1px solid #555;padding:4px 8px;vertical-align:middle}.hd2 .lg{width:20%;text-align:center}.hd2 .co{line-height:1.45}.hd2 .co .fn{font-size:1.3em;font-weight:bold;color:var(--c-title)}.hd2 .mt{width:24%;line-height:1.7;white-space:nowrap}.dtitle{font-weight:bold;font-size:1.6em;letter-spacing:.5px;text-decoration:underline;margin-bottom:2px;color:var(--c-title)}.hlogo{width:120px;height:auto;max-height:60px;object-fit:contain}.hlogo.sq{width:auto;height:66px;max-height:66px}
+.ise .to{line-height:1.45}.ise .signgap{height:30px}
+.summary .bank{margin-top:6px;padding-top:5px;border-top:1px dashed #999;line-height:1.45}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0 8px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;margin:3mm 0 12px}.logo{width:140px;height:auto;object-fit:contain;margin-top:5mm}.logo.sq{width:auto;height:96px;margin-top:2mm}
 .meta{text-align:right;line-height:1.7}.isq .meta h2{font-size:16px}.isq .meta b{min-width:30px}.meta b{display:inline-block;min-width:66px;text-align:left}.meta h2{font-size:21px;margin:0 0 5px;text-decoration:underline;color:var(--c-title)}
 .to{line-height:1.6;margin:6px 0 12px;color:var(--c-client)}.to{font-size:10px}.to b.pn{font-size:14px;line-height:1.5}.intro{line-height:1.45;margin:0 0 10px}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px;align-items:stretch}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
-.charges{width:300px;border-collapse:collapse;flex:0 0 300px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:center;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
+.charges{width:300px;border-collapse:collapse;flex:0 0 300px}.ise .charges{width:340px;flex-basis:340px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:center;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
 .esign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px}.receiver{white-space:nowrap}
 .forco{text-align:right;line-height:13px}.forco b{color:var(--c-co)}.forlogo{height:28px;width:auto;vertical-align:middle;margin-left:3px}.forlogo.sq{height:40px}.signgap{height:40px}
 .address{text-align:center;border-top:1px solid #777;padding-top:5px;margin-top:8px;line-height:1.4}
@@ -243,13 +257,13 @@ export function printQuotationOrEstimate(
 ${divine ? DIVINE_QUOTE_CSS : ""}@media print{.tail,.bottom,.summary{break-inside:avoid}}</style></head><body class="${quote ? "isq" : "ise"}${divine ? " dvq" : ""}"><table class="frame"><thead><tr><td></td></tr></thead><tbody><tr><td><div class="page">${
     divine
       ? `${divineHeaderHtml(companyFor(d.workType), d.workType, quote ? "Quotation" : "Estimate")}<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div><div class="qmeta"><div><b>${quote ? "Quotation" : "Estimate"} No.:</b> ${esc(d.no)}</div><div><b>Date:</b> ${esc(fmtDate(d.date))}</div></div></div>`
-      : `<div class="top">${brandLogo(d.workType, "logo")}<div class="meta"><h2>${quote ? "QUOTATION" : "ESTIMATE"}</h2><b>${quote ? "Q." : "Estimate"} No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}</div></div><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>`
+      : `${classicHead}<div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>`
   }${quote ? `<p class="intro">With reference to your requirement, we are pleased to submit our quotation for the proposed work at the above-mentioned site. This quotation includes supply and installation with all necessary materials as per the agreed terms.</p>` : ""}${itemsTable}${estimateBottom}</div></td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>${quote ? `<div class="bottom"><div class="quoteFooterTerms">${quoteTerms(d.terms)}${sign}</div><div class="quoteSignatures"><div class="receiver">Receiver’s Signature: __________________________</div></div><div class="thankyou">Thank you for your business. We look forward to working with you.</div>${footer}</div>` : ""}</body></html>`;
   // Quotation: its fixed footer takes 68 mm of every page; estimate: the footer is part of the page flow.
   printHtmlInFrame(html, {
     title,
     widthMm: quote ? 210 : 297,
-    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - 68 : 210 - 19, repeat: ".items thead", widthMm: quote ? 210 : 297, shrink: quote ? undefined : ".it.fit" },
+    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - 68 : 210 - 25.4, repeat: ".items thead", widthMm: quote ? 210 : 297, shrink: quote ? undefined : ".it.fit" },
   });
 }
 

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { PaymentModeSelect, ProjectSelect } from "@/components/admin/dialogs/shared";
+import { AmountWithBalance, PaymentModeSelect, ProjectSelect } from "@/components/admin/dialogs/shared";
 import {
   createClientRecord,
   updateClientRecord,
@@ -202,9 +202,12 @@ export function EditClientWorkDialog({
 export function AddClientPaymentDialog({
   clientId,
   projects,
+  balance = 0,
 }: {
   clientId: string;
   projects: ProjectOption[];
+  /** Work billed minus payments so far, shown in a popup on the amount field. */
+  balance?: number;
 }) {
   return (
     <FormDialog
@@ -218,10 +221,7 @@ export function AddClientPaymentDialog({
       submitLabel="Add Payment"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="amount">Amount (₹)</Label>
-          <Input id="amount" name="amount" type="number" min="0" step="0.01" required />
-        </div>
+        <AmountWithBalance balance={balance} receiving />
         <div className="space-y-1.5">
           <Label htmlFor="payment_date">Date</Label>
           <Input id="payment_date" name="payment_date" type="date" defaultValue={today()} max={endOfCurrentMonth()} />

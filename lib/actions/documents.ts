@@ -209,10 +209,30 @@ export async function listQuotations(): Promise<{ rows: Quotation[]; setup: bool
   };
 }
 
-/** Adds each estimate's client's net payments so far (printed as "Advance Received"). */
+/**
+ * Adds the advance each estimate can show: only the client's money still left over with us - net payments
+ * minus all their OTHER work (a Detail Sheet's own ledger entry is not counted against itself). E.g. a client
+ * with ₹37,000 unused credit gets an ₹8,30,000 estimate showing Advance ₹37,000, not everything they ever paid.
+ */
 async function withPaid(supabase: Awaited<ReturnType<typeof createClient>>, rows: Estimate[]): Promise<Estimate[]> {
-  const net = await netPaidByClient(supabase, [...new Set(rows.map((r) => r.client_id))]);
-  return rows.map((r) => ({ ...r, paid: Math.max(0, Math.round((net.get(r.client_id) ?? 0) * 100) / 100) }));
+  const ids = [...new Set(rows.map((r) => r.client_id))];
+  const [net, { data: work }] = await Promise.all([
+    netPaidByClient(supabase, ids),
+    ids.length
+      ? supabase.from("client_work").select("id, client_id, amount").in("client_id", ids)
+      : Promise.resolve({ data: [] as { id: string; client_id: string; amount: number }[] }),
+  ]);
+  const workByClient = new Map<string, number>();
+  const workById = new Map<string, number>();
+  for (const w of (work ?? []) as { id: string; client_id: string; amount: number }[]) {
+    workByClient.set(w.client_id, (workByClient.get(w.client_id) ?? 0) + Number(w.amount));
+    workById.set(w.id, Number(w.amount));
+  }
+  return rows.map((r) => {
+    const own = r.client_work_id ? workById.get(r.client_work_id) ?? 0 : 0;
+    const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own);
+    return { ...r, paid: Math.max(0, Math.round(credit * 100) / 100) };
+  });
 }
 
 /** Net payments per client (refunds subtracted), the source of every document's "Advance Received". */
