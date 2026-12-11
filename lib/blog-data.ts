@@ -90,7 +90,7 @@ export const posts: BlogPost[] = [
         heading: "4. Jali doors you can close",
         body: [
           "If the pooja area is in the living room and you want to close it when guests visit, jali doors are the answer. They hide the clutter but keep the diya visible through the pattern.",
-          "We built this double-door unit with a jali panel above and below and glass in the middle.",
+          "We built this double-door unit with carved jali panels, so the diya still glows through when the doors are shut.",
         ],
         image: { photo: "pooja-jali-04", caption: "Double jali doors with a carved panel above" },
       },
@@ -374,11 +374,11 @@ export const posts: BlogPost[] = [
       {
         heading: "Wardrobes: where you can have fun",
         body: [
-          "Wardrobes get far less abuse than kitchens, so this is the place for two-tone designs, grooves, glass display sections and glossy finishes.",
+          "Wardrobes get far less abuse than kitchens, so this is the place for two-tone designs, grooves, open display sections and glossy finishes.",
         ],
         gallery: [
           { photo: "wardrobe-01", caption: "Grey and white sliding wardrobe with line detailing" },
-          { photo: "wardrobe-05", caption: "Dark gloss wardrobe with glass display section" },
+          { photo: "wardrobe-05", caption: "Dark gloss wardrobe with a display section" },
           { photo: "wardrobe-03", caption: "White and textured-grey sliding wardrobe" },
           { photo: "wardrobe-02", caption: "Grooved white shutters with a contrast loft" },
         ],

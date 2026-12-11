@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
 import { GALLERY_CATEGORIES, GALLERY_IMAGES } from "@/lib/gallery-data";
+import { SaveButton } from "@/components/saved/SaveButton";
 
 type Props = {
   /** Full portfolio pages (/portfolio, /portfolio/<category>): chips are real links and the grid pages in. */
@@ -137,17 +138,19 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
           className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5 md:gap-6"
         >
           {shown.map((img, index) => (
-            <motion.button
-              type="button"
+            <motion.div
               key={img.src}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, delay: (index % PAGE) * 0.04 }}
-              onClick={() => setSelected(index)}
-              className="group relative overflow-hidden cursor-pointer rounded-lg sm:rounded-xl card-lift text-left"
-              aria-label={`Open ${labelOf(img.category)} photo`}
+              className="group relative overflow-hidden rounded-lg sm:rounded-xl card-lift"
             >
-              <div className="relative w-full aspect-[4/5] sm:aspect-[3/4] md:aspect-[4/3] lg:aspect-[5/4]">
+              <button
+                type="button"
+                onClick={() => setSelected(index)}
+                aria-label={`Open ${labelOf(img.category)} photo`}
+                className="relative block w-full aspect-[4/5] sm:aspect-[3/4] md:aspect-[4/3] lg:aspect-[5/4] cursor-pointer text-left"
+              >
                 <Image
                   src={img.src}
                   alt={`${altOf(img.category)} – Ashwin Creations, Chhatrapati Sambhajinagar (photo ${index + 1})`}
@@ -158,8 +161,9 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
                 <span className="pointer-events-none absolute left-2 bottom-2 sm:left-3 sm:bottom-3 rounded-full bg-black/55 backdrop-blur px-2.5 py-1 text-[10px] sm:text-xs text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition">
                   {labelOf(img.category)}
                 </span>
-              </div>
-            </motion.button>
+              </button>
+              <SaveButton src={img.src} className="absolute top-2 right-2 sm:top-3 sm:right-3" />
+            </motion.div>
           ))}
         </motion.div>
 
@@ -227,8 +231,11 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
                 className="mx-auto w-auto h-auto max-h-[80vh] max-w-full object-contain rounded-lg shadow-2xl"
                 priority
               />
-              <div className="mt-3 flex items-center justify-between text-white/85 text-xs sm:text-sm">
-                <span>{labelOf(current.category)}</span>
+              <div className="mt-3 flex items-center justify-between gap-3 text-white/85 text-xs sm:text-sm">
+                <span className="flex items-center gap-3">
+                  <SaveButton src={current.src} size="lg" />
+                  {labelOf(current.category)}
+                </span>
                 <span>
                   {selected + 1} / {images.length}
                 </span>

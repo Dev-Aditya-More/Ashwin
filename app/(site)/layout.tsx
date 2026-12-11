@@ -4,6 +4,7 @@ import "../globals.css";
 import Navbar from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import WhatsAppFloat from "@/components/ui/WhatsappFloat";
+import SavedTray from "@/components/saved/SavedTray";
 import SmoothScroll from "@/components/ui/SmoothScroll";
 import JsonLd from "@/components/seo/JsonLd";
 import LeadClickTracker from "@/components/seo/LeadClickTracker";
@@ -132,6 +133,7 @@ export default function RootLayout({
         {children}
         <Footer />
         <WhatsAppFloat />
+        <SavedTray />
       </body>
     </html>
   );

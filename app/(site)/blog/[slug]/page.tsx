@@ -6,6 +6,7 @@ import JsonLd from "@/components/seo/JsonLd";
 import { SITE_URL, BUSINESS, BUSINESS_ID } from "@/lib/seo";
 import { posts, getPost, photoSrc, readMinutes, type BlogPhoto } from "@/lib/blog-data";
 import { GALLERY_IMAGES } from "@/lib/gallery-data";
+import { SaveButton } from "@/components/saved/SaveButton";
 
 const size = (photo: string) => {
   const img = GALLERY_IMAGES.find((g) => g.src === photoSrc(photo));
@@ -48,7 +49,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 function Figure({ p, sizes, priority = false }: { p: BlogPhoto; sizes: string; priority?: boolean }) {
   const { width, height } = size(p.photo);
   return (
-    <figure>
+    <figure className="relative">
       <a href={photoSrc(p.photo)} target="_blank" rel="noopener" className="block overflow-hidden rounded-xl card-lift">
         <Image
           src={photoSrc(p.photo)}
@@ -60,6 +61,7 @@ function Figure({ p, sizes, priority = false }: { p: BlogPhoto; sizes: string; p
           className="w-full h-auto max-h-[560px] object-cover transition-transform duration-500 hover:scale-[1.02]"
         />
       </a>
+      <SaveButton src={photoSrc(p.photo)} className="absolute top-3 right-3" />
       <figcaption className="mt-2 text-xs sm:text-sm text-[#777] italic">{p.caption}</figcaption>
     </figure>
   );
