@@ -7,7 +7,7 @@ export default function SocialLinks() {
   return (
     <div className="flex items-center gap-6">
       <a
-        href="https://instagram.com/ashwin_design"
+        href="https://www.instagram.com/ashwin__creations/"
         target="_blank"
         rel="noopener noreferrer"
         className="text-black/50 hover:text-[var(--brand)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(129,60,149,0.6)]"
@@ -16,7 +16,7 @@ export default function SocialLinks() {
       </a>
 
       <a
-        href="https://www.facebook.com/share/1BFHGWXmxF/?mibextid=wwXIfr"
+        href="https://www.facebook.com/1040255155841760?ref=PROFILE_EDIT_xav_ig_profile_page_web"
         target="_blank"
         rel="noopener noreferrer"
         className="text-black/50 hover:text-[var(--brand)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(129,60,149,0.6)]"
@@ -25,7 +25,7 @@ export default function SocialLinks() {
       </a>
 
       <a
-    href="https://mail.google.com/mail/?view=cm&to=vikas@ashwin.world"
+    href="https://mail.google.com/mail/?view=cm&to=vikas@ashwincreations.com"
     target="_blank"
     className="text-black/50 hover:text-[var(--brand)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(129,60,149,0.6)]"
   >

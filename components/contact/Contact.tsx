@@ -118,10 +118,10 @@ export default function Contact() {
                 Email
               </p>
               <a
-                href="mailto:vikas@ashwin.world"
+                href="mailto:vikas@ashwincreations.com"
                 className="font-sans text-base sm:text-lg md:text-xl text-[#111111] tracking-wide hover:text-[var(--brand)] transition"
               >
-                vikas@ashwin.world
+                vikas@ashwincreations.com
               </a>
             </motion.div>
 
@@ -290,7 +290,6 @@ export default function Contact() {
                     <option>Architectural Design</option>
                     <option>Interior Design</option>
                     <option>Site Execution</option>
-                    <option>Glass Work</option>
                     <option>Complete Project</option>
                   </select>
                 </div>

@@ -5,16 +5,16 @@ import { SITE_URL, BUSINESS, OG_IMAGE } from "@/lib/seo";
 import { services } from "@/lib/services-data";
 
 export const metadata: Metadata = {
-  title: "Interior, Architecture & Glass Services in Sambhajinagar (Aurangabad)",
+  title: "Interior Design & Architecture Services in Sambhajinagar (Aurangabad)",
   description:
-    "Interior design, architecture, civil planning, landscape, space planning, glass work and site execution in Chhatrapati Sambhajinagar (Aurangabad) — all under one roof at Ashwin.",
+    "Interior design, architecture, civil planning, landscape, space planning and site execution in Chhatrapati Sambhajinagar (Aurangabad) — all under one roof at Ashwin.",
   alternates: {
     canonical: `${SITE_URL}/services`,
   },
   openGraph: {
     title: `Services in Sambhajinagar (Aurangabad) | ${BUSINESS.name}`,
     description:
-      "Interior design, architecture, civil planning, glass work and site execution in Chhatrapati Sambhajinagar (Aurangabad).",
+      "Interior design, architecture, civil planning and site execution in Chhatrapati Sambhajinagar (Aurangabad).",
     url: `${SITE_URL}/services`,
     images: [OG_IMAGE],
   },

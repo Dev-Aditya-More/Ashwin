@@ -2,13 +2,13 @@
 // Google cross-checks these against the Google Business Profile, so keep them
 // identical to what's listed there.
 
-export const SITE_URL = "https://ashwin.world";
+export const SITE_URL = "https://ashwincreations.com";
 
 export const BUSINESS = {
   name: "Ashwin",
-  alternateNames: ["Ashwin Interiors", "Ashwin Enterprises", "Ashwin Glass"],
+  alternateNames: ["Ashwin Creations", "Ashwin Interiors", "Ashwin Enterprises"],
   phone: "+919822990577",
-  email: "vikas@ashwin.world",
+  email: "vikas@ashwincreations.com",
   foundingYear: "2016",
   address: {
     streetAddress:
@@ -21,8 +21,8 @@ export const BUSINESS = {
   // Approximate — replace with the exact pin from the Google Business Profile.
   geo: { latitude: 19.8762, longitude: 75.3433 },
   sameAs: [
-    "https://instagram.com/ashwin_design",
-    "https://www.facebook.com/share/1BFHGWXmxF/",
+    "https://www.instagram.com/ashwin__creations/",
+    "https://www.facebook.com/1040255155841760?ref=PROFILE_EDIT_xav_ig_profile_page_web",
   ],
 };
 
@@ -60,7 +60,7 @@ export const businessJsonLd = {
   foundingDate: BUSINESS.foundingYear,
   priceRange: "₹₹₹",
   description:
-    "Interior design, architectural design, civil planning, glass work and site execution in Chhatrapati Sambhajinagar (Aurangabad), Maharashtra. Established 2016.",
+    "Interior design, architectural design, civil planning and site execution in Chhatrapati Sambhajinagar (Aurangabad), Maharashtra. Established 2016.",
   address: { "@type": "PostalAddress", ...BUSINESS.address },
   geo: { "@type": "GeoCoordinates", ...BUSINESS.geo },
   areaServed: AREA_SERVED,
@@ -70,7 +70,6 @@ export const businessJsonLd = {
     "Civil planning",
     "Landscape design",
     "Space planning",
-    "Glass work",
     "Site execution",
   ],
   openingHoursSpecification: [
@@ -96,7 +95,7 @@ export const websiteJsonLd = {
   "@type": "WebSite",
   "@id": `${SITE_URL}/#website`,
   name: BUSINESS.name,
-  alternateName: [...BUSINESS.alternateNames, "ashwin.world"],
+  alternateName: [...BUSINESS.alternateNames, "ashwincreations.com"],
   url: SITE_URL,
   publisher: { "@id": BUSINESS_ID },
 };

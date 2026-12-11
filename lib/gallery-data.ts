@@ -6,7 +6,7 @@ export const GALLERY_CATEGORIES: GalleryCategory[] = [
   { slug: "living-room", label: "Living Rooms", blurb: "Sofa sets, centre tables, cove lighting and complete living spaces" },
   { slug: "bedroom", label: "Bedrooms", blurb: "Beds with upholstered headboards, side tables, dressers and ceilings" },
   { slug: "kitchen", label: "Kitchens & Dining", blurb: "Modular kitchens, acrylic shutters and dining setups" },
-  { slug: "wardrobe", label: "Wardrobes & Storage", blurb: "Sliding and hinged wardrobes, lofts and glass-front storage" },
+  { slug: "wardrobe", label: "Wardrobes & Storage", blurb: "Sliding and hinged wardrobes, lofts and display storage" },
   { slug: "tv-unit", label: "TV Units & Feature Walls", blurb: "TV units, wall panelling, wallpaper and cladding" },
   { slug: "pooja-jali", label: "Pooja Units & Jali Work", blurb: "Mandir units, CNC jali partitions and backlit panels" },
   { slug: "curtains", label: "Curtains & Blinds", blurb: "Curtains, sheers and roman blinds" },

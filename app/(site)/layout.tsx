@@ -30,7 +30,7 @@ const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 const DEFAULT_TITLE =
   "Interior Designer & Architect in Sambhajinagar (Aurangabad) | Ashwin";
 const DEFAULT_DESCRIPTION =
-  "Ashwin — interior design, architecture, civil planning, glass work and site execution in Chhatrapati Sambhajinagar (Aurangabad) since 2016. Call +91 98229 90577.";
+  "Ashwin — interior design, architecture, civil planning and site execution in Chhatrapati Sambhajinagar (Aurangabad) since 2016. Call +91 98229 90577.";
 
 /* ✅ VIEWPORT — must be separate from metadata in Next.js 14+ */
 export const viewport: Viewport = {

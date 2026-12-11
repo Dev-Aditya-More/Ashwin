@@ -1,9 +1,10 @@
 import { MetadataRoute } from "next";
 import { services } from "@/lib/services-data";
 import { posts } from "@/lib/blog-data";
+import { SITE_URL } from "@/lib/seo";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = "https://ashwin.world";
+  const baseUrl = SITE_URL;
   const lastModified = new Date("2026-11-29");
 
   return [

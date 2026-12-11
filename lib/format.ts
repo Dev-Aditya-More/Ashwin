@@ -34,7 +34,7 @@ export function getGreeting(): string {
   return "Good Evening!";
 }
 
-/** "vikas@ashwin.world" -> "Vikas" - for a compact "added by" tag. */
+/** "vikas@ashwincreations.com" -> "Vikas" - for a compact "added by" tag. */
 export function shortName(email: string): string {
   const local = email.split("@")[0] ?? email;
   return local.charAt(0).toUpperCase() + local.slice(1);

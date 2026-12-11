@@ -96,10 +96,10 @@ export default function Footer() {
             </li>
             <li>
               <a
-                href="mailto:vikas@ashwin.world"
+                href="mailto:vikas@ashwincreations.com"
                 className="hover:text-[var(--brand)]"
               >
-                vikas@ashwin.world
+                vikas@ashwincreations.com
               </a>
             </li>
             <li className="text-xs leading-relaxed text-[#777777]">
