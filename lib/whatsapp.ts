@@ -10,7 +10,7 @@ const moneyText = (n: number) =>
  * nothing relevant to say (settled account, no relevant transaction) - in
  * that case no message is opened, same as the original ASHWIN software.
  *
- * Civil/Interior clients sign as ASHWIN, Glass/Aluminium/UPVC clients and all
+ * Civil/Interior clients sign as ASHWIN CREATIONS, Glass/Aluminium/UPVC clients and all
  * vendors/labour sign as ASHWIN ENTERPRISES.
  */
 export function buildWhatsappMessage(contact: WhatsappContact): string | null {
@@ -18,7 +18,7 @@ export function buildWhatsappMessage(contact: WhatsappContact): string | null {
   const amt = moneyText(tx?.amount ?? 0);
   const ref = String(tx?.note ?? "").trim();
   const refLine = ref ? `\nReference: ${ref}` : "";
-  const brand = category === "Client" ? contact.brand ?? "ASHWIN" : "ASHWIN ENTERPRISES";
+  const brand = category === "Client" ? contact.brand ?? "ASHWIN CREATIONS" : "ASHWIN ENTERPRISES";
 
   if (category === "Client") {
     if (tx?.kind === "received") {

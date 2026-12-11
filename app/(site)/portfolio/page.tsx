@@ -1,6 +1,7 @@
 import Link from "next/link";
+import Image from "next/image";
 import Projects from "@/components/projects/Projects";
-import { GALLERY_IMAGES } from "@/lib/gallery-data";
+import { GALLERY_CATEGORIES, GALLERY_IMAGES } from "@/lib/gallery-data";
 import { services } from "@/lib/services-data";
 import type { Metadata } from "next";
 import JsonLd from "@/components/seo/JsonLd";
@@ -9,14 +10,14 @@ import { SITE_URL, BUSINESS, BUSINESS_ID, OG_IMAGE } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Interior & Architecture Projects in Sambhajinagar (Aurangabad)",
   description:
-    "Photos of completed interior and architectural projects by Ashwin in Chhatrapati Sambhajinagar (Aurangabad) — homes, flats, offices and commercial spaces since 2016.",
+    "Photos of completed interior and architectural projects by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad) — homes, flats, offices and commercial spaces since 2016.",
   alternates: {
     canonical: `${SITE_URL}/portfolio`,
   },
   openGraph: {
     title: `Portfolio | ${BUSINESS.name}`,
     description:
-      "Completed interior and architectural projects by Ashwin in Chhatrapati Sambhajinagar (Aurangabad).",
+      "Completed interior and architectural projects by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad).",
     url: `${SITE_URL}/portfolio`,
     images: [OG_IMAGE],
   },
@@ -26,13 +27,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function PortfolioPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
-}) {
-  const { category } = await searchParams;
-
+export default function PortfolioPage() {
   return (
     <main className="pt-24 pb-16 px-4 sm:px-6 md:px-10">
       <JsonLd
@@ -56,7 +51,7 @@ export default async function PortfolioPage({
           "@type": "CollectionPage",
           name: `Portfolio | ${BUSINESS.name}`,
           description:
-            "Interior and architectural projects by Ashwin in Chhatrapati Sambhajinagar (Aurangabad).",
+            "Interior and architectural projects by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad).",
           url: `${SITE_URL}/portfolio`,
           about: { "@id": BUSINESS_ID, name: BUSINESS.name },
         }}
@@ -73,8 +68,39 @@ export default async function PortfolioPage({
         </p>
         <span className="block w-12 h-[2px] bg-[var(--gold)] mx-auto mt-5"></span>
       </div>
-      {/* Projects Grid */}
-      <Projects isFullPage initialCategory={typeof category === "string" ? category : undefined} />
+
+      {/* Browse by room — one card per category page */}
+      <div className="max-w-7xl mx-auto mb-4">
+        <h2 className="font-serif text-xl sm:text-2xl text-[#111] mb-5">Browse by room</h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
+          {GALLERY_CATEGORIES.map((c) => {
+            const imgs = GALLERY_IMAGES.filter((img) => img.category === c.slug);
+            return (
+              <Link
+                key={c.slug}
+                href={`/portfolio/${c.slug}`}
+                className="group relative block overflow-hidden rounded-lg sm:rounded-xl card-lift aspect-[4/3]"
+              >
+                <Image
+                  src={imgs[0].src}
+                  alt={c.photoAlt}
+                  fill
+                  sizes="(max-width: 768px) 50vw, 25vw"
+                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                <span className="absolute left-3 right-3 bottom-3 text-white">
+                  <span className="block font-serif text-base sm:text-lg leading-tight">{c.label}</span>
+                  <span className="block text-[11px] sm:text-xs text-white/75">{imgs.length} photos &rarr;</span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* All photos */}
+      <Projects isFullPage />
 
       {/* Cross-links */}
       <div className="max-w-7xl mx-auto mt-16 text-center">

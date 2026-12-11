@@ -24,7 +24,7 @@ export default function Contact() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = [
-      `Hi Ashwin, I'd like to make an enquiry.`,
+      `Hi Ashwin Creations, I'd like to make an enquiry.`,
       `*Name:* ${form.name}`,
       form.phone ? `*Phone:* ${form.phone}` : null,
       form.email ? `*Email:* ${form.email}` : null,

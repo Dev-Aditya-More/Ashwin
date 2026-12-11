@@ -29,7 +29,7 @@ export default function About() {
             >
               <Image
                 src="/gallery/living-room-01.jpeg"
-                alt="Living room interior designed by Ashwin in Chhatrapati Sambhajinagar (Aurangabad)"
+                alt="Living room interior designed by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad)"
                 fill
                 className="object-cover grayscale-[20%] brightness-90 group-hover:scale-105 transition duration-700"
               />
@@ -88,7 +88,7 @@ export default function About() {
             viewport={{ once: true }}
             className="text-xs sm:text-sm text-[#555555] leading-relaxed mb-3 sm:mb-4 max-w-md"
           >
-            Established in 2016, Ashwin provides civil,
+            Established in 2016, Ashwin Creations provides civil,
             architectural, landscape, and interior design services in
             Chhatrapati Sambhajinagar, Maharashtra, delivering thoughtful
             solutions for residential and commercial spaces.

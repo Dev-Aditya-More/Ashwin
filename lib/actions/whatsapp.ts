@@ -90,7 +90,7 @@ export async function getContactContext(): Promise<ContactContext> {
 
   const brand: Record<string, string> = {};
   for (const c of (clients.data ?? []) as { id: string }[]) {
-    brand[c.id] = GLASS_RE.test((types.get(c.id) ?? []).join(" ")) ? "ASHWIN ENTERPRISES" : "ASHWIN";
+    brand[c.id] = GLASS_RE.test((types.get(c.id) ?? []).join(" ")) ? "ASHWIN ENTERPRISES" : "ASHWIN CREATIONS";
   }
   return { last, brand };
 }

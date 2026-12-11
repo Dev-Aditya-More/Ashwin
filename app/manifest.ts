@@ -4,9 +4,9 @@ import type { MetadataRoute } from "next";
 // original ASHWIN PWA. Data stays in the cloud, so every installed device sees the same records.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ASHWIN Enterprises — Business Control Center",
-    short_name: "ASHWIN",
-    description: "ASHWIN business management dashboard and ledgers",
+    name: "Ashwin Creations — Business Control Center",
+    short_name: "Ashwin Creations",
+    description: "Ashwin Creations business management dashboard and ledgers",
     start_url: "/admin",
     scope: "/",
     display: "standalone",

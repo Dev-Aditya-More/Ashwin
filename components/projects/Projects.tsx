@@ -7,24 +7,27 @@ import Link from "next/link";
 import { GALLERY_CATEGORIES, GALLERY_IMAGES } from "@/lib/gallery-data";
 
 type Props = {
+  /** Full portfolio pages (/portfolio, /portfolio/<category>): chips are real links and the grid pages in. */
   isFullPage?: boolean;
-  /** From /portfolio?category=… so deep links open straight on that category. */
-  initialCategory?: string;
+  /** On /portfolio/<category>: the category this page shows. */
+  category?: string;
 };
 
 const ALL = "all";
 const PAGE = 12;
 const labelOf = (slug: string) => GALLERY_CATEGORIES.find((c) => c.slug === slug)?.label ?? "";
+const altOf = (slug: string) => GALLERY_CATEGORIES.find((c) => c.slug === slug)?.photoAlt ?? "Interior";
+const hrefOf = (slug: string) => (slug === ALL ? "/portfolio" : `/portfolio/${slug}`);
 
 /** Homepage preview: the best couple of shots from every category, so the mix reads at a glance. */
 const FEATURED = GALLERY_CATEGORIES.flatMap((c) =>
   GALLERY_IMAGES.filter((img) => img.category === c.slug).slice(0, c.slug === "living-room" || c.slug === "bedroom" ? 2 : 1)
 );
 
-export default function Projects({ isFullPage = false, initialCategory }: Props) {
-  const [category, setCategory] = useState<string>(
-    initialCategory && GALLERY_CATEGORIES.some((g) => g.slug === initialCategory) ? initialCategory : ALL
-  );
+export default function Projects({ isFullPage = false, category: pageCategory }: Props) {
+  // Full pages are one category per URL; the homepage filters in place.
+  const [homeCategory, setHomeCategory] = useState<string>(ALL);
+  const category = isFullPage ? pageCategory ?? ALL : homeCategory;
   const [visibleCount, setVisibleCount] = useState(PAGE);
   const [selected, setSelected] = useState<number | null>(null);
   const touchX = useRef<number | null>(null);
@@ -36,16 +39,6 @@ export default function Projects({ isFullPage = false, initialCategory }: Props)
 
   const shown = isFullPage ? images.slice(0, visibleCount) : images.slice(0, 8);
 
-  const choose = (slug: string) => {
-    setCategory(slug);
-    setVisibleCount(PAGE);
-    if (isFullPage) {
-      const url = new URL(window.location.href);
-      if (slug === ALL) url.searchParams.delete("category");
-      else url.searchParams.set("category", slug);
-      window.history.replaceState(null, "", url);
-    }
-  };
 
   const step = useCallback(
     (dir: 1 | -1) => setSelected((s) => (s === null ? s : (s + dir + images.length) % images.length)),
@@ -95,38 +88,45 @@ export default function Projects({ isFullPage = false, initialCategory }: Props)
         )}
 
         {/* Category filter — scrolls sideways on phones instead of wrapping into a wall of chips */}
-        <div
-          role="tablist"
-          aria-label="Filter projects by category"
+        <nav
+          aria-label="Portfolio categories"
           className="-mx-4 px-4 sm:mx-0 sm:px-0 mb-6 sm:mb-8 flex gap-2 overflow-x-auto sm:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {[{ slug: ALL, label: "All Work" }, ...GALLERY_CATEGORIES].map((c) => {
             const active = category === c.slug;
             const n = c.slug === ALL ? GALLERY_IMAGES.length : counts[c.slug];
-            return (
-              <button
-                key={c.slug}
-                role="tab"
-                aria-selected={active}
-                onClick={() => choose(c.slug)}
-                className={`shrink-0 rounded-full border px-4 py-2 text-xs sm:text-sm transition ${
-                  active
-                    ? "bg-[var(--brand)] border-[var(--brand)] text-white shadow-[0_6px_16px_-6px_rgba(129,60,149,0.6)]"
-                    : "bg-white border-[#E5E5E5] text-[#444] hover:border-[var(--brand)] hover:text-[var(--brand)]"
-                }`}
-              >
+            const cls = `shrink-0 rounded-full border px-4 py-2 text-xs sm:text-sm transition ${
+              active
+                ? "bg-[var(--brand)] border-[var(--brand)] text-white shadow-[0_6px_16px_-6px_rgba(129,60,149,0.6)]"
+                : "bg-white border-[#E5E5E5] text-[#444] hover:border-[var(--brand)] hover:text-[var(--brand)]"
+            }`;
+            const inner = (
+              <>
                 {c.label}
                 <span className={`ml-1.5 text-[10px] sm:text-xs ${active ? "text-white/75" : "text-[#999]"}`}>{n}</span>
+              </>
+            );
+            // Full pages: crawlable links to each category page. Homepage: instant in-place filter.
+            return isFullPage ? (
+              <Link key={c.slug} href={hrefOf(c.slug)} scroll={false} aria-current={active ? "page" : undefined} className={cls}>
+                {inner}
+              </Link>
+            ) : (
+              <button
+                key={c.slug}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setHomeCategory(c.slug);
+                  setVisibleCount(PAGE);
+                }}
+                className={cls}
+              >
+                {inner}
               </button>
             );
           })}
-        </div>
-
-        {isFullPage && category !== ALL && (
-          <p className="-mt-2 mb-6 text-xs sm:text-sm text-[#666]">
-            {GALLERY_CATEGORIES.find((c) => c.slug === category)?.blurb}
-          </p>
-        )}
+        </nav>
 
         {/* Grid — 2-up even on the smallest phones */}
         <motion.div
@@ -150,7 +150,7 @@ export default function Projects({ isFullPage = false, initialCategory }: Props)
               <div className="relative w-full aspect-[4/5] sm:aspect-[3/4] md:aspect-[4/3] lg:aspect-[5/4]">
                 <Image
                   src={img.src}
-                  alt={`${labelOf(img.category)} interior work by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad)`}
+                  alt={`${altOf(img.category)} – Ashwin Creations, Chhatrapati Sambhajinagar (photo ${index + 1})`}
                   fill
                   sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
                   className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
@@ -182,7 +182,7 @@ export default function Projects({ isFullPage = false, initialCategory }: Props)
         {!isFullPage && (
           <div className="mt-10 flex justify-center">
             <Link
-              href={category === ALL ? "/portfolio" : `/portfolio?category=${category}`}
+              href={hrefOf(category)}
               className="relative overflow-hidden text-xs sm:text-sm px-6 py-3 border border-[var(--brand)] text-[var(--brand)] btn-depth-outline bg-white group"
             >
               <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-300 group-hover:w-full"></span>
@@ -221,7 +221,7 @@ export default function Projects({ isFullPage = false, initialCategory }: Props)
               <Image
                 key={current.src}
                 src={current.src}
-                alt={`${labelOf(current.category)} interior work by Ashwin Creations`}
+                alt={`${altOf(current.category)} – Ashwin Creations, Chhatrapati Sambhajinagar`}
                 width={current.width}
                 height={current.height}
                 className="mx-auto w-auto h-auto max-h-[80vh] max-w-full object-contain rounded-lg shadow-2xl"

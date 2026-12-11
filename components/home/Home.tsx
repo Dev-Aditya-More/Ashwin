@@ -34,7 +34,7 @@ export default function Home() {
       {/* Background */}
       <Image
         src="/gallery/bedroom-09.jpeg"
-        alt="Modern bedroom interior designed by Ashwin in Chhatrapati Sambhajinagar (Aurangabad)"
+        alt="Modern bedroom interior designed by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad)"
         fill
         priority
         className="object-cover object-[50%_60%] z-0 saturate-[1.1]"
@@ -49,7 +49,7 @@ export default function Home() {
         <div className="relative text-center px-6 py-8 sm:px-12 sm:py-12 rounded-3xl bg-white/95 backdrop-blur-xl ring-1 ring-[rgba(201,166,107,0.6)] shadow-[0_40px_100px_-20px_rgba(0,0,0,0.7),0_0_0_8px_rgba(255,255,255,0.12)] max-w-xl w-full">
           {/* ✅ SEO Heading (invisible visually if needed) */}
           <h1 className="sr-only">
-            Ashwin — Interior Designer &amp; Architect in
+            Ashwin Creations — Interior Designer &amp; Architect in
             Chhatrapati Sambhajinagar (Aurangabad)
           </h1>
 

@@ -59,7 +59,7 @@ export async function getReceivables(): Promise<Receivable[]> {
       id: c.id,
       name: c.name,
       phone: c.phone,
-      brand: ctx.brand[c.id] ?? "ASHWIN",
+      brand: ctx.brand[c.id] ?? "ASHWIN CREATIONS",
       lastPaymentDate: real.length ? real[real.length - 1] : null,
     });
   }

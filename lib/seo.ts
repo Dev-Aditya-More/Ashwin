@@ -5,8 +5,8 @@
 export const SITE_URL = "https://ashwincreations.com";
 
 export const BUSINESS = {
-  name: "Ashwin",
-  alternateNames: ["Ashwin Creations", "Ashwin Interiors", "Ashwin Enterprises"],
+  name: "Ashwin Creations",
+  alternateNames: ["Ashwin", "Ashwin Interiors", "Ashwin Enterprises"],
   phone: "+919822990577",
   email: "vikas@ashwincreations.com",
   foundingYear: "2016",
@@ -31,7 +31,7 @@ export const OG_IMAGE = {
   url: "/gallery/living-room-01.jpeg",
   width: 1280,
   height: 960,
-  alt: "Living room interior designed by Ashwin, Chhatrapati Sambhajinagar",
+  alt: "Living room interior designed by Ashwin Creations, Chhatrapati Sambhajinagar",
 };
 
 export const BUSINESS_ID = `${SITE_URL}/#business`;

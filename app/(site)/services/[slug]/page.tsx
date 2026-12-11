@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { services, getServiceBySlug } from "@/lib/services-data";
 import JsonLd from "@/components/seo/JsonLd";
+import { GALLERY_CATEGORIES } from "@/lib/gallery-data";
 import {
   SITE_URL,
   BUSINESS,
@@ -57,6 +58,7 @@ export default async function ServiceDetailPage({
 
   const url = `${SITE_URL}/services/${service.slug}`;
   const otherServices = services.filter((s) => s.slug !== service.slug);
+  const workExamples = GALLERY_CATEGORIES.filter((c) => c.services.includes(service.slug));
 
   return (
     <main className="pt-24 pb-16 px-4 sm:px-6 md:px-10">
@@ -149,7 +151,7 @@ export default async function ServiceDetailPage({
             </a>
             <a
               href={`https://wa.me/919822990577?text=${encodeURIComponent(
-                `Hi Ashwin, I'm interested in your ${service.title} service. Can we discuss further?`
+                `Hi Ashwin Creations, I'm interested in your ${service.title} service. Can we discuss further?`
               )}`}
               className="text-xs sm:text-sm px-5 py-2.5 bg-[#111111] text-white hover:bg-[var(--brand)] transition text-center"
             >
@@ -157,6 +159,26 @@ export default async function ServiceDetailPage({
             </a>
           </div>
         </div>
+
+        {/* Photos of this kind of work */}
+        {workExamples.length > 0 && (
+          <div className="mt-16">
+            <h2 className="font-serif text-xl sm:text-2xl text-[#111111] mb-4">
+              See Our Work
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {workExamples.map((c) => (
+                <Link
+                  key={c.slug}
+                  href={`/portfolio/${c.slug}`}
+                  className="text-sm text-[#555555] hover:text-[var(--brand)] border-b border-[var(--border)] py-3 transition-colors"
+                >
+                  {c.heading} &rarr;
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Related services */}
         <div className="mt-16">

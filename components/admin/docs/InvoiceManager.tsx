@@ -21,7 +21,7 @@ const today = () => todayIST();
 
 const BRANDS: { id: Brand; name: string; tag: string; logo: string }[] = [
   { id: "enterprises", name: "Ashwin Enterprises", tag: "GST · AE", logo: "/ashwin-print-logo.png" },
-  { id: "ashwin", name: "Ashwin", tag: "Non-GST", logo: "/ashwin-civil-logo.png" },
+  { id: "ashwin", name: "Ashwin Creations", tag: "Non-GST", logo: "/ashwin-civil-logo.png" },
   { id: "arnav", name: "Arnav", tag: "Non-GST · AGS", logo: "/arnav-logo.png" },
 ];
 

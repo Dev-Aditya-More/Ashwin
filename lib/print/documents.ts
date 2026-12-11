@@ -81,7 +81,7 @@ const GHOLE = "Ghole Complex, Near Mhaske Petrol Pump, Beed Bypass Road";
 const COMPANY = {
   enterprises: { name: "ASHWIN ENTERPRISES", shop: "Shop No. 10", address: `${GHOLE}, Satara Parisar, Chh. Sambhajinagar - 431010`, phone: "9822990577", email: "ashwin.enterrprises@gmail.com" },
   arnav: { name: "ARNAV GLASS SERVICES", shop: "Shop No. 8-9", address: `${GHOLE}, Chh. Sambhajinagar - 431002`, phone: "9665343737", email: "arnavglassservices@gmail.com" },
-  ashwin: { name: "ASHWIN", shop: "Shop No. 10", address: `${GHOLE}, Satara Parisar, Chh. Sambhajinagar - 431010`, phone: "9822990577", email: "vikas@ashwincreations.com" },
+  ashwin: { name: "ASHWIN CREATIONS", shop: "Shop No. 10", address: `${GHOLE}, Satara Parisar, Chh. Sambhajinagar - 431010`, phone: "9822990577", email: "vikas@ashwincreations.com" },
 };
 const companyFor = (workType: unknown) => (isFeeWork(workType) ? COMPANY.ashwin : COMPANY.enterprises);
 const GSTIN = "27AEGPT6645A1ZF";

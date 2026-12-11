@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   // Numbers are plain text; the Call buttons are the only tappable phone links.
   formatDetection: { telephone: false, email: false, address: false, date: false },
-  appleWebApp: { capable: true, title: "ASHWIN", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Ashwin Creations", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = { themeColor: "#813C95" };

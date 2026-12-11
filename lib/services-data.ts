@@ -18,7 +18,7 @@ export const services: Service[] = [
     shortDescription:
       "End-to-end interior solutions focused on comfort, material harmony, and refined visual appeal.",
     metaDescription:
-      "Interior designer in Chhatrapati Sambhajinagar (Aurangabad) — homes, flats, offices and shops designed and executed end-to-end by Ashwin since 2016. Call +91 98229 90577.",
+      "Interior designer in Chhatrapati Sambhajinagar (Aurangabad) — homes, flats, offices and shops designed and executed end-to-end by Ashwin Creations since 2016. Call +91 98229 90577.",
     keywords: [
       "interior designer in Sambhajinagar",
       "interior designer in Aurangabad",
@@ -45,7 +45,7 @@ export const services: Service[] = [
     shortDescription:
       "Creative architectural solutions that blend form and function, creating visually striking and livable spaces.",
     metaDescription:
-      "Architect in Chhatrapati Sambhajinagar (Aurangabad) — bungalow, house and commercial building design, elevations and approval drawings by Ashwin. Call +91 98229 90577.",
+      "Architect in Chhatrapati Sambhajinagar (Aurangabad) — bungalow, house and commercial building design, elevations and approval drawings by Ashwin Creations. Call +91 98229 90577.",
     keywords: [
       "architect in Sambhajinagar",
       "architect in Aurangabad",
@@ -72,7 +72,7 @@ export const services: Service[] = [
     shortDescription:
       "Thoughtful planning and design that balances structure, aesthetics, and functionality for modern living spaces.",
     metaDescription:
-      "Civil planning in Chhatrapati Sambhajinagar (Aurangabad) — house plans, site layout, structural coordination and approval drawings by Ashwin. Call +91 98229 90577.",
+      "Civil planning in Chhatrapati Sambhajinagar (Aurangabad) — house plans, site layout, structural coordination and approval drawings by Ashwin Creations. Call +91 98229 90577.",
     keywords: [
       "civil planning Aurangabad",
       "house plan Sambhajinagar",
@@ -98,7 +98,7 @@ export const services: Service[] = [
     shortDescription:
       "Creating harmonious outdoor spaces that blend nature, functionality, and aesthetics for a serene living experience.",
     metaDescription:
-      "Landscape and garden design in Chhatrapati Sambhajinagar (Aurangabad) — terraces, gardens, bungalow lawns and commercial outdoor spaces by Ashwin. Call +91 98229 90577.",
+      "Landscape and garden design in Chhatrapati Sambhajinagar (Aurangabad) — terraces, gardens, bungalow lawns and commercial outdoor spaces by Ashwin Creations. Call +91 98229 90577.",
     keywords: [
       "landscape designer Aurangabad",
       "garden design Sambhajinagar",
@@ -124,7 +124,7 @@ export const services: Service[] = [
     shortDescription:
       "Efficient layouts that maximize usability while maintaining openness, flow, and elegance.",
     metaDescription:
-      "Space planning in Chhatrapati Sambhajinagar (Aurangabad) — furniture layouts and floor plans that make 1BHK–4BHK homes and offices work better. By Ashwin. Call +91 98229 90577.",
+      "Space planning in Chhatrapati Sambhajinagar (Aurangabad) — furniture layouts and floor plans that make 1BHK–4BHK homes and offices work better. By Ashwin Creations. Call +91 98229 90577.",
     keywords: [
       "space planning Aurangabad",
       "home layout design Sambhajinagar",
@@ -150,7 +150,7 @@ export const services: Service[] = [
     shortDescription:
       "Careful on-site coordination to ensure quality, timelines, and design accuracy are maintained.",
     metaDescription:
-      "Site execution and supervision in Chhatrapati Sambhajinagar (Aurangabad) — Ashwin manages contractors, quality and timelines so your project is built as designed. Call +91 98229 90577.",
+      "Site execution and supervision in Chhatrapati Sambhajinagar (Aurangabad) — Ashwin Creations manages contractors, quality and timelines so your project is built as designed. Call +91 98229 90577.",
     keywords: [
       "interior contractor Aurangabad",
       "turnkey interior Sambhajinagar",

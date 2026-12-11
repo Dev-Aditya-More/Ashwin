@@ -1,13 +1,14 @@
 import Link from "next/link";
+import Image from "next/image";
 import type { Metadata } from "next";
 import JsonLd from "@/components/seo/JsonLd";
 import { SITE_URL, BUSINESS, OG_IMAGE } from "@/lib/seo";
-import { posts } from "@/lib/blog-data";
+import { posts, photoSrc, readMinutes } from "@/lib/blog-data";
 
 export const metadata: Metadata = {
-  title: "Interior Design Guides & Tips | Ashwin, Sambhajinagar",
+  title: "Interior Design Ideas & Guides for Sambhajinagar Homes",
   description:
-    "Practical guides on interior design cost, planning, materials and hiring a designer in Chhatrapati Sambhajinagar (Aurangabad), from the team at Ashwin.",
+    "Bedroom and pooja unit ideas from real homes, plus straight guides on interior cost, materials and hiring a designer in Chhatrapati Sambhajinagar (Aurangabad).",
   alternates: { canonical: `${SITE_URL}/blog` },
   openGraph: {
     title: `Interior Design Guides | ${BUSINESS.name}`,
@@ -19,6 +20,7 @@ export const metadata: Metadata = {
 };
 
 export default function BlogPage() {
+  const [featured, ...rest] = posts;
   return (
     <main className="pt-24 pb-16 px-4 sm:px-6 md:px-10">
       <JsonLd
@@ -31,26 +33,60 @@ export default function BlogPage() {
           ],
         }}
       />
-      <div className="max-w-3xl mx-auto">
-        <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-[#111111]">Guides &amp; Tips</h1>
-        <span className="block w-12 h-[2px] bg-[var(--gold)] mt-5 mb-8"></span>
-        <p className="text-sm sm:text-base text-[#555555] leading-relaxed mb-10">
-          Plain advice from our site experience on planning, budgeting and building interiors in Chhatrapati Sambhajinagar.
+      <div className="max-w-6xl mx-auto">
+        <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-[#111111]">Ideas, Guides &amp; Real Homes</h1>
+        <span className="block w-12 h-[2px] bg-[var(--gold)] mt-5 mb-5"></span>
+        <p className="text-sm sm:text-base text-[#555555] leading-relaxed mb-10 max-w-2xl">
+          Design ideas from homes we&apos;ve built in Chhatrapati Sambhajinagar, and straight answers on budgets,
+          materials and hiring, from people who are on site every day.
         </p>
-        <div className="space-y-8">
-          {posts.map((p) => (
-            <article key={p.slug} className="border-b border-[var(--border)] pb-8">
-              <time dateTime={p.date} className="text-xs text-[#888888]">
-                {new Date(p.date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
-              </time>
-              <h2 className="font-serif text-xl sm:text-2xl text-[#111111] mt-1">
-                <Link href={`/blog/${p.slug}`} className="hover:text-[var(--brand)] transition-colors">
+
+        {/* Featured (newest) post */}
+        <Link href={`/blog/${featured.slug}`} className="group grid md:grid-cols-2 gap-6 md:gap-10 items-center mb-14">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl card-lift">
+            <Image
+              src={photoSrc(featured.cover.photo)}
+              alt={featured.cover.caption}
+              fill
+              priority
+              sizes="(max-width: 768px) 100vw, 50vw"
+              className="object-cover transition-transform duration-500 group-hover:scale-105"
+            />
+          </div>
+          <div>
+            <p className="text-xs text-[#888]">
+              <span className="rounded-full bg-[rgba(129,60,149,0.1)] text-[var(--brand)] px-3 py-1 font-medium mr-2">{featured.tag}</span>
+              {readMinutes(featured)} min read
+            </p>
+            <h2 className="font-serif text-2xl sm:text-3xl leading-tight text-[#111111] mt-4 group-hover:text-[var(--brand)] transition-colors">
+              {featured.title}
+            </h2>
+            <p className="text-sm sm:text-base text-[#555555] leading-relaxed mt-3">{featured.description}</p>
+            <span className="text-sm text-[var(--brand)] underline underline-offset-4 mt-4 inline-block">Read the guide &rarr;</span>
+          </div>
+        </Link>
+
+        {/* The rest */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
+          {rest.map((p) => (
+            <article key={p.slug}>
+              <Link href={`/blog/${p.slug}`} className="group block">
+                <div className="relative aspect-[4/3] overflow-hidden rounded-xl card-lift">
+                  <Image
+                    src={photoSrc(p.cover.photo)}
+                    alt={p.cover.caption}
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                </div>
+                <p className="mt-4 text-xs text-[#888]">
+                  <span className="text-[var(--brand)] font-medium">{p.tag}</span> · {readMinutes(p)} min read
+                </p>
+                <h2 className="font-serif text-xl leading-snug text-[#111111] mt-1 group-hover:text-[var(--brand)] transition-colors">
                   {p.title}
-                </Link>
-              </h2>
-              <p className="text-sm text-[#555555] leading-relaxed mt-2">{p.description}</p>
-              <Link href={`/blog/${p.slug}`} className="text-sm text-[var(--brand)] underline underline-offset-4 mt-3 inline-block">
-                Read more &rarr;
+                </h2>
+                <p className="text-sm text-[#555555] leading-relaxed mt-2 line-clamp-3">{p.description}</p>
               </Link>
             </article>
           ))}

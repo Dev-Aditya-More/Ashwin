@@ -7,7 +7,7 @@ import { services } from "@/lib/services-data";
 export const metadata: Metadata = {
   title: "Interior Design & Architecture Services in Sambhajinagar (Aurangabad)",
   description:
-    "Interior design, architecture, civil planning, landscape, space planning and site execution in Chhatrapati Sambhajinagar (Aurangabad) — all under one roof at Ashwin.",
+    "Interior design, architecture, civil planning, landscape, space planning and site execution in Chhatrapati Sambhajinagar (Aurangabad) — all under one roof at Ashwin Creations.",
   alternates: {
     canonical: `${SITE_URL}/services`,
   },
