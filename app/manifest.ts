@@ -11,10 +11,11 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     background_color: "#f4f5fa",
-    theme_color: "#171b4b",
+    theme_color: "#813C95",
     icons: [
-      { src: "/ashwin-icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
-      { src: "/ashwin-icon.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" },
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

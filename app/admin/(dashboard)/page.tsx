@@ -148,7 +148,7 @@ async function ReceivablesQuickAccess() {
         <p className="font-semibold text-sm flex items-center gap-2">
           <Hourglass className="size-4" /> Receivables
         </p>
-        <Link href="/admin/receivables" className="text-xs font-medium text-[var(--accent-blue)] inline-flex items-center gap-1 hover:underline">
+        <Link href="/admin/receivables" className="text-xs font-medium text-[var(--brand-2)] inline-flex items-center gap-1 hover:underline">
           View all <ArrowRight className="size-3.5" />
         </Link>
       </div>

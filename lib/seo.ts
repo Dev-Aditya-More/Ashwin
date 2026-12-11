@@ -28,7 +28,7 @@ export const BUSINESS = {
 
 // Landscape project photo used for link previews (WhatsApp, Facebook, etc.)
 export const OG_IMAGE = {
-  url: "/project/3.jpeg",
+  url: "/gallery/living-room-01.jpeg",
   width: 1280,
   height: 960,
   alt: "Living room interior designed by Ashwin, Chhatrapati Sambhajinagar",
@@ -53,8 +53,8 @@ export const businessJsonLd = {
   name: BUSINESS.name,
   alternateName: BUSINESS.alternateNames,
   url: SITE_URL,
-  logo: `${SITE_URL}/ashwinLogo.png`,
-  image: [`${SITE_URL}${OG_IMAGE.url}`, `${SITE_URL}/project/6.jpeg`],
+  logo: `${SITE_URL}/ashwin-creations-logo.png`,
+  image: [`${SITE_URL}${OG_IMAGE.url}`, `${SITE_URL}/gallery/bedroom-09.jpeg`],
   telephone: BUSINESS.phone,
   email: BUSINESS.email,
   foundingDate: BUSINESS.foundingYear,

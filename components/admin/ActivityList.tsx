@@ -15,7 +15,7 @@ export function ActivityList({
     <div className="rounded-xl border border-[var(--border)] bg-white flex flex-col">
       <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
         <p className="font-semibold text-sm">{title}</p>
-        <Link href={viewAllHref} className="text-xs font-medium text-[var(--accent-blue)] hover:underline">
+        <Link href={viewAllHref} className="text-xs font-medium text-[var(--brand-2)] hover:underline">
           View All →
         </Link>
       </div>

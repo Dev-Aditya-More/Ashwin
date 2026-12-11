@@ -18,12 +18,13 @@
   --text-secondary: #555555;
   --text-muted: #777777;
 
-  /* GOLD */
-  --accent-green: #25D366;
-  --accent-blue: #3075D0;
-  --accent-gold: #C19B51;
-  --gold: #C19B51;
-  --gold-light: #DDB96A;
+  /* BRAND — taken from the Ashwin Creations logo */
+  --brand: #813C95;        /* logo purple: primary accent (links, buttons, active states) */
+  --brand-dark: #6A2F7B;   /* hover / pressed purple */
+  --brand-2: #475E88;      /* logo slate blue: secondary buttons */
+  --gold: #C9A66B;         /* "CREATIONS" gold: thin rules and decorative lines */
+  --gold-light: #DDC08A;
+  --accent-green: #25D366; /* WhatsApp */
 
   /* BORDER */
   --border: rgba(0,0,0,0.1);
@@ -47,7 +48,7 @@
   --card-foreground: #111111;
   --popover: #ffffff;
   --popover-foreground: #111111;
-  --primary: #3075d0;
+  --primary: #813c95;
   --primary-foreground: #ffffff;
   --secondary: #f1f5f9;
   --secondary-foreground: #0f172a;
@@ -58,7 +59,7 @@
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
   --input: rgba(0, 0, 0, 0.15);
-  --ring: #3075d0;
+  --ring: #813c95;
   --radius: 0.6rem;
 }
 
@@ -109,8 +110,8 @@
 /* ================= OPTIONAL CLEAN STYLES ================= */
 
 ::selection {
-  background: hsl(var(--primary));
-  color: black;
+  background: rgba(129,60,149,0.22);
+  color: #111111;
 }
 
 /* LIGHT grain (safe, not overpowering) */
@@ -136,14 +137,14 @@ section {
 
 .surface-warm {
   background:
-    radial-gradient(900px 400px at 85% -10%, rgba(193,155,81,0.10), transparent 60%),
-    radial-gradient(700px 400px at -10% 110%, rgba(48,117,208,0.06), transparent 60%),
-    linear-gradient(180deg, #fbf9f5 0%, #f6f2ea 100%);
+    radial-gradient(900px 400px at 85% -10%, rgba(129,60,149,0.10), transparent 60%),
+    radial-gradient(700px 400px at -10% 110%, rgba(71,94,136,0.07), transparent 60%),
+    linear-gradient(180deg, #fbfafc 0%, #f4f1f6 100%);
 }
 
 .surface-white {
   background:
-    radial-gradient(800px 360px at 100% 0%, rgba(193,155,81,0.07), transparent 60%),
+    radial-gradient(800px 360px at 100% 0%, rgba(129,60,149,0.07), transparent 60%),
     linear-gradient(180deg, #ffffff 0%, #fcfbf8 100%);
 }
 

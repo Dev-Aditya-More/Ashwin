@@ -61,7 +61,7 @@ export default function Navbar() {
         {/* Logo (also balances the hamburger/spacer on the right for centering) */}
         <div className="flex-1 flex items-center">
           <Link href="/" onClick={() => setMenuOpen(false)} className="flex items-center">
-            <Logo contain className="aspect-[421/325] h-12 md:h-14 w-auto" />
+            <Logo variant="light" className="h-12 md:h-14 w-auto" />
           </Link>
         </div>
 
@@ -109,7 +109,7 @@ export default function Navbar() {
                   ? (e) => handleAnchorClick(e, link.href)
                   : () => setMenuOpen(false)
               }
-              className="text-sm uppercase tracking-widest text-white/80 hover:text-[#DDB96A] transition"
+              className="text-sm uppercase tracking-widest text-white/80 hover:text-[var(--gold-light)] transition"
             >
               {link.label}
             </Link>

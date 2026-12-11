@@ -40,7 +40,7 @@ export default function Sidebar() {
     <aside className="hidden md:flex md:flex-col w-64 shrink-0 border-r border-[var(--border)] bg-white h-screen sticky top-0">
       <div className="h-16 flex items-center px-5 border-b border-[var(--border)]">
         <Link href="/admin" className="flex items-center">
-          <Logo contain className="aspect-[421/325] h-12 w-auto" />
+          <Logo className="h-12 w-auto" />
         </Link>
       </div>
 
@@ -58,7 +58,7 @@ export default function Sidebar() {
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 active
-                  ? "bg-[var(--accent-blue)]/10 text-[var(--accent-blue)]"
+                  ? "bg-[var(--brand-2)]/10 text-[var(--brand-2)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-2)] hover:text-[var(--text-primary)]"
               )}
             >
@@ -75,7 +75,7 @@ export default function Sidebar() {
           className={cn(
             "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
             pathname.startsWith("/admin/settings")
-              ? "bg-[var(--accent-blue)]/10 text-[var(--accent-blue)]"
+              ? "bg-[var(--brand-2)]/10 text-[var(--brand-2)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-2)] hover:text-[var(--text-primary)]"
           )}
         >

@@ -65,7 +65,7 @@ export default function Services() {
                 onMouseLeave={() => setHovered(null)}
                 onClick={() => setHovered(isActive ? null : i)}
                 className={`grid grid-cols-[20px_1fr] gap-4 md:gap-6 px-3 md:px-5 py-5 md:py-7 mb-3 rounded-xl border border-[var(--border)] bg-white/70 cursor-pointer card-lift ${
-                  isActive ? "!bg-white ring-1 ring-[rgba(193,155,81,0.45)]" : ""
+                  isActive ? "!bg-white ring-1 ring-[rgba(129,60,149,0.45)]" : ""
                 }`}
               >
                 {/* Bullet */}
@@ -119,8 +119,8 @@ export default function Services() {
             href="/services"
             className="relative overflow-hidden text-xs sm:text-sm px-6 py-3 border border-[var(--text-primary)] text-[var(--text-primary)] btn-depth-outline bg-white group"
           >
-            <span className="absolute inset-0 w-0 bg-[var(--accent-gold)] transition-all duration-300 group-hover:w-full"></span>
-            <span className="relative z-10 group-hover:text-black transition">
+            <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-300 group-hover:w-full"></span>
+            <span className="relative z-10 group-hover:text-white transition">
               View All Services
             </span>
           </Link>

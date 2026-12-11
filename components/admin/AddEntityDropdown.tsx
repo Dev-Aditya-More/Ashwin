@@ -65,7 +65,7 @@ export function AddEntityDropdown() {
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
             <Link href="/admin/assistant">
-              <Sparkles className="size-4 text-[var(--accent-blue)]" /> Add using AI
+              <Sparkles className="size-4 text-[var(--brand-2)]" /> Add using AI
             </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>

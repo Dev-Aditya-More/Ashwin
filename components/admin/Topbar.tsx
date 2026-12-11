@@ -53,7 +53,7 @@ export default function Topbar({
         <DropdownMenu>
           <DropdownMenuTrigger className="outline-none shrink-0">
             <Avatar className="size-9">
-              <AvatarFallback className="bg-[var(--accent-blue)] text-white text-xs font-semibold">
+              <AvatarFallback className="bg-[var(--brand-2)] text-white text-xs font-semibold">
                 {initials(userEmail) || "AE"}
               </AvatarFallback>
             </Avatar>

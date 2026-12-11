@@ -7,9 +7,9 @@ export default function WhatsappFloat() {
       target="_blank"
       rel="noopener noreferrer"
       className="fixed bottom-6 right-6 w-16 h-16 
-bg-[var(--accent-green)] hover:bg-[var(--accent-gold)]
+bg-[var(--accent-green)] hover:bg-[var(--brand)]
 text-white rounded-full flex items-center justify-center shadow-xl 
-hover:scale-110 hover:shadow-[0_0_20px_rgba(193,155,81,0.6)] 
+hover:scale-110 hover:shadow-[0_0_20px_rgba(129,60,149,0.6)] 
 transition-all duration-300"
     >
       <FaWhatsapp size={28} />

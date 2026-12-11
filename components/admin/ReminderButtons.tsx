@@ -11,7 +11,7 @@ export function ReminderButtons({ phone, message }: { phone: string | null; mess
     <div className="flex items-center justify-end gap-1.5">
       <a
         href={`tel:${phone.replace(/[^0-9+]/g, "")}`}
-        className="size-8 rounded-full flex items-center justify-center text-[var(--accent-blue)] hover:bg-blue-50"
+        className="size-8 rounded-full flex items-center justify-center text-[var(--brand-2)] hover:bg-blue-50"
         title="Call"
       >
         <Phone className="size-4" />

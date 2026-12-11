@@ -40,7 +40,7 @@ export function PinLockSettings({
     <div className="rounded-xl border border-[var(--border)] bg-white p-4 space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="size-4 text-[var(--accent-blue)]" />
+          <ShieldCheck className="size-4 text-[var(--brand-2)]" />
           <p className="font-semibold text-sm">App Lock PIN</p>
         </div>
         {enabled && (

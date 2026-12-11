@@ -50,7 +50,7 @@ export function QuickContactActions({
       <a
         href={`tel:${phone.replace(/[^0-9+]/g, "")}`}
         onClick={(e) => e.stopPropagation()}
-        className="size-7 rounded-full flex items-center justify-center text-[var(--accent-blue)] hover:bg-blue-50 transition-colors"
+        className="size-7 rounded-full flex items-center justify-center text-[var(--brand-2)] hover:bg-blue-50 transition-colors"
         title="Call"
       >
         <Phone className="size-3.5" />

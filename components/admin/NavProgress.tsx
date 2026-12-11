@@ -66,7 +66,7 @@ export function NavProgress() {
   return (
     <div
       aria-hidden
-      className="fixed left-0 top-0 z-[100] h-[3px] bg-[var(--accent-blue)] shadow-[0_0_8px_var(--accent-blue)] transition-[width,opacity] duration-200 ease-out"
+      className="fixed left-0 top-0 z-[100] h-[3px] bg-[var(--brand-2)] shadow-[0_0_8px_var(--brand-2)] transition-[width,opacity] duration-200 ease-out"
       style={{ width: `${width}%`, opacity: visible ? 1 : 0 }}
     />
   );

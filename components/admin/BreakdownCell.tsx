@@ -51,7 +51,7 @@ export function BreakdownCell({
       <button
         type="button"
         onClick={show}
-        className={`underline decoration-dotted underline-offset-4 hover:text-[var(--accent-blue)] cursor-pointer ${className}`}
+        className={`underline decoration-dotted underline-offset-4 hover:text-[var(--brand-2)] cursor-pointer ${className}`}
         title={`See where this ${TITLE[category].toLowerCase()} came from`}
       >
         {formatMoney(value)}

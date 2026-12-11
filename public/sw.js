@@ -18,7 +18,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
-  const isStatic = url.pathname.startsWith("/_next/static/") || url.pathname === "/ashwin-icon.svg";
+  const isStatic = url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icon-");
   if (!isStatic) return;
   event.respondWith(
     caches.match(req).then(

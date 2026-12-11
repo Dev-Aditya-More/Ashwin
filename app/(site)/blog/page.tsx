@@ -33,7 +33,7 @@ export default function BlogPage() {
       />
       <div className="max-w-3xl mx-auto">
         <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-[#111111]">Guides &amp; Tips</h1>
-        <span className="block w-12 h-[2px] bg-[var(--accent-gold)] mt-5 mb-8"></span>
+        <span className="block w-12 h-[2px] bg-[var(--gold)] mt-5 mb-8"></span>
         <p className="text-sm sm:text-base text-[#555555] leading-relaxed mb-10">
           Plain advice from our site experience on planning, budgeting and building interiors in Chhatrapati Sambhajinagar.
         </p>
@@ -44,12 +44,12 @@ export default function BlogPage() {
                 {new Date(p.date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
               </time>
               <h2 className="font-serif text-xl sm:text-2xl text-[#111111] mt-1">
-                <Link href={`/blog/${p.slug}`} className="hover:text-[var(--accent-gold)] transition-colors">
+                <Link href={`/blog/${p.slug}`} className="hover:text-[var(--brand)] transition-colors">
                   {p.title}
                 </Link>
               </h2>
               <p className="text-sm text-[#555555] leading-relaxed mt-2">{p.description}</p>
-              <Link href={`/blog/${p.slug}`} className="text-sm text-[var(--accent-gold)] underline underline-offset-4 mt-3 inline-block">
+              <Link href={`/blog/${p.slug}`} className="text-sm text-[var(--brand)] underline underline-offset-4 mt-3 inline-block">
                 Read more &rarr;
               </Link>
             </article>

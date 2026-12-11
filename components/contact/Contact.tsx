@@ -60,7 +60,7 @@ export default function Contact() {
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
             viewport={{ once: true }}
-            className="text-[9px] sm:text-[10px] tracking-[0.25em] sm:tracking-[0.3em] uppercase text-[var(--accent-gold)] mb-3 sm:mb-4"
+            className="text-[9px] sm:text-[10px] tracking-[0.25em] sm:tracking-[0.3em] uppercase text-[var(--brand)] mb-3 sm:mb-4"
           >
             Get in Touch
           </motion.p>
@@ -74,7 +74,7 @@ export default function Contact() {
           >
             Let&apos;s hear
             <br />
-            <span className="italic text-[var(--accent-gold)]">From You</span>
+            <span className="italic text-[var(--brand)]">From You</span>
           </motion.h2>
         </motion.div>
 
@@ -100,7 +100,7 @@ export default function Contact() {
               </p>
               <a
                 href="tel:+919822990577"
-                className="font-sans text-base sm:text-lg md:text-xl text-[#111111] tracking-wide hover:text-[var(--accent-gold)] transition"
+                className="font-sans text-base sm:text-lg md:text-xl text-[#111111] tracking-wide hover:text-[var(--brand)] transition"
               >
                 +91 9822 990 577
               </a>
@@ -119,7 +119,7 @@ export default function Contact() {
               </p>
               <a
                 href="mailto:vikas@ashwin.world"
-                className="font-sans text-base sm:text-lg md:text-xl text-[#111111] tracking-wide hover:text-[var(--accent-gold)] transition"
+                className="font-sans text-base sm:text-lg md:text-xl text-[#111111] tracking-wide hover:text-[var(--brand)] transition"
               >
                 vikas@ashwin.world
               </a>
@@ -168,7 +168,7 @@ export default function Contact() {
                 href="tel:+919822990577"
                 className="relative overflow-hidden text-xs sm:text-sm px-5 sm:px-6 py-2.5 sm:py-3 border border-[#111111] btn-depth-outline group text-center w-full sm:w-auto"
               >
-                <span className="absolute inset-0 w-0 bg-[var(--accent-blue)] transition-all duration-600 group-hover:w-full" />
+                <span className="absolute inset-0 w-0 bg-[var(--brand-2)] transition-all duration-600 group-hover:w-full" />
                 <span className="relative z-10 group-hover:text-white transition">
                   Call Now
                 </span>
@@ -178,7 +178,7 @@ export default function Contact() {
                 href="https://wa.me/919822990577?text=Hi%20Ashwin,%20I%20am%20interested%20in%20your%20services.%20Can%20we%20discuss%20further?"
                 className="relative overflow-hidden text-xs sm:text-sm px-5 sm:px-6 py-2.5 sm:py-3 bg-[#111111] text-white btn-depth group text-center w-full sm:w-auto"
               >
-                <span className="absolute inset-0 w-0 bg-[var(--accent-gold)] transition-all duration-600 group-hover:w-full" />
+                <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-600 group-hover:w-full" />
                 <span className="relative z-10">Chat on WhatsApp</span>
               </a>
             </motion.div>
@@ -190,7 +190,7 @@ export default function Contact() {
             whileInView={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.7, ease: "easeOut", delay: 0.2 }}
             viewport={{ once: true }}
-            className="w-full border border-[rgba(193,155,81,0.5)] rounded-2xl bg-white p-6 sm:p-8 md:p-10 shadow-[0_30px_70px_-25px_rgba(17,17,17,0.3)]"
+            className="w-full border border-[rgba(129,60,149,0.5)] rounded-2xl bg-white p-6 sm:p-8 md:p-10 shadow-[0_30px_70px_-25px_rgba(17,17,17,0.3)]"
           >
             <p className="text-[10px] tracking-[0.25em] uppercase text-[#888888] mb-1">
               Enquiry
@@ -201,7 +201,7 @@ export default function Contact() {
 
             {submitted ? (
               <div className="flex flex-col items-center justify-center py-12 text-center gap-4">
-                <p className="text-[10px] tracking-[0.25em] uppercase text-[var(--accent-gold)]">
+                <p className="text-[10px] tracking-[0.25em] uppercase text-[var(--brand)]">
                   Message Sent
                 </p>
                 <p className="font-sans text-[#111111] text-base">
@@ -220,7 +220,7 @@ export default function Contact() {
                       message: "",
                     });
                   }}
-                  className="mt-2 text-xs tracking-widest uppercase underline underline-offset-4 text-[#888888] hover:text-[var(--accent-gold)] transition"
+                  className="mt-2 text-xs tracking-widest uppercase underline underline-offset-4 text-[#888888] hover:text-[var(--brand)] transition"
                 >
                   Send another
                 </button>
@@ -230,7 +230,7 @@ export default function Contact() {
                 {/* Name */}
                 <div className="flex flex-col gap-1">
                   <label className="text-[9px] tracking-[0.2em] uppercase text-[#888888]">
-                    Name <span className="text-[var(--accent-gold)]">*</span>
+                    Name <span className="text-[var(--brand)]">*</span>
                   </label>
                   <input
                     type="text"
@@ -239,7 +239,7 @@ export default function Contact() {
                     value={form.name}
                     onChange={handleChange}
                     placeholder="Your full name"
-                    className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] placeholder:text-[#aaaaaa] outline-none focus:border-[var(--accent-gold)] transition"
+                    className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] placeholder:text-[#aaaaaa] outline-none focus:border-[var(--brand)] transition"
                   />
                 </div>
 
@@ -247,7 +247,7 @@ export default function Contact() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1">
                     <label className="text-[9px] tracking-[0.2em] uppercase text-[#888888]">
-                      Phone <span className="text-[var(--accent-gold)]">*</span>
+                      Phone <span className="text-[var(--brand)]">*</span>
                     </label>
                     <input
                       type="tel"
@@ -256,7 +256,7 @@ export default function Contact() {
                       value={form.phone}
                       onChange={handleChange}
                       placeholder="+91 XXXXX XXXXX"
-                      className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] placeholder:text-[#aaaaaa] outline-none focus:border-[var(--accent-gold)] transition"
+                      className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] placeholder:text-[#aaaaaa] outline-none focus:border-[var(--brand)] transition"
                     />
                   </div>
                   <div className="flex flex-col gap-1">
@@ -269,7 +269,7 @@ export default function Contact() {
                       value={form.email}
                       onChange={handleChange}
                       placeholder="your@email.com"
-                      className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] placeholder:text-[#aaaaaa] outline-none focus:border-[var(--accent-gold)] transition"
+                      className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] placeholder:text-[#aaaaaa] outline-none focus:border-[var(--brand)] transition"
                     />
                   </div>
                 </div>
@@ -283,7 +283,7 @@ export default function Contact() {
                     name="service"
                     value={form.service}
                     onChange={handleChange}
-                    className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] outline-none focus:border-[var(--accent-gold)] transition appearance-none cursor-pointer"
+                    className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] outline-none focus:border-[var(--brand)] transition appearance-none cursor-pointer"
                   >
                     <option value="">Select a service</option>
                     <option>Civil Planning</option>
@@ -306,7 +306,7 @@ export default function Contact() {
                     onChange={handleChange}
                     rows={4}
                     placeholder="Tell us about your project or requirement…"
-                    className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] placeholder:text-[#aaaaaa] outline-none focus:border-[var(--accent-gold)] transition resize-none"
+                    className="w-full border border-[#E5E5E5] bg-[#fafafa] rounded-md px-4 py-3 text-sm text-[#111111] placeholder:text-[#aaaaaa] outline-none focus:border-[var(--brand)] transition resize-none"
                   />
                 </div>
 
@@ -315,7 +315,7 @@ export default function Contact() {
                   type="submit"
                   className="relative overflow-hidden mt-1 text-xs sm:text-sm tracking-widest uppercase px-6 py-3 bg-[#111111] text-white btn-depth group text-center w-full"
                 >
-                  <span className="absolute inset-0 w-0 bg-[var(--accent-gold)] transition-all duration-500 group-hover:w-full" />
+                  <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-500 group-hover:w-full" />
                   <span className="relative z-10">Send Enquiry via WhatsApp</span>
                 </button>
 

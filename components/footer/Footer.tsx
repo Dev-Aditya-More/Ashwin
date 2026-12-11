@@ -4,11 +4,11 @@ import { Logo } from "@/components/brand/Logo";
 
 export default function Footer() {
   return (
-    <footer className="w-full border-t border-[#E5E5E5] py-12 px-4 sm:px-6 md:px-10 bg-gradient-to-b from-white to-[#f4efe6] shadow-[inset_0_20px_30px_-30px_rgba(17,17,17,0.2)]">
+    <footer className="w-full border-t border-[#E5E5E5] py-12 px-4 sm:px-6 md:px-10 bg-gradient-to-b from-white to-[#f3eff6] shadow-[inset_0_20px_30px_-30px_rgba(17,17,17,0.2)]">
       <div className="max-w-7xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-8 text-sm">
         {/* Brand */}
         <div className="col-span-2 sm:col-span-1">
-          <Logo contain className="aspect-[421/325] h-20 w-auto" />
+          <Logo className="h-20 w-auto" />
           <p className="mt-3 text-xs text-[#777777] leading-relaxed">
             Civil, architectural, landscape, and interior design services —
             based in Chhatrapati Sambhajinagar, serving clients across India.
@@ -22,14 +22,14 @@ export default function Footer() {
           </p>
           <ul className="space-y-2 text-[#555555]">
             <li>
-              <Link href="/" className="hover:text-[var(--accent-gold)]">
+              <Link href="/" className="hover:text-[var(--brand)]">
                 Home
               </Link>
             </li>
             <li>
               <Link
                 href="/portfolio"
-                className="hover:text-[var(--accent-gold)]"
+                className="hover:text-[var(--brand)]"
               >
                 Portfolio
               </Link>
@@ -37,7 +37,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/services"
-                className="hover:text-[var(--accent-gold)]"
+                className="hover:text-[var(--brand)]"
               >
                 Services
               </Link>
@@ -45,7 +45,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/#about"
-                className="hover:text-[var(--accent-gold)]"
+                className="hover:text-[var(--brand)]"
               >
                 About
               </Link>
@@ -53,7 +53,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/#contact"
-                className="hover:text-[var(--accent-gold)]"
+                className="hover:text-[var(--brand)]"
               >
                 Contact
               </Link>
@@ -71,7 +71,7 @@ export default function Footer() {
               <li key={service.slug}>
                 <Link
                   href={`/services/${service.slug}`}
-                  className="hover:text-[var(--accent-gold)]"
+                  className="hover:text-[var(--brand)]"
                 >
                   {service.title}
                 </Link>
@@ -89,7 +89,7 @@ export default function Footer() {
             <li>
               <a
                 href="tel:+919822990577"
-                className="hover:text-[var(--accent-gold)]"
+                className="hover:text-[var(--brand)]"
               >
                 +91 9822 990 577
               </a>
@@ -97,7 +97,7 @@ export default function Footer() {
             <li>
               <a
                 href="mailto:vikas@ashwin.world"
-                className="hover:text-[var(--accent-gold)]"
+                className="hover:text-[var(--brand)]"
               >
                 vikas@ashwin.world
               </a>

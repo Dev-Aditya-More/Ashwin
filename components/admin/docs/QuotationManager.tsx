@@ -150,7 +150,7 @@ export function QuotationManager({
             <Textarea rows={7} value={terms} onChange={(e) => setTerms(e.target.value)} />
             <button
               type="button"
-              className="mt-1 text-xs text-[var(--accent-blue)] hover:underline disabled:opacity-40 disabled:no-underline"
+              className="mt-1 text-xs text-[var(--brand-2)] hover:underline disabled:opacity-40 disabled:no-underline"
               disabled={terms.trim() === DEFAULT_QUOTE_TERMS}
               onClick={() => setTerms(DEFAULT_QUOTE_TERMS)}
             >

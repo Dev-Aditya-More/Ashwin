@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "ASHWIN", statusBarStyle: "black-translucent" },
 };
 
-export const viewport: Viewport = { themeColor: "#171b4b" };
+export const viewport: Viewport = { themeColor: "#813C95" };
 
 export default function AdminRootLayout({
   children,

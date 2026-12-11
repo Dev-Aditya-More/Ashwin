@@ -10,7 +10,7 @@ export default function SocialLinks() {
         href="https://instagram.com/ashwin_design"
         target="_blank"
         rel="noopener noreferrer"
-        className="text-black/50 hover:text-[var(--accent-gold)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(193,155,81,0.6)]"
+        className="text-black/50 hover:text-[var(--brand)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(129,60,149,0.6)]"
       >
         <FaInstagram size={20} />
       </a>
@@ -19,7 +19,7 @@ export default function SocialLinks() {
         href="https://www.facebook.com/share/1BFHGWXmxF/?mibextid=wwXIfr"
         target="_blank"
         rel="noopener noreferrer"
-        className="text-black/50 hover:text-[var(--accent-gold)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(193,155,81,0.6)]"
+        className="text-black/50 hover:text-[var(--brand)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(129,60,149,0.6)]"
       >
         <FaFacebookF size={20} />
       </a>
@@ -27,7 +27,7 @@ export default function SocialLinks() {
       <a
     href="https://mail.google.com/mail/?view=cm&to=vikas@ashwin.world"
     target="_blank"
-    className="text-black/50 hover:text-[var(--accent-gold)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(193,155,81,0.6)]"
+    className="text-black/50 hover:text-[var(--brand)] transition duration-300 transform hover:scale-110 hover:drop-shadow-[0_0_6px_rgba(129,60,149,0.6)]"
   >
     <MdEmail size={20} />
   </a>

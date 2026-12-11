@@ -44,7 +44,7 @@ export type PrintDoc = {
 function brandLogo(workType: unknown, cls: string, brand?: Brand) {
   if (brand === "arnav") return `<img class="${cls}" width="491" height="164" src="${arnavLogoUrl()}">`;
   return (brand ? brand === "ashwin" : isFeeWork(workType))
-    ? `<img class="${cls} sq" width="486" height="513" src="${civilLogoUrl()}">`
+    ? `<img class="${cls} sq" width="480" height="267" src="${civilLogoUrl()}">`
     : `<img class="${cls}" width="300" height="138" src="${logoUrl()}">`;
 }
 
@@ -551,7 +551,7 @@ export function buildBillOfSupply(d: PrintDoc, saved: EstimateLine[], party?: Pr
   // Glass & Aluminium bills stay ARNAV GLASS SERVICES with its HDFC account.
   const civil = brand === "ashwin";
   const logoImg = civil
-    ? `<img class="sq" width="486" height="513" src="${civilLogoUrl()}">`
+    ? `<img class="sq" width="480" height="267" src="${civilLogoUrl()}">`
     : `<img width="491" height="164" src="${arnavLogoUrl()}">`;
   const account = civil
     ? "Account Name:- Vikas Karbhrai Thokal<br>Bank Name:- SBI, Satara Parisar Branch, Beed Bypass Road, Chh. Sambhajinagar.<br>Account No.:- 30705278225<br>IFSC Code:- SBIN0021138"

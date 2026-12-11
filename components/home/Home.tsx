@@ -33,7 +33,7 @@ export default function Home() {
     >
       {/* Background */}
       <Image
-        src="/project/6.jpeg"
+        src="/gallery/bedroom-09.jpeg"
         alt="Modern bedroom interior designed by Ashwin in Chhatrapati Sambhajinagar (Aurangabad)"
         fill
         priority
@@ -46,7 +46,7 @@ export default function Home() {
 
       {/* Content */}
       <div className="relative z-10 flex justify-center px-4 sm:px-6 md:px-10">
-        <div className="relative text-center px-6 py-8 sm:px-12 sm:py-12 rounded-3xl bg-white/95 backdrop-blur-xl ring-1 ring-[rgba(193,155,81,0.55)] shadow-[0_40px_100px_-20px_rgba(0,0,0,0.7),0_0_0_8px_rgba(255,255,255,0.12)] max-w-xl w-full">
+        <div className="relative text-center px-6 py-8 sm:px-12 sm:py-12 rounded-3xl bg-white/95 backdrop-blur-xl ring-1 ring-[rgba(201,166,107,0.6)] shadow-[0_40px_100px_-20px_rgba(0,0,0,0.7),0_0_0_8px_rgba(255,255,255,0.12)] max-w-xl w-full">
           {/* ✅ SEO Heading (invisible visually if needed) */}
           <h1 className="sr-only">
             Ashwin — Interior Designer, Architect &amp; Glass Work in
@@ -60,7 +60,7 @@ export default function Home() {
             transition={{ duration: 0.7, ease: "easeOut" }}
             className="flex justify-center"
           >
-            <Logo contain className="aspect-[421/325] h-32 sm:h-40 w-auto" />
+            <Logo className="h-32 sm:h-40 w-auto" />
           </motion.div>
 
           {/* Buttons */}
@@ -73,11 +73,11 @@ export default function Home() {
             <button
               onClick={handleCallClick}
               data-lead="call_click"
-              className="relative overflow-hidden text-xs sm:text-sm px-5 sm:px-6 py-2.5 sm:py-3 text-white border border-transparent bg-[var(--accent-blue)] btn-depth group text-center w-full sm:w-auto"
+              className="relative overflow-hidden text-xs sm:text-sm px-5 sm:px-6 py-2.5 sm:py-3 text-white border border-transparent bg-[var(--brand-2)] btn-depth group text-center w-full sm:w-auto"
             >
-              <span className="absolute inset-0 w-0 bg-[var(--accent-blue)] transition-all duration-300 group-hover:w-full"></span>
+              <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-300 group-hover:w-full"></span>
 
-              <span className="relative z-10 group-hover:text-black transition">
+              <span className="relative z-10 group-hover:text-white transition">
                 Call Now
               </span>
             </button>
@@ -86,8 +86,8 @@ export default function Home() {
               href="https://wa.me/919822990577?text=Hi%20Ashwin,%20I%20am%20interested%20in%20your%20services.%20Can%20we%20discuss%20further?"
               className="relative overflow-hidden text-xs sm:text-sm px-5 sm:px-6 py-2.5 sm:py-3 bg-[#111111] text-white btn-depth group text-center w-full sm:w-auto"
             >
-              <span className="absolute inset-0 w-0 bg-[var(--accent-gold)] transition-all duration-500 group-hover:w-full"></span>
-              <span className="relative z-10 group-hover:text-black transition">
+              <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-500 group-hover:w-full"></span>
+              <span className="relative z-10 group-hover:text-white transition">
                 Chat on WhatsApp
               </span>
             </a>

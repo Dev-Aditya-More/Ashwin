@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Projects from "@/components/projects/Projects";
+import { GALLERY_IMAGES } from "@/lib/gallery-data";
 import { services } from "@/lib/services-data";
 import type { Metadata } from "next";
 import JsonLd from "@/components/seo/JsonLd";
@@ -25,7 +26,13 @@ export const metadata: Metadata = {
   },
 };
 
-export default function PortfolioPage() {
+export default async function PortfolioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { category } = await searchParams;
+
   return (
     <main className="pt-24 pb-16 px-4 sm:px-6 md:px-10">
       <JsonLd
@@ -61,13 +68,13 @@ export default function PortfolioPage() {
           Our Work
         </h1>
         <p className="mt-4 text-sm sm:text-base text-[#555] max-w-xl mx-auto">
-          A collection of our interior and architectural projects across
-          residential and commercial spaces.
+          {GALLERY_IMAGES.length} photos of our interior work, sorted by room —
+          pick a category below to see just what you&apos;re planning.
         </p>
-        <span className="block w-12 h-[2px] bg-[var(--accent-gold)] mx-auto mt-5"></span>
+        <span className="block w-12 h-[2px] bg-[var(--gold)] mx-auto mt-5"></span>
       </div>
       {/* Projects Grid */}
-      <Projects isFullPage />
+      <Projects isFullPage initialCategory={typeof category === "string" ? category : undefined} />
 
       {/* Cross-links */}
       <div className="max-w-7xl mx-auto mt-16 text-center">
@@ -79,7 +86,7 @@ export default function PortfolioPage() {
             <Link
               key={service.slug}
               href={`/services/${service.slug}`}
-              className="text-xs sm:text-sm text-[var(--accent-gold)] underline underline-offset-4"
+              className="text-xs sm:text-sm text-[var(--brand)] underline underline-offset-4"
             >
               {service.title}
             </Link>
@@ -87,7 +94,7 @@ export default function PortfolioPage() {
         </div>
         <Link
           href="/#contact"
-          className="inline-block mt-6 text-xs sm:text-sm px-6 py-3 bg-[#111111] text-white hover:bg-[var(--accent-gold)] transition"
+          className="inline-block mt-6 text-xs sm:text-sm px-6 py-3 bg-[#111111] text-white hover:bg-[var(--brand)] transition"
         >
           Start Your Project
         </Link>

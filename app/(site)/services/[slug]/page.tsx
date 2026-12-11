@@ -92,11 +92,11 @@ export default async function ServiceDetailPage({
       <div className="max-w-3xl mx-auto">
         {/* Breadcrumb */}
         <nav className="text-xs text-[#888888] mb-8">
-          <Link href="/" className="hover:text-[var(--accent-gold)]">
+          <Link href="/" className="hover:text-[var(--brand)]">
             Home
           </Link>{" "}
           /{" "}
-          <Link href="/services" className="hover:text-[var(--accent-gold)]">
+          <Link href="/services" className="hover:text-[var(--brand)]">
             Services
           </Link>{" "}
           / <span className="text-[#111111]">{service.title}</span>
@@ -106,7 +106,7 @@ export default async function ServiceDetailPage({
         <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-[#111111]">
           {service.title}
         </h1>
-        <span className="block w-12 h-[2px] bg-[var(--accent-gold)] mt-5 mb-8"></span>
+        <span className="block w-12 h-[2px] bg-[var(--gold)] mt-5 mb-8"></span>
 
         {/* Intro */}
         <div className="space-y-4">
@@ -128,7 +128,7 @@ export default async function ServiceDetailPage({
           <ul className="space-y-3">
             {service.included.map((point, i) => (
               <li key={i} className="flex gap-3 text-sm text-[#555555]">
-                <span className="w-1.5 h-1.5 mt-2 rounded-full bg-[var(--accent-gold)] shrink-0" />
+                <span className="w-1.5 h-1.5 mt-2 rounded-full bg-[var(--brand)] shrink-0" />
                 {point}
               </li>
             ))}
@@ -136,7 +136,7 @@ export default async function ServiceDetailPage({
         </div>
 
         {/* CTA */}
-        <div className="mt-12 border border-[var(--accent-gold)] p-6 md:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="mt-12 border border-[var(--brand)] p-6 md:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <p className="text-sm sm:text-base text-[#111111]">
             Interested in {service.title.toLowerCase()} for your project?
           </p>
@@ -151,7 +151,7 @@ export default async function ServiceDetailPage({
               href={`https://wa.me/919822990577?text=${encodeURIComponent(
                 `Hi Ashwin, I'm interested in your ${service.title} service. Can we discuss further?`
               )}`}
-              className="text-xs sm:text-sm px-5 py-2.5 bg-[#111111] text-white hover:bg-[var(--accent-gold)] transition text-center"
+              className="text-xs sm:text-sm px-5 py-2.5 bg-[#111111] text-white hover:bg-[var(--brand)] transition text-center"
             >
               WhatsApp
             </a>
@@ -168,7 +168,7 @@ export default async function ServiceDetailPage({
               <Link
                 key={s.slug}
                 href={`/services/${s.slug}`}
-                className="text-sm text-[#555555] hover:text-[var(--accent-gold)] border-b border-[var(--border)] py-3 transition-colors"
+                className="text-sm text-[#555555] hover:text-[var(--brand)] border-b border-[var(--border)] py-3 transition-colors"
               >
                 {s.title} &rarr;
               </Link>
@@ -177,12 +177,12 @@ export default async function ServiceDetailPage({
         </div>
 
         <div className="mt-10 text-center space-y-3">
-          <Link href="/blog" className="block text-sm text-[var(--accent-gold)] underline underline-offset-4">
+          <Link href="/blog" className="block text-sm text-[var(--brand)] underline underline-offset-4">
             Read our interior design guides &rarr;
           </Link>
           <Link
             href="/portfolio"
-            className="text-sm text-[var(--accent-gold)] underline underline-offset-4"
+            className="text-sm text-[var(--brand)] underline underline-offset-4"
           >
             See examples of our work in the portfolio &rarr;
           </Link>

@@ -224,7 +224,7 @@ export function InvoiceManager({
               aria-checked={brand === b.id}
               onClick={() => changeBrand(b.id)}
               className={`flex sm:flex-col items-center gap-3 sm:gap-1.5 rounded-lg border p-3 text-left sm:text-center transition-colors ${
-                brand === b.id ? "border-[var(--accent-blue)] bg-[var(--accent-blue)]/5 ring-1 ring-[var(--accent-blue)]" : "border-[var(--border)] hover:bg-[var(--bg-2)]"
+                brand === b.id ? "border-[var(--brand-2)] bg-[var(--brand-2)]/5 ring-1 ring-[var(--brand-2)]" : "border-[var(--border)] hover:bg-[var(--bg-2)]"
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

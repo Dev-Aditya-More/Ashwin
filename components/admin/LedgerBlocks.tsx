@@ -67,9 +67,9 @@ export function QuickAccess() {
     { label: "Client Ledger", href: "/admin/clients", icon: Users, tone: "text-emerald-600" },
     { label: "Vendor Ledger", href: "/admin/vendors", icon: Truck, tone: "text-rose-600" },
     { label: "Labour Ledger", href: "/admin/labour", icon: HardHat, tone: "text-amber-600" },
-    { label: "Quotation", href: "/admin/quotations", icon: FileText, tone: "text-[var(--accent-blue)]" },
-    { label: "Estimate", href: "/admin/estimates", icon: Calculator, tone: "text-[var(--accent-blue)]" },
-    { label: "GST & Invoices", href: "/admin/invoices", icon: Receipt, tone: "text-[var(--accent-blue)]" },
+    { label: "Quotation", href: "/admin/quotations", icon: FileText, tone: "text-[var(--brand-2)]" },
+    { label: "Estimate", href: "/admin/estimates", icon: Calculator, tone: "text-[var(--brand-2)]" },
+    { label: "GST & Invoices", href: "/admin/invoices", icon: Receipt, tone: "text-[var(--brand-2)]" },
     { label: "Transactions", href: "/admin/transactions", icon: ArrowLeftRight, tone: "text-[var(--text-secondary)]" },
     { label: "Reports & Registers", href: "/admin/reports", icon: BarChart3, tone: "text-[var(--text-secondary)]" },
     { label: "Import & Backup", href: "/admin/import", icon: Upload, tone: "text-[var(--text-secondary)]" },
@@ -150,7 +150,7 @@ export function MonthlyPerformance({
           />
           <button
             type="submit"
-            className="h-8 px-3 rounded-md text-xs font-medium bg-[var(--accent-blue)] text-white hover:opacity-90 transition-opacity"
+            className="h-8 px-3 rounded-md text-xs font-medium bg-[var(--brand-2)] text-white hover:opacity-90 transition-opacity"
           >
             View Day-wise
           </button>
@@ -217,7 +217,7 @@ export function MonthlyPerformance({
                         {hasActivity ? (
                           <Link
                             href={`/admin?from=${range.from}&to=${range.to}`}
-                            className="text-[var(--accent-blue)] hover:underline"
+                            className="text-[var(--brand-2)] hover:underline"
                             title="Open this month day-wise"
                           >
                             {m.month}
@@ -336,7 +336,7 @@ export function LedgerTable({
                       <>
                         <a
                           href={`tel:${r.phone}`}
-                          className="size-7 rounded-full flex items-center justify-center text-[var(--accent-blue)] hover:bg-blue-50 transition-colors"
+                          className="size-7 rounded-full flex items-center justify-center text-[var(--brand-2)] hover:bg-blue-50 transition-colors"
                           title="Call"
                         >
                           <Phone className="size-3.5" />

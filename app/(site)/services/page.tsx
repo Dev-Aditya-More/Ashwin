@@ -64,7 +64,7 @@ export default function ServicesPage() {
           Civil, architectural, landscape, and interior design services for
           residential and commercial spaces — for clients across India.
         </p>
-        <span className="block w-12 h-[2px] bg-[var(--accent-gold)] mx-auto mt-5"></span>
+        <span className="block w-12 h-[2px] bg-[var(--gold)] mx-auto mt-5"></span>
       </div>
 
       {/* Services grid */}
@@ -73,15 +73,15 @@ export default function ServicesPage() {
           <Link
             key={service.slug}
             href={`/services/${service.slug}`}
-            className="group block border border-[var(--border)] p-6 md:p-8 hover:border-[var(--accent-gold)] transition-colors"
+            className="group block border border-[var(--border)] p-6 md:p-8 hover:border-[var(--brand)] transition-colors"
           >
-            <h2 className="font-serif text-xl md:text-2xl text-[#111111] group-hover:text-[var(--accent-gold)] transition-colors">
+            <h2 className="font-serif text-xl md:text-2xl text-[#111111] group-hover:text-[var(--brand)] transition-colors">
               {service.title}
             </h2>
             <p className="mt-3 text-sm text-[#555555] leading-relaxed">
               {service.shortDescription}
             </p>
-            <span className="mt-4 inline-block text-xs tracking-widest uppercase text-[var(--accent-gold)]">
+            <span className="mt-4 inline-block text-xs tracking-widest uppercase text-[var(--brand)]">
               Learn more &rarr;
             </span>
           </Link>
@@ -94,14 +94,14 @@ export default function ServicesPage() {
           Want to see this work in practice?{" "}
           <Link
             href="/portfolio"
-            className="text-[var(--accent-gold)] underline underline-offset-4"
+            className="text-[var(--brand)] underline underline-offset-4"
           >
             View our portfolio
           </Link>{" "}
           or{" "}
           <Link
             href="/#contact"
-            className="text-[var(--accent-gold)] underline underline-offset-4"
+            className="text-[var(--brand)] underline underline-offset-4"
           >
             get in touch
           </Link>

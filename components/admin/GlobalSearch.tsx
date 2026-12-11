@@ -86,7 +86,7 @@ export function GlobalSearch({
         onKeyDown={handleKeyDown}
         autoFocus={autoFocus}
         placeholder="Search clients, workers, vendors, projects…"
-        className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--bg-2)] pl-9 pr-8 text-sm outline-none focus:ring-2 focus:ring-[var(--accent-blue)]/30"
+        className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--bg-2)] pl-9 pr-8 text-sm outline-none focus:ring-2 focus:ring-[var(--brand-2)]/30"
       />
       {pending && (
         <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 size-4 animate-spin text-[var(--text-muted)]" />

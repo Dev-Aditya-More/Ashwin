@@ -18,7 +18,7 @@ export default function About() {
           viewport={{ once: true }}
           className="relative group"
         >
-          <div className="absolute -top-3 -left-3 right-3 bottom-3 sm:-top-5 sm:-left-5 sm:right-5 sm:bottom-5 border border-[var(--accent-gold)] pointer-events-none" />
+          <div className="absolute -top-3 -left-3 right-3 bottom-3 sm:-top-5 sm:-left-5 sm:right-5 sm:bottom-5 border border-[var(--brand)] pointer-events-none" />
 
           <div className="w-full aspect-[4/5] overflow-hidden rounded-sm shadow-[0_30px_60px_-20px_rgba(17,17,17,0.45)]">
             <motion.div
@@ -28,7 +28,7 @@ export default function About() {
               className="w-full h-full relative"
             >
               <Image
-                src="/project/3.jpeg"
+                src="/gallery/living-room-01.jpeg"
                 alt="Living room interior designed by Ashwin in Chhatrapati Sambhajinagar (Aurangabad)"
                 fill
                 className="object-cover grayscale-[20%] brightness-90 group-hover:scale-105 transition duration-700"
@@ -50,9 +50,9 @@ export default function About() {
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
             viewport={{ once: true }}
-            className="text-[9px] sm:text-[10px] tracking-[0.25em] sm:tracking-[0.3em] uppercase text-[var(--accent-gold)] flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4"
+            className="text-[9px] sm:text-[10px] tracking-[0.25em] sm:tracking-[0.3em] uppercase text-[var(--brand)] flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4"
           >
-            <span className="w-5 sm:w-6 h-[1px] bg-[var(--accent-gold)]" />
+            <span className="w-5 sm:w-6 h-[1px] bg-[var(--gold)]" />
             About Us
           </motion.p>
 
@@ -66,7 +66,7 @@ export default function About() {
           >
             Crafting Spaces
             <br />
-            <span className="italic text-[var(--accent-gold)]">
+            <span className="italic text-[var(--brand)]">
               With Purpose
             </span>
           </motion.h2>
@@ -77,7 +77,7 @@ export default function About() {
             whileInView={{ width: "2.5rem" }}
             transition={{ delay: 0.4, duration: 0.5 }}
             viewport={{ once: true }}
-            className="h-[1px] bg-[var(--accent-gold)] my-4 sm:my-6"
+            className="h-[1px] bg-[var(--gold)] my-4 sm:my-6"
           />
 
           {/* Description */}
@@ -142,7 +142,7 @@ export default function About() {
                 }}
                 className="flex gap-2 sm:gap-3"
               >
-                <div className="w-2 h-2 bg-[var(--accent-gold)] mt-2 rounded-full" />
+                <div className="w-2 h-2 bg-[var(--brand)] mt-2 rounded-full" />
                 <div>
                   <p className="text-xs sm:text-sm text-[#111111]">
                     {item.title}

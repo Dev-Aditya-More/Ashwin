@@ -18,8 +18,8 @@ export default function AssistantPage() {
         <AssistantChat />
       ) : (
         <div className="rounded-xl border border-dashed border-[var(--border)] bg-white p-8 text-center space-y-3 max-w-lg mx-auto">
-          <div className="size-10 rounded-full bg-[var(--accent-blue)]/10 flex items-center justify-center mx-auto">
-            <KeyRound className="size-5 text-[var(--accent-blue)]" />
+          <div className="size-10 rounded-full bg-[var(--brand-2)]/10 flex items-center justify-center mx-auto">
+            <KeyRound className="size-5 text-[var(--brand-2)]" />
           </div>
           <p className="font-medium">Not set up yet</p>
           <p className="text-sm text-[var(--text-muted)]">

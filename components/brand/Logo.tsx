@@ -1,44 +1,33 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
+/** Natural size of the cropped logo files in public/ — callers size the box with `aspect-[480/267]`. */
+export const LOGO_ASPECT = "aspect-[480/267]";
+
 /**
- * The source logo files have a lot of transparent margin baked in
- * (see public/ashwinLogo.png) so a plain object-contain <img> renders
- * tiny and inconsistent depending on the box it's placed in. This
- * crops in on the wordmark instead: a fixed-aspect box + object-cover
- * fills the box with the logo and lets overflow-hidden trim the
- * excess margin — same crop ratio everywhere the logo appears.
+ * Ashwin Creations logo (purple / slate-blue mark, gold "CREATIONS").
+ * `variant="light"` is for dark backgrounds and swaps to the version drawn for black,
+ * whose purple and slate are brighter — never invert the colour logo.
  */
 export function Logo({
   variant = "dark",
-  marathi = false,
-  contain = false,
+  contain = true,
   className,
 }: {
   variant?: "dark" | "light";
-  marathi?: boolean;
-  /** Show the whole image (stacked logo) instead of cropping it to a wide strip. */
+  /** Show the whole logo (default). false crops it to fill the box. */
   contain?: boolean;
   className?: string;
 }) {
-  // /ashwinLogoMarathi.png doesn't exist in public/ — render the wordmark as
-  // text instead of requesting a 404 image (which broke hydration).
-  if (marathi) {
-    return (
-      <span className={cn("block text-right font-serif text-2xl leading-none text-[#111111]", className)}>
-        अश्विन
-      </span>
-    );
-  }
-
   return (
-    <div className={cn("relative aspect-[4/1] overflow-hidden shrink-0", className)}>
+    <div className={cn("relative overflow-hidden shrink-0", LOGO_ASPECT, className)}>
       <Image
-        src="/ashwinLogo.png"
-        alt="Ashwin"
+        src={variant === "light" ? "/ashwin-creations-logo-dark.png" : "/ashwin-creations-logo.png"}
+        alt="Ashwin Creations"
         fill
         priority
-        className={cn(contain ? "object-contain" : "object-cover", variant === "light" && "brightness-0 invert")}
+        sizes="320px"
+        className={contain ? "object-contain" : "object-cover"}
       />
     </div>
   );
