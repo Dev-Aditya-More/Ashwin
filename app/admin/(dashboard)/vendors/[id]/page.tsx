@@ -12,7 +12,7 @@ import {
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { AddRefundDialog } from "@/components/admin/dialogs/RefundDialog";
 import { PrintLedgerButton } from "@/components/admin/PrintLedgerButton";
-import { vendorLedgerRows } from "@/lib/ledger-rows";
+import { vendorLedgerRows, vendorSinceSettlement } from "@/lib/ledger-rows";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { VendorLedgerTable } from "@/components/admin/EntityLedger";
@@ -40,7 +40,10 @@ export default async function VendorDetailPage({
   } catch {
     notFound();
   }
-  const { vendor, balance, bills, payments } = data;
+  const { vendor, balance } = data;
+  // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
+  const current = vendorSinceSettlement(data.bills, data.payments);
+  const { work: bills, payments } = current;
   if (!vendor) notFound();
   const projects = await listProjects();
 
@@ -64,10 +67,16 @@ export default async function VendorDetailPage({
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-        <SummaryCard label="Total Billed" value={balance.total_billed} />
-        <SummaryCard label="Total Payment Made" value={balance.total_paid} />
+        <SummaryCard label="Total Billed" value={current.cutoff ? current.totalBilled : balance.total_billed} />
+        <SummaryCard label="Total Payment Made" value={current.cutoff ? current.totalPaid : balance.total_paid} />
         <SummaryCard label="Remaining to Pay" value={balance.balance} tone="rose" />
       </div>
+
+      {current.hidden > 0 && (
+        <p className="text-xs text-[var(--text-muted)]">
+          Account was settled earlier - {current.hidden} older {current.hidden === 1 ? "entry is" : "entries are"} hidden. Showing the current account only.
+        </p>
+      )}
 
       <div className="text-sm text-[var(--text-muted)] flex flex-wrap gap-4">
         {vendor.phone && <span>📞 {vendor.phone}</span>}

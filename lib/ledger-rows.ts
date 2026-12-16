@@ -3,6 +3,79 @@ import type { LabourWorkWithSite } from "@/lib/actions/labour";
 import type { LedgerPrintRow } from "@/lib/print/documents";
 
 type Keyed = LedgerPrintRow & { key: string };
+
+/**
+ * Settled accounts start fresh: once the running balance comes back to ₹0 and a newer entry follows,
+ * everything up to that settlement is left out so the current account stands on its own. The records stay in
+ * the database; an account that is settled with nothing after it keeps showing its history.
+ * `debit` adds to what is owed (work, bills, refunds); `credit` reduces it (payments).
+ */
+export function sinceLastSettlement<W, P>(
+  work: W[],
+  payments: P[],
+  w: (x: W) => { key: string; debit: number },
+  p: (x: P) => { key: string; debit: number; credit: number }
+) {
+  const entries = [
+    ...work.map((x) => ({ ...w(x), credit: 0 })),
+    ...payments.map(p),
+  ].sort((a, b) => a.key.localeCompare(b.key));
+  let run = 0;
+  let cutoff: string | null = null;
+  entries.forEach((e, i) => {
+    run += e.debit - e.credit;
+    if (Math.abs(run) < 0.005 && i < entries.length - 1) cutoff = e.key;
+  });
+  if (cutoff === null) return { work, payments, cutoff: null as string | null, hidden: 0 };
+  const keep = (k: string) => k.localeCompare(cutoff as string) > 0;
+  const kw = work.filter((x) => keep(w(x).key));
+  const kp = payments.filter((x) => keep(p(x).key));
+  return { work: kw, payments: kp, cutoff: cutoff as string | null, hidden: work.length + payments.length - kw.length - kp.length };
+}
+
+const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
+
+export function clientSinceSettlement(work: ClientWork[], payments: ClientPayment[]) {
+  const r = sinceLastSettlement(
+    work,
+    payments,
+    (x) => ({ key: `${x.work_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
+    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : Number(x.amount) || 0 })
+  );
+  return {
+    ...r,
+    totalWork: sum(r.work.map((x) => Number(x.amount) || 0)),
+    totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+  };
+}
+
+export function vendorSinceSettlement(bills: VendorBill[], payments: VendorPayment[]) {
+  const r = sinceLastSettlement(
+    bills,
+    payments,
+    (x) => ({ key: `${x.bill_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
+    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : Number(x.amount) || 0 })
+  );
+  return {
+    ...r,
+    totalBilled: sum(r.work.map((x) => Number(x.amount) || 0)),
+    totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+  };
+}
+
+export function labourSinceSettlement(work: LabourWorkWithSite[], payments: LabourPayment[]) {
+  const r = sinceLastSettlement(
+    work,
+    payments,
+    (x) => ({ key: `${x.work_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
+    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : Number(x.amount) || 0 })
+  );
+  return {
+    ...r,
+    totalWork: sum(r.work.map((x) => Number(x.amount) || 0)),
+    totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+  };
+}
 const finish = (rows: Keyed[]): LedgerPrintRow[] =>
   rows
     .sort((a, b) => a.key.localeCompare(b.key))

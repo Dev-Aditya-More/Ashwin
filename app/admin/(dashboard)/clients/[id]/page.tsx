@@ -15,7 +15,7 @@ import { PrintLedgerButton } from "@/components/admin/PrintLedgerButton";
 import { DetailSheets } from "@/components/admin/DetailSheets";
 import { ClientBills } from "@/components/admin/ClientBills";
 import { getQuoteConversions, listClientEstimates, listInvoices, listQuotations } from "@/lib/actions/documents";
-import { clientLedgerRows } from "@/lib/ledger-rows";
+import { clientLedgerRows, clientSinceSettlement } from "@/lib/ledger-rows";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { ClientLedgerTable } from "@/components/admin/EntityLedger";
@@ -43,8 +43,11 @@ export default async function ClientDetailPage({
   } catch {
     notFound();
   }
-  const { client, balance, work, payments, projects } = data;
+  const { client, balance, projects } = data;
   if (!client) notFound();
+  // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
+  const current = clientSinceSettlement(data.work, data.payments);
+  const { work, payments } = current;
   const [clientEstimates, { rows: allBills }, { rows: allQuotes }, converted] = await Promise.all([
     listClientEstimates(id),
     listInvoices(),
@@ -56,6 +59,7 @@ export default async function ClientDetailPage({
   const sheets = clientEstimates.filter((e) => e.confirmed_at);
   const quotes = allQuotes.filter((q) => q.client_id === id && converted[q.id]);
   const bills = allBills.filter((b) => b.client_id === id);
+  const ledgerBills = current.cutoff ? bills.filter((b) => String(b.doc_date) > current.cutoff!.slice(0, 10)) : bills;
 
   return (
     <div className="space-y-6">
@@ -83,14 +87,20 @@ export default async function ClientDetailPage({
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-        <SummaryCard label="Total Work Billed" value={balance.total_work} />
-        <SummaryCard label="Total Payment Received" value={balance.total_paid} />
+        <SummaryCard label="Total Work Billed" value={current.cutoff ? current.totalWork : balance.total_work} />
+        <SummaryCard label="Total Payment Received" value={current.cutoff ? current.totalPaid : balance.total_paid} />
         <SummaryCard
           label="Remaining Balance"
           value={balance.balance}
           tone={balance.balance > 0 ? "amber" : "green"}
         />
       </div>
+
+      {current.hidden > 0 && (
+        <p className="text-xs text-[var(--text-muted)]">
+          Account was settled earlier - {current.hidden} older {current.hidden === 1 ? "entry is" : "entries are"} hidden. Showing the current account only.
+        </p>
+      )}
 
       <div className="text-sm text-[var(--text-muted)] flex flex-wrap gap-4">
         {client.phone && <span>📞 {client.phone}</span>}
@@ -188,7 +198,7 @@ export default async function ClientDetailPage({
 
         <TabsContent value="ledger">
           <div className="space-y-4">
-            <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} bills={bills} />
+            <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} bills={ledgerBills} />
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
               <DetailSheets estimates={sheets}quotations={quotes} converted={converted} />
               <ClientBills bills={bills} />

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getClient } from "@/lib/actions/clients";
+import { clientSinceSettlement } from "@/lib/ledger-rows";
 import { getPrintTheme } from "@/lib/actions/print-settings";
 import { formatDate, formatMoney } from "@/lib/format";
 import { PrintButton } from "@/components/admin/PrintButton";
@@ -18,7 +19,9 @@ export default async function ClientStatementPage({
   } catch {
     notFound();
   }
-  const { client, work, payments } = data;
+  const { client } = data;
+  // A settled account starts fresh: the statement covers the current account only.
+  const { work, payments } = clientSinceSettlement(data.work, data.payments);
   if (!client) notFound();
 
   type Row = {

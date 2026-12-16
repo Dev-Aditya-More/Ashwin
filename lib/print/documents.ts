@@ -1,5 +1,5 @@
 // Print templates ported 1:1 from the ASHWIN starter (A4 with 12.7 mm margins, pinned
-// quotation footer, landscape detail sheet, GST tax invoice with UPI QR, party ledger).
+// quotation footer, detail sheet, GST tax invoice with UPI QR, party ledger).
 
 import { DEFAULT_QUOTE_TERMS, amountInWords, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet, unitKind } from "@/lib/doc-calc";
 import type { EstimateLine, QuoteLine } from "@/lib/doc-calc";
@@ -142,11 +142,34 @@ function fillerRow(cols: number) {
   return `<tr class="fill"><td class="spacer"></td>${"<td></td>".repeat(cols - 1)}</tr>`;
 }
 
+/** A cell value that says nothing: empty, "N/A", "NA", "-" … */
+const blank = (v: unknown) => /^\s*(n\/?a|-+|—|none)?\s*$/i.test(String(v ?? ""));
+
 /**
- * Total row for the 11-column measured table (estimate / detail sheet): total Qty, total billed quantity
- * per unit (Sq.Ft., Rft., … — different units are listed side by side, never added together) and total amount.
+ * The measured items table (estimate / detail sheet). Material, Glass Type, Shade, Floor and Size are dropped
+ * when every line leaves them blank or "N/A", so the space goes to the columns that carry information.
+ * The Total row adds up Qty, the billed quantity per unit (Sq.Ft., Rft., … — never added across units) and Amount.
  */
-function measuredTotalRow(lines: EstimateLine[]) {
+function measuredTable(lines: EstimateLine[], size: { head: string; cell: (l: EstimateLine) => string; raw: (l: EstimateLine) => string }) {
+  type Col = { head: string; cls?: string; cell: (l: EstimateLine, i: number) => string; optional?: (l: EstimateLine) => unknown };
+  const all: Col[] = [
+    { head: "Sr.", cls: "c", cell: (_l, i) => String(i + 1) },
+    { head: "Product / Type", cls: "d", cell: (l) => describe(l) },
+    { head: "Material", cell: (l) => esc(l.materialType || ""), optional: (l) => l.materialType },
+    { head: "Glass Type", cell: (l) => esc(l.glassType || ""), optional: (l) => l.glassType },
+    { head: "Shade", cell: (l) => esc(l.shadeType || ""), optional: (l) => l.shadeType },
+    { head: "Floor", cell: (l) => esc(l.floorType || ""), optional: (l) => l.floorType },
+    { head: size.head, cls: "c", cell: (l) => size.cell(l), optional: (l) => size.raw(l) },
+    { head: "Qty", cls: "c", cell: (l) => (l.lumpSum ? "" : String(l.qty ?? "")) },
+    { head: "Billed Qty", cls: "r", cell: (l) => esc(measureText(l)) },
+    { head: "Rate (₹)", cls: "num", cell: (l) => fmt(l.rate) },
+    { head: "Amount (₹)", cls: "num", cell: (l) => fmt(l.amount) },
+  ];
+  const cols = all.filter((c) => !c.optional || lines.some((l) => !blank(c.optional!(l))));
+  const td = (c: Col, v: string) => `<td${c.cls ? ` class="${c.cls}"` : ""}>${v}</td>`;
+  const head = cols.map((c) => `<th${c.cls ? ` class="${c.cls}"` : ""}>${c.head}</th>`).join("");
+  const rows = lines.map((l, i) => `<tr>${cols.map((c) => td(c, c.cell(l, i))).join("")}</tr>`).join("");
+
   const measured = lines.filter((l) => !l.lumpSum);
   const qty = measured.reduce((s, l) => s + (Number(l.qty) || 0), 0);
   const byUnit = new Map<string, EstimateLine>();
@@ -157,7 +180,9 @@ function measuredTotalRow(lines: EstimateLine[]) {
   }
   const billed = [...byUnit.values()].map((l) => esc(measureText({ ...l, sqft: Math.round(Number(l.sqft) * 100) / 100 }))).join("<br>");
   const amount = lines.reduce((s, l) => s + Number(l.amount || 0), 0);
-  return `<tr class="tot"><td colspan="7" class="r"><b>Total</b></td><td class="c"><b>${Math.round(qty * 100) / 100}</b></td><td class="r"><b>${billed}</b></td><td></td><td class="num"><b>${fmt(amount)}</b></td></tr>`;
+  const qtyAt = cols.findIndex((c) => c.head === "Qty");
+  const total = `<tr class="tot"><td colspan="${qtyAt}" class="r"><b>Total</b></td><td class="c"><b>${Math.round(qty * 100) / 100}</b></td><td class="r"><b>${billed}</b></td><td></td><td class="num"><b>${fmt(amount)}</b></td></tr>`;
+  return `<table class="it items fit"><thead><tr>${head}</tr></thead><tbody>${rows}${fillerRow(cols.length)}${total}</tbody></table>`;
 }
 
 /** Charges table (Subtotal → Discount → Transport → Hamali → Taxable → GST → Total) for estimates and detail sheets. */
@@ -246,12 +271,11 @@ export function printQuotationOrEstimate(
         const l = raw as QuoteLine;
         return `<tr><td class="c">${i + 1}</td><td class="d">${esc(l.name || "")}</td><td class="num">${fmt(l.rate)}</td><td class="c">${esc(l.unit || "")}</td></tr>`;
       }
-      const l = raw as EstimateLine;
-      return `<tr><td class="c">${i + 1}</td><td class="d">${describe(l)}</td><td>${esc(l.materialType || "")}</td><td>${esc(l.glassType || "")}</td><td>${esc(l.shadeType || "")}</td><td>${esc(l.floorType || "")}</td><td class="c">${esc(sizeInFeet(l))}</td><td class="c">${l.qty ?? ""}</td><td class="r">${esc(measureText(l))}</td><td class="num">${fmt(l.rate)}</td><td class="num">${fmt(l.amount)}</td></tr>`;
+      return "";
     })
     .join("");
 
-  const cols = fees ? 3 : quote ? 4 : 11;
+  const cols = fees ? 3 : 4;
   const colgroup = fees
     ? `<col style="width:8%"><col><col style="width:24%">`
     : `<col style="width:8%"><col><col style="width:18%"><col style="width:14%">`;
@@ -259,9 +283,11 @@ export function printQuotationOrEstimate(
     ? `<th class="c">Sr.</th><th class="d">Description</th><th class="num">Amount (₹)</th>`
     : quote
     ? `<th class="c">Sr. No.</th><th class="d">Description</th><th class="num">Rate (₹)</th><th class="c">Unit</th>`
-    : `<th class="c">Sr.</th><th>Product / Type</th><th>Material</th><th>Glass Type</th><th>Shade</th><th>Floor</th><th class="c">Size (ft)</th><th class="c">Qty</th><th class="r">Billed Qty</th><th class="num">Rate (₹)</th><th class="num">Amount (₹)</th>`;
+    : "";
   const fit = !quote && !fees; // measured estimate: columns size to their content, one line each
-  const itemsTable = `<table class="it items${fit ? " fit" : ""}">${fit ? "" : `<colgroup>${colgroup}</colgroup>`}<thead><tr>${head}</tr></thead><tbody>${rows}${fillerRow(cols)}${fit ? measuredTotalRow(lines as EstimateLine[]) : ""}</tbody></table>`;
+  const itemsTable = fit
+    ? measuredTable(lines as EstimateLine[], { head: "Size (ft)", cell: (l) => esc(sizeInFeet(l)), raw: (l) => sizeInFeet(l) })
+    : `<table class="it items"><colgroup>${colgroup}</colgroup><thead><tr>${head}</tr></thead><tbody>${rows}${fillerRow(cols)}</tbody></table>`;
 
   const charges = quote ? null : chargesTable(d);
   const summary = charges
@@ -280,8 +306,8 @@ export function printQuotationOrEstimate(
   const co = companyFor(d.workType);
   const docName = quote ? "QUOTATION" : "ESTIMATE";
   const classicHead = `<table class="hd2"><tr><td class="lg">${brandLogo(d.workType, "hlogo")}</td><td class="co"><div class="fn">${esc(co.name)}</div>${esc(co.shop)}, ${esc(co.address)}<br>Phone: ${esc(co.phone)} · Email: ${esc(co.email)}<br><b>GSTIN: ${GSTIN}</b></td><td class="mt"><div class="dtitle">${docName}</div><b>${quote ? "Quotation" : "Estimate"} No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}</td></tr></table>`;
-  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 ${quote ? "portrait" : "landscape"};margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:${quote ? 10 : 11.5}px;--ink:#333;--c-title:#000;--c-client:#1B2A6B;--c-co:#000}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
-.page{min-height:264mm;display:flex;flex-direction:column}.isq .page{min-height:0}.ise .page{min-height:184mm}.ise .top{margin:0 0 6px}
+  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:10px;--ink:#333;--c-title:#000;--c-client:#1B2A6B;--c-co:#000}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
+.page{min-height:264mm;display:flex;flex-direction:column}.isq .page{min-height:0}.ise .page{min-height:264mm}.ise .top{margin:0 0 6px}
 .hd2{width:100%;border-collapse:collapse;margin-bottom:6px}.hd2 td{border:1px solid #555;padding:4px 8px;vertical-align:middle}.hd2 .lg{width:20%;text-align:center}.hd2 .co{line-height:1.45}.hd2 .co .fn{font-size:1.3em;font-weight:bold;color:var(--c-title)}.hd2 .mt{width:24%;line-height:1.7;white-space:nowrap}.dtitle{font-weight:bold;font-size:1.6em;letter-spacing:.5px;text-decoration:underline;margin-bottom:2px;color:var(--c-title)}.hlogo{width:120px;height:auto;max-height:60px;object-fit:contain}.hlogo.sq{width:auto;height:66px;max-height:66px}
 .ise .to{line-height:1.45}.ise .signgap{height:30px}
 ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0 8px}
@@ -304,12 +330,12 @@ ${divine ? DIVINE_QUOTE_CSS : ""}@media print{.tail,.bottom,.summary{break-insid
   // Quotation: its fixed footer takes 68 mm of every page; estimate: the footer is part of the page flow.
   printHtmlInFrame(html, {
     title,
-    widthMm: quote ? 210 : 297,
-    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - 68 : 210 - 25.4, repeat: ".items thead", widthMm: quote ? 210 : 297, shrink: quote ? undefined : ".it.fit" },
+    widthMm: 210,
+    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - 68 : 297 - 25.4, repeat: ".items thead", widthMm: 210, shrink: quote ? undefined : ".it.fit" },
   });
 }
 
-// ------------------------------------------------------------ Detail sheet (landscape)
+// ------------------------------------------------------------ Detail sheet
 export function printDetailSheet(d: PrintDoc, saved: EstimateLine[]) {
   // Detail sheet: every saved line is its own row with its own exact size and quantity (nothing merged).
   const lines = saved;
@@ -317,21 +343,20 @@ export function printDetailSheet(d: PrintDoc, saved: EstimateLine[]) {
   const sizeCell = (l: EstimateLine) => `<span class="sz">${esc(sizeAsWritten(l))}</span>`;
   const rows = lines
     .map((l, i) => {
-      if (fees) return `<tr><td class="c">${i + 1}</td><td class="d">${describe(l)}</td><td class="num">${fmt(l.amount)}</td></tr>`;
-      return `<tr><td class="c">${i + 1}</td><td class="d">${describe(l)}</td><td>${esc(l.materialType || "")}</td><td>${esc(l.glassType || "")}</td><td>${esc(l.shadeType || "")}</td><td>${esc(l.floorType || "")}</td><td>${sizeCell(l)}</td><td class="c">${l.qty ?? ""}</td><td class="r">${esc(measureText(l))}</td><td class="num">${fmt(l.rate)}</td><td class="num">${fmt(l.amount)}</td></tr>`;
+      return `<tr><td class="c">${i + 1}</td><td class="d">${describe(l)}</td><td class="num">${fmt(l.amount)}</td></tr>`;
     })
     .join("");
   const charges = chargesTable(d);
   const table = fees
     ? `<table class="it items"><colgroup><col style="width:6%"><col><col style="width:20%"></colgroup><thead><tr><th class="c">Sr.</th><th class="d">Description</th><th class="num">Amount (₹)</th></tr></thead><tbody>${rows}${fillerRow(3)}</tbody></table>`
-    : `<table class="it items fit"><thead><tr><th class="c">Sr.</th><th>Product / Type</th><th>Material</th><th>Glass Type</th><th>Shade</th><th>Floor</th><th>Size (inches)</th><th class="c">Qty</th><th class="r">Billed Qty</th><th class="num">Rate (₹)</th><th class="num">Amount (₹)</th></tr></thead><tbody>${rows}${fillerRow(11)}${measuredTotalRow(lines)}</tbody></table>`;
+    : measuredTable(lines, { head: "Size (inches)", cell: sizeCell, raw: (l) => sizeAsWritten(l) });
 
   const title = docTitle(d.client, "D-" + d.no);
   // Divine layout is for the Tax Invoice only for now. To bring it back here, restore the next line and delete the one after it.
   // const divine = getPrintTheme().invoiceLayout === "divine";
   const divine = false;
-  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 landscape;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:9px;--ink:#333;--c-title:#000;--c-client:#1B2A6B}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
-.frame>thead>tr>td{height:8mm}.frame>tfoot>tr>td{height:11mm}.page{min-height:183mm;display:flex;flex-direction:column}
+  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:9px;--ink:#333;--c-title:#000;--c-client:#1B2A6B}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
+.frame>thead>tr>td{height:8mm}.frame>tfoot>tr>td{height:11mm}.page{min-height:270mm;display:flex;flex-direction:column}
 h2{font-size:18px;margin:4px 0 4px;color:var(--c-title)}.cl{line-height:1.6;color:var(--c-client)}.cl{font-size:10px}.cl b.pn{font-size:14px;line-height:1.5}.head{display:flex;justify-content:space-between;margin-bottom:6px}.logo{width:150px;height:auto;object-fit:contain}.logo.sq{display:block;width:auto;height:80px}.meta{text-align:right;line-height:1.7}
 .sz{display:block;white-space:nowrap;margin:0 -3px;padding:2px 3px}.sz+.sz{border-top:1px solid #999}.sz:first-child{padding-top:0}.sz i{font-style:normal;color:#666}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
@@ -343,8 +368,8 @@ h2{font-size:18px;margin:4px 0 4px;color:var(--c-title)}.cl{line-height:1.6;colo
   }${table}<div class="tail"><div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}${payBlock(d.workType, charges.balance, "Detail Sheet " + d.no)}</div>${charges.html}</div><div class="address">${companyAddress(d.workType)}</div></div></div></td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`;
   printHtmlInFrame(html, {
     title,
-    widthMm: 297,
-    fit: { content: ".page", spacer: ".spacer", usableMm: 210 - 19, repeat: ".items thead", widthMm: 297, shrink: ".it.fit" },
+    widthMm: 210,
+    fit: { content: ".page", spacer: ".spacer", usableMm: 297 - 19, repeat: ".items thead", widthMm: 210, shrink: ".it.fit" },
   });
 }
 

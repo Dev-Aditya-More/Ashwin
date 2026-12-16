@@ -12,7 +12,7 @@ import {
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { AddRefundDialog } from "@/components/admin/dialogs/RefundDialog";
 import { PrintLedgerButton } from "@/components/admin/PrintLedgerButton";
-import { labourLedgerRows } from "@/lib/ledger-rows";
+import { labourLedgerRows, labourSinceSettlement } from "@/lib/ledger-rows";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { LabourLedgerTable } from "@/components/admin/EntityLedger";
@@ -40,7 +40,10 @@ export default async function LabourDetailPage({
   } catch {
     notFound();
   }
-  const { labourer, balance, work, payments } = data;
+  const { labourer, balance } = data;
+  // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
+  const current = labourSinceSettlement(data.work, data.payments);
+  const { work, payments } = current;
   if (!labourer) notFound();
   const projects = await listProjects();
 
@@ -64,10 +67,16 @@ export default async function LabourDetailPage({
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-        <SummaryCard label="Total Work" value={balance.total_work} />
-        <SummaryCard label="Total Payment Made" value={balance.total_paid} />
+        <SummaryCard label="Total Work" value={current.cutoff ? current.totalWork : balance.total_work} />
+        <SummaryCard label="Total Payment Made" value={current.cutoff ? current.totalPaid : balance.total_paid} />
         <SummaryCard label="Remaining to Pay" value={balance.balance} tone="amber" />
       </div>
+
+      {current.hidden > 0 && (
+        <p className="text-xs text-[var(--text-muted)]">
+          Account was settled earlier - {current.hidden} older {current.hidden === 1 ? "entry is" : "entries are"} hidden. Showing the current account only.
+        </p>
+      )}
 
       {labourer.phone && <p className="text-sm text-[var(--text-muted)]">📞 {labourer.phone}</p>}
 
