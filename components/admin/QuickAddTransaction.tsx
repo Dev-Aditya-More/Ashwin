@@ -2,16 +2,16 @@
 
 import { todayIST } from "@/lib/today";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Download, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addClientPayment, addClientWork } from "@/lib/actions/clients";
-import { addLabourPayment, addLabourWork } from "@/lib/actions/labour";
-import { addVendorBill, addVendorPayment } from "@/lib/actions/vendors";
+import { addClientPayment, addClientWork, createClientRecord } from "@/lib/actions/clients";
+import { addLabourPayment, addLabourWork, createLabourerRecord } from "@/lib/actions/labour";
+import { addVendorBill, addVendorPayment, createVendorRecord } from "@/lib/actions/vendors";
 import { ScanBillButton } from "@/components/admin/ScanBillButton";
 import type { ScannedBill } from "@/lib/scan-bill";
 import { updateClientGstin } from "@/lib/actions/month-view";
@@ -71,7 +71,10 @@ export function QuickAddTransaction({
   vendors: QuickParty[];
 }) {
   const [type, setType] = useState<PartyType>("Client");
-  const [partyId, setPartyId] = useState("");
+  // Party is typed (with saved names suggested); a name that isn't saved yet is added as a new party on save.
+  const [partyName, setPartyName] = useState("");
+  /** Parties added from this form, so a retried save reuses them instead of adding the same name twice. */
+  const created = useRef(new Map<string, string>());
   const [amount, setAmount] = useState("");
   const [kind, setKind] = useState<Kind>("due");
   const [date, setDate] = useState(today());
@@ -85,7 +88,10 @@ export function QuickAddTransaction({
   const [pending, startTransition] = useTransition();
 
   const parties = type === "Client" ? clients : type === "Labour" ? labourers : vendors;
-  const party = useMemo(() => parties.find((p) => p.id === partyId), [parties, partyId]);
+  const norm = (t: string) => t.trim().replace(/\s+/g, " ").toLowerCase();
+  const party = useMemo(() => parties.find((p) => norm(p.name) === norm(partyName)), [parties, partyName]);
+  const partyId = party?.id ?? "";
+  const isNewParty = !party && partyName.trim() !== "";
   /** A vendor bill carries the supplier's GST details; every other kind of entry doesn't. */
   const vendorBill = type === "Vendor" && kind === "due";
 
@@ -102,27 +108,43 @@ export function QuickAddTransaction({
     if (b.billDate) setDate(b.billDate);
     setNote(b.description);
     const v = b.vendorName ? matchVendor(vendors, b.vendorName) : null;
-    setPartyId(v?.id ?? "");
-    if (v) out.unshift(`Vendor matched: ${v.name}.`);
-    else out.unshift(b.vendorName ? `Couldn't match "${b.vendorName}" to a saved vendor. Please choose the vendor (or add them first).` : "Please choose the vendor.");
+    setPartyName(v?.name ?? b.vendorName ?? "");
+    if (v) out.unshift(`Vendor matched: ${v.name}. You can change the name if it's wrong.`);
+    else if (b.vendorName) out.unshift(`"${b.vendorName}" isn't a saved vendor yet. It will be added as a new vendor when you save (edit the name first if needed).`);
+    else out.unshift("Please type or choose the vendor.");
     out.unshift("Bill scanned. Please check the filled-in details before saving.");
     setScanNotes(out);
   }
 
   function changeType(t: PartyType) {
     setType(t);
-    setPartyId("");
+    setPartyName("");
     setGstin("");
     setScanNotes([]);
     if (!KINDS[t].some((k) => k.value === kind)) setKind("due");
   }
 
-  function changeParty(id: string) {
-    setPartyId(id);
-    setGstin(type === "Client" ? parties.find((p) => p.id === id)?.gstin ?? "" : "");
+  function changeParty(name: string) {
+    setPartyName(name);
+    const match = parties.find((p) => norm(p.name) === norm(name));
+    if (type === "Client" && match) setGstin(match.gstin ?? "");
   }
 
-  async function send(confirm: boolean) {
+  /** The chosen party's id, adding the party first when the typed name isn't saved yet. */
+  async function ensureParty(): Promise<string> {
+    if (partyId) return partyId;
+    const key = `${type}:${norm(partyName)}`;
+    const known = created.current.get(key);
+    if (known) return known;
+    const fd = new FormData();
+    fd.set("name", partyName.trim().replace(/\s+/g, " "));
+    if (type === "Client" && gstin.trim()) fd.set("gstin", gstin.trim().toUpperCase());
+    const res = type === "Client" ? await createClientRecord(fd) : type === "Labour" ? await createLabourerRecord(fd) : await createVendorRecord(fd);
+    if (res.id) created.current.set(key, res.id);
+    return res.id ?? "";
+  }
+
+  async function send(confirm: boolean, partyId: string) {
     const fd = new FormData();
     fd.set("amount", amount);
     fd.set("note", note.trim());
@@ -161,8 +183,8 @@ export function QuickAddTransaction({
 
   function save() {
     const amt = Number(amount);
-    if (!partyId || !(amt > 0)) {
-      toast.error("Choose a party and enter an amount greater than zero.");
+    if (!partyName.trim() || !(amt > 0)) {
+      toast.error("Enter a party name and an amount greater than zero.");
       return;
     }
     const g = gstin.trim().toUpperCase();
@@ -171,20 +193,26 @@ export function QuickAddTransaction({
       return;
     }
     startTransition(async () => {
-      let res = await send(false);
+      const id = await ensureParty();
+      if (!id) {
+        toast.error(`Couldn't add "${partyName.trim()}" as a new ${type.toLowerCase()}. Please try again.`);
+        return;
+      }
+      if (isNewParty) toast.success(`Added new ${type.toLowerCase()}: ${partyName.trim()}`);
+      let res = await send(false, id);
       if (res && "warning" in res && res.warning) {
         if (!window.confirm(`${res.warning}\n\nAdd anyway?`)) return;
-        res = await send(true);
+        res = await send(true, id);
         if (res && "warning" in res && res.warning) {
           toast.error(res.warning);
           return;
         }
       }
-      if (type === "Client" && g && g !== (party?.gstin ?? "")) await updateClientGstin(partyId, g);
+      if (type === "Client" && g && !isNewParty && g !== (party?.gstin ?? "")) await updateClientGstin(id, g);
       toast.success("Transaction saved. Please verify the party balance.");
       setAmount("");
       setNote("");
-      setPartyId("");
+      setPartyName("");
       setGstin("");
       setBillNo("");
       setTaxable("");
@@ -225,14 +253,21 @@ export function QuickAddTransaction({
           </div>
           <div className="space-y-1.5">
             <Label>Party Name</Label>
-            <select className={selectCls} value={partyId} onChange={(e) => changeParty(e.target.value)}>
-              <option value="">Choose Party</option>
+            <Input
+              list="quick-add-parties"
+              placeholder={`Type or choose ${type.toLowerCase()}`}
+              value={partyName}
+              autoComplete="off"
+              onChange={(e) => changeParty(e.target.value)}
+            />
+            <datalist id="quick-add-parties">
               {parties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
+                <option key={p.id} value={p.name} />
               ))}
-            </select>
+            </datalist>
+            {isNewParty && (
+              <p className="text-xs text-emerald-700">New {type.toLowerCase()} - will be added when you save.</p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Amount (₹)</Label>
@@ -254,11 +289,14 @@ export function QuickAddTransaction({
           </div>
           <div className="space-y-1.5">
             <Label>Payment Mode</Label>
-            <select className={selectCls} value={mode} onChange={(e) => setMode(e.target.value)} disabled={kind === "due"}>
+            <select className={selectCls} value={mode} onChange={(e) => setMode(e.target.value)}>
               {MODES.map((m) => (
                 <option key={m}>{m}</option>
               ))}
             </select>
+            {kind === "due" && (
+              <p className="text-xs text-[var(--text-muted)]">Saved with payments. For a due / bill, pick &quot;Payment paid&quot; under Transaction to record how it was paid.</p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Bill / Site / Note</Label>
