@@ -231,7 +231,7 @@ async function withPaid(supabase: Awaited<ReturnType<typeof createClient>>, rows
   return rows.map((r) => {
     const own = r.client_work_id ? workById.get(r.client_work_id) ?? 0 : 0;
     const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own);
-    return { ...r, paid: Math.max(0, Math.round(credit * 100) / 100) };
+    return { ...r, paid: Math.min(Math.max(0, Math.round(credit * 100) / 100), Number(r.total) || Infinity) };
   });
 }
 
@@ -286,15 +286,38 @@ export async function listInvoices(): Promise<{ rows: GstInvoice[]; setup: boole
     .select(`*, clients(${CLIENT_COLS})`)
     .order("created_at", { ascending: false });
   if (error) return { rows: [], setup: isMissing(error) };
-  // "received" was only a figure typed when the bill was issued (usually 0), so advances that arrived later
-  // never showed. Use the client's live net payments, like estimates do, keeping the typed figure if larger.
+  // Advance on a bill = only money meant for THIS bill. A figure typed on the bill wins; otherwise it is the
+  // client's unused credit (net payments minus all their OTHER billed work), the same rule as estimates - so a
+  // payment that already settled an older bill is never shown again as advance on a newer one.
   const invoices = ((data ?? []) as Joined<Omit<GstInvoice, "client">>[]).map(flat) as unknown as GstInvoice[];
-  const net = await netPaidByClient(supabase, [...new Set(invoices.map((r) => r.client_id))]);
+  const ids = [...new Set(invoices.map((r) => r.client_id))];
+  const estIds = [...new Set(invoices.map((r) => r.estimate_id).filter(Boolean))] as string[];
+  const [net, { data: work }, { data: ests }] = await Promise.all([
+    netPaidByClient(supabase, ids),
+    ids.length
+      ? supabase.from("client_work").select("id, client_id, amount").in("client_id", ids)
+      : Promise.resolve({ data: [] as { id: string; client_id: string; amount: number }[] }),
+    estIds.length
+      ? supabase.from("estimates").select("id, client_work_id").in("id", estIds)
+      : Promise.resolve({ data: [] as { id: string; client_work_id: string | null }[] }),
+  ]);
+  const workByClient = new Map<string, number>();
+  const workById = new Map<string, number>();
+  for (const w of (work ?? []) as { id: string; client_id: string; amount: number }[]) {
+    workByClient.set(w.client_id, (workByClient.get(w.client_id) ?? 0) + Number(w.amount));
+    workById.set(w.id, Number(w.amount));
+  }
+  const ownWork = new Map<string, string | null>();
+  for (const e of (ests ?? []) as { id: string; client_work_id: string | null }[]) ownWork.set(e.id, e.client_work_id);
   return {
-    rows: invoices.map((r) => ({
-      ...r,
-      received: Math.max(Number(r.received) || 0, Math.round((net.get(r.client_id) ?? 0) * 100) / 100),
-    })),
+    rows: invoices.map((r) => {
+      const typed = Number(r.received) || 0;
+      const wid = r.estimate_id ? ownWork.get(r.estimate_id) : null;
+      const own = wid ? workById.get(wid) ?? 0 : 0;
+      const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own);
+      const advance = typed > 0 ? typed : Math.max(0, credit);
+      return { ...r, received: Math.min(Math.round(advance * 100) / 100, Number(r.total) || advance) };
+    }),
     setup: false,
   };
 }
