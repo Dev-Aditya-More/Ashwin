@@ -17,8 +17,8 @@ export type InvoiceToggles = {
 export const TOGGLE_LABELS: { key: keyof InvoiceToggles; label: string; hint: string }[] = [
   { key: "words", label: "Amount in words", hint: "“Fourteen Thousand … Rupees only”" },
   { key: "hsn", label: "HSN tax summary", hint: "Table of HSN codes with CGST / SGST" },
-  { key: "bank", label: "Bank details", hint: "Account name, number, IFSC and UPI ID" },
-  { key: "qr", label: "UPI payment QR", hint: "Scan-to-pay code for the invoice total" },
+  { key: "bank", label: "Bank details", hint: "Account name, bank, number and IFSC" },
+  { key: "qr", label: "UPI payment QR", hint: "Scan-to-pay code for the balance due" },
   { key: "terms", label: "Terms & conditions", hint: "Payment terms line" },
   { key: "signature", label: "Signatures", hint: "Receiver’s signature and Authorised Signatory" },
   { key: "thanks", label: "Thank-you line", hint: "“Thank you for doing business with us!” at the bottom" },
