@@ -6,8 +6,6 @@ import {
   EditClientDialog,
   AddClientWorkDialog,
   AddClientPaymentDialog,
-  EditClientWorkDialog,
-  EditClientPaymentDialog,
 } from "@/components/admin/dialogs/ClientDialogs";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { AddRefundDialog } from "@/components/admin/dialogs/RefundDialog";
@@ -19,17 +17,8 @@ import { clientLedgerRows, clientSinceSettlement } from "@/lib/ledger-rows";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { ClientLedgerTable } from "@/components/admin/EntityLedger";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 export default async function ClientDetailPage({
   params,
@@ -109,103 +98,20 @@ export default async function ClientDetailPage({
         {client.work_status && <span>Status: {client.work_status}</span>}
       </div>
 
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="ledger">Ledger</TabsTrigger>
-        </TabsList>
+      {/* One place for everything: add entries here, then edit / delete any row from its ⋮ menu in the ledger. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <AddClientWorkDialog clientId={id} projects={projects} />
+        <AddClientPaymentDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} />
+        <AddRefundDialog kind="client" id={id} />
+      </div>
 
-        <TabsContent value="overview">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Section
-              title="Work / Billed"
-              action={<AddClientWorkDialog clientId={id} projects={projects} />}
-            >
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="w-9" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {work.map((w) => (
-                    <TableRow key={w.id}>
-                      <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(w.work_date)}</TableCell>
-                      <TableCell>{w.description}</TableCell>
-                      <TableCell className="text-right font-medium">{formatMoney(w.amount)}</TableCell>
-                      <TableCell>
-                        <EditClientWorkDialog work={w} clientId={id} projects={projects} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {work.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center text-[var(--text-muted)] py-6">
-                        No work recorded yet.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </Section>
-
-            <Section
-              title="Payments Received"
-              action={
-                <div className="flex gap-1.5">
-                  <AddRefundDialog kind="client" id={id} />
-                  <AddClientPaymentDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} />
-                </div>
-              }
-            >
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Note</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="w-9" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {payments.map((p) => (
-                    <TableRow key={p.id}>
-                      <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(p.payment_date)}</TableCell>
-                      <TableCell>{p.is_refund ? `Refund${p.note ? ` - ${p.note}` : ""}` : (p.note ?? "-")}</TableCell>
-                      <TableCell className={`text-right font-medium ${p.is_refund ? "text-rose-600" : "text-emerald-600"}`}>
-                        {p.is_refund ? "−" : "+"} {formatMoney(p.amount)}
-                      </TableCell>
-                      <TableCell>
-                        <EditClientPaymentDialog payment={p} clientId={id} projects={projects} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {payments.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center text-[var(--text-muted)] py-6">
-                        No payments recorded yet.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </Section>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="ledger">
-          <div className="space-y-4">
-            <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} bills={ledgerBills} />
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-              <DetailSheets estimates={sheets}quotations={quotes} converted={converted} />
-              <ClientBills bills={bills} />
-            </div>
-          </div>
-        </TabsContent>
-      </Tabs>
+      <div className="space-y-4">
+        <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} bills={ledgerBills} />
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+          <DetailSheets estimates={sheets} quotations={quotes} converted={converted} />
+          <ClientBills bills={bills} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -229,22 +135,3 @@ function SummaryCard({
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
-        <p className="font-semibold text-sm">{title}</p>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-}

@@ -1,21 +1,8 @@
-import Link from "next/link";
 import { listClients } from "@/lib/actions/clients";
 import { getClientDocCounts } from "@/lib/actions/documents";
 import { AddClientDialog } from "@/components/admin/dialogs/ClientDialogs";
-import { formatMoney } from "@/lib/format";
-import { QuickContactActions } from "@/components/admin/QuickContactActions";
-import { PartySearch } from "@/components/admin/PartySearch";
+import { ClientsTable } from "@/components/admin/PartyTables";
 import { getContactContext } from "@/lib/actions/whatsapp";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 
 export default async function ClientsPage({
   searchParams,
@@ -23,7 +10,6 @@ export default async function ClientsPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q = "" } = await searchParams;
-  const term = q.trim().toLowerCase();
   const [allClients, ctx, docs] = await Promise.all([listClients(), getContactContext(), getClientDocCounts()]);
   // A client appears here once a Detail Sheet exists for them. Anyone who already has bills or ledger money
   // stays visible too, so existing records never disappear.
@@ -32,19 +18,7 @@ export default async function ClientsPage({
     return !!(d?.detailSheets || d?.bills || c.totalWork || c.totalPaid);
   };
   const visible = allClients.filter(isActive);
-  const clients = term
-    ? visible.filter((c) =>
-        `${c.name} ${c.phone ?? ""} ${c.gstin ?? ""}`.toLowerCase().includes(term)
-      )
-    : visible;
-  const totals = clients.reduce(
-    (acc, c) => ({
-      totalWork: acc.totalWork + c.totalWork,
-      totalPaid: acc.totalPaid + c.totalPaid,
-      balance: acc.balance + c.balance,
-    }),
-    { totalWork: 0, totalPaid: 0, balance: 0 }
-  );
+  const clients = visible;
 
   return (
     <div className="space-y-4">
@@ -58,95 +32,7 @@ export default async function ClientsPage({
         <AddClientDialog />
       </div>
 
-      <PartySearch initial={q} placeholder="Search by name, mobile number or GSTIN" />
-
-      <div className="rounded-xl border border-[var(--border)] bg-white overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>GSTIN</TableHead>
-              <TableHead>Address</TableHead>
-              <TableHead>Status / Work</TableHead>
-              <TableHead className="text-right">Total Billed</TableHead>
-              <TableHead className="text-right">Total Received</TableHead>
-              <TableHead className="text-right">Balance</TableHead>
-              <TableHead className="text-center w-24">Contact</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {clients.map((c) => {
-              return (
-              <TableRow key={c.id}>
-                <TableCell className="font-medium">
-                  <Link href={`/admin/clients/${c.id}`} className="hover:underline">
-                    {c.name}
-                  </Link>
-                </TableCell>
-                <TableCell className="text-[var(--text-muted)]">{c.phone ?? "-"}</TableCell>
-                <TableCell className="text-[var(--text-muted)] font-mono text-xs">{c.gstin ?? "-"}</TableCell>
-                <TableCell className="text-[var(--text-muted)] max-w-[200px] truncate">
-                  {c.address ?? "-"}
-                </TableCell>
-                <TableCell className="text-[var(--text-muted)]">{c.work_status ?? "-"}</TableCell>
-                <TableCell className="text-right text-[var(--text-muted)]">
-                  {c.totalWork ? formatMoney(c.totalWork) : "-"}
-                </TableCell>
-                <TableCell className="text-right text-[var(--text-muted)]">
-                  {c.totalPaid ? formatMoney(c.totalPaid) : "-"}
-                </TableCell>
-                <TableCell className="text-right">
-                  {c.balance > 0 ? (
-                    <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                      {formatMoney(c.balance)}
-                    </Badge>
-                  ) : c.balance < 0 ? (
-                    <Badge className="bg-amber-50 text-amber-700 border-amber-200">
-                      Advance {formatMoney(Math.abs(c.balance))}
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary">Settled</Badge>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <QuickContactActions
-                    id={c.id}
-                    name={c.name}
-                    phone={c.phone}
-                    balance={c.balance}
-                    category="Client"
-                    lastTxn={ctx.last[c.id]}
-                    brand={ctx.brand[c.id]}
-                  />
-                </TableCell>
-              </TableRow>
-              );
-            })}
-            {clients.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={9} className="text-center text-[var(--text-muted)] py-10">
-                  {term ? "No matching party records." : "No clients yet. A client appears here once their Estimate is converted to a Detail Sheet."}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-          {clients.length > 0 && (
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={5}>Total</TableCell>
-                <TableCell className="text-right">{formatMoney(totals.totalWork)}</TableCell>
-                <TableCell className="text-right">{formatMoney(totals.totalPaid)}</TableCell>
-                <TableCell className="text-right">
-                  {formatMoney(totals.balance)}
-                  {totals.balance < 0 ? " advance" : ""}
-                </TableCell>
-                <TableCell />
-              </TableRow>
-            </TableFooter>
-          )}
-        </Table>
-      </div>
+      <ClientsTable rows={clients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, gstin: c.gstin ?? null, address: c.address, workStatus: c.work_status ?? null, billed: c.totalWork, paid: c.totalPaid, balance: c.balance }))} ctx={ctx} initialSearch={q} />
     </div>
   );
 }

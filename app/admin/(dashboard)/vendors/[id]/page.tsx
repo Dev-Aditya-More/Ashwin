@@ -6,8 +6,6 @@ import {
   EditVendorDialog,
   AddVendorBillDialog,
   AddVendorPaymentDialog,
-  EditVendorBillDialog,
-  EditVendorPaymentDialog,
 } from "@/components/admin/dialogs/VendorDialogs";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { AddRefundDialog } from "@/components/admin/dialogs/RefundDialog";
@@ -16,17 +14,8 @@ import { vendorLedgerRows, vendorSinceSettlement } from "@/lib/ledger-rows";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { VendorLedgerTable } from "@/components/admin/EntityLedger";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 export default async function VendorDetailPage({
   params,
@@ -83,91 +72,14 @@ export default async function VendorDetailPage({
         {vendor.category && <span>🏷️ {vendor.category}</span>}
       </div>
 
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="ledger">Ledger</TabsTrigger>
-        </TabsList>
+      {/* One place for everything: add entries here, then edit / delete any row from its ⋮ menu in the ledger. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <AddVendorBillDialog vendorId={id} vendorName={vendor.name} projects={projects} />
+        <AddVendorPaymentDialog vendorId={id} balance={Number(balance.balance) || 0} />
+        <AddRefundDialog kind="vendor" id={id} />
+      </div>
 
-        <TabsContent value="overview">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Section title="Bills" action={<AddVendorBillDialog vendorId={id} vendorName={vendor.name} projects={projects} />}>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Item / Material</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="w-9" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {bills.map((b) => (
-                    <TableRow key={b.id}>
-                      <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(b.bill_date)}</TableCell>
-                      <TableCell>{b.description}</TableCell>
-                      <TableCell className="text-right font-medium">{formatMoney(b.amount)}</TableCell>
-                      <TableCell>
-                        <EditVendorBillDialog bill={b} vendorId={id} vendorName={vendor.name} projects={projects} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {bills.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center text-[var(--text-muted)] py-6">
-                        No bills recorded yet.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </Section>
-
-            <Section title="Payments Made" action={
-                <div className="flex gap-1.5">
-                  <AddRefundDialog kind="vendor" id={id} />
-                  <AddVendorPaymentDialog vendorId={id} balance={Number(balance.balance) || 0} />
-                </div>
-              }>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Note</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="w-9" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {payments.map((p) => (
-                    <TableRow key={p.id}>
-                      <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(p.payment_date)}</TableCell>
-                      <TableCell>{p.is_refund ? `Refund${p.note ? ` - ${p.note}` : ""}` : (p.note ?? "-")}</TableCell>
-                      <TableCell className={`text-right font-medium ${p.is_refund ? "text-emerald-600" : "text-rose-600"}`}>
-                        {p.is_refund ? "+" : "-"} {formatMoney(p.amount)}
-                      </TableCell>
-                      <TableCell>
-                        <EditVendorPaymentDialog payment={p} vendorId={id} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {payments.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center text-[var(--text-muted)] py-6">
-                        No payments recorded yet.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </Section>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="ledger">
-          <VendorLedgerTable bills={bills} payments={payments} vendorId={id} vendorName={vendor.name} projects={projects} />
-        </TabsContent>
-      </Tabs>
+      <VendorLedgerTable bills={bills} payments={payments} vendorId={id} vendorName={vendor.name} projects={projects} />
     </div>
   );
 }
@@ -190,22 +102,3 @@ function SummaryCard({
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
-        <p className="font-semibold text-sm">{title}</p>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-}

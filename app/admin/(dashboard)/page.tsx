@@ -1,10 +1,9 @@
 import { Suspense, cache } from "react";
-import { Users, Truck, HardHat, Wallet, TrendingUp, UserSquare2, FileText, Hourglass, ArrowRight } from "lucide-react";
+import { Users, Truck, HardHat, Wallet, TrendingUp, UserSquare2, Hourglass, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { getDashboardData, getDailyPerformance } from "@/lib/actions/dashboard";
 import { listPartyOptions } from "@/lib/actions/month-view";
 import { listTransactions } from "@/lib/actions/transactions";
-import { countQuotations } from "@/lib/actions/documents";
 import { getReceivables } from "@/lib/actions/receivables";
 import { BUCKETS } from "@/lib/ageing";
 import { QuickAddTransaction } from "@/components/admin/QuickAddTransaction";
@@ -88,6 +87,7 @@ async function Stats() {
   const data = await dashboardData();
   return (
     <>
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] -mb-3">Pending now</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         <StatCard icon={Users} label="Client Receivable" value={data.clientReceivable} sublabel="From clients" tone="green" />
         <StatCard icon={Truck} label="Vendor Payable" value={data.vendorPayable} sublabel="Materials & bills" tone="red" />
@@ -97,6 +97,7 @@ async function Stats() {
 
       {/* Second row lines up under the first: Vendor Cost under Vendor
           Payable, Labour Cost under Labour Due. */}
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] -mb-3">This financial year</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         <StatCard icon={TrendingUp} label="Total FY Received" value={data.totalRevenue} sublabel="Payments from clients" />
         <StatCard icon={Truck} label="Total Vendor Paid" value={data.totalVendorCost} sublabel="Payments to vendors" />
@@ -114,7 +115,7 @@ async function Stats() {
 }
 
 async function Operations() {
-  const [parties, quotationCount] = await Promise.all([listPartyOptions(), countQuotations()]);
+  const parties = await listPartyOptions();
 
   return (
     <div className="space-y-6">
@@ -124,12 +125,6 @@ async function Operations() {
         <ReceivablesQuickAccess />
       </Suspense>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard icon={Users} label="Clients" value={parties.clients.length} isMoney={false} />
-        <StatCard icon={Truck} label="Vendors" value={parties.vendors.length} isMoney={false} />
-        <StatCard icon={HardHat} label="Labour" value={parties.labourers.length} isMoney={false} />
-        <StatCard icon={FileText} label="Quotations" value={quotationCount} isMoney={false} />
-      </div>
     </div>
   );
 }

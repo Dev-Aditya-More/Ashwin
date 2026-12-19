@@ -3,8 +3,9 @@
 import { todayIST } from "@/lib/today";
 
 import { useMemo, useState, useTransition } from "react";
-import { Loader2, Pencil, Plus, Printer, Settings2, X } from "lucide-react";
-import { SharePdfButton } from "@/components/admin/docs/SharePdfButton";
+import { Loader2, Pencil, Plus, Printer, Settings2, Share2, Trash2, X } from "lucide-react";
+import { sharePdf } from "@/components/admin/docs/SharePdfButton";
+import { DataTable } from "@/components/admin/DataTable";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { ClientPicker, DocCard, DocCardList, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
+import { ClientPicker, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
 import {
   addCatalogItem,
   convertToDetailSheet,
@@ -179,6 +180,9 @@ export function EstimateManager({
   const [fees, setFees] = useState<Record<string, number>>(init?.fees ?? {});
   const [sourceQuoteId, setSourceQuoteId] = useState("");
   const [manageOpen, setManageOpen] = useState(false);
+  // The form stays folded away until New / Edit (or when opened to edit a Detail Sheet).
+  const [showForm, setShowForm] = useState(!!editing);
+  const [deleting, setDeleting] = useState<Estimate | null>(null);
   const [pending, startTransition] = useTransition();
 
   const client = clients.find((c) => c.id === clientId);
@@ -351,6 +355,7 @@ export function EstimateManager({
     setDraft(newLine(catalog));
     setEditIdx(null);
     setSourceQuoteId("");
+    setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -382,14 +387,13 @@ export function EstimateManager({
     <div className="space-y-6">
       {setup && <SetupNotice />}
 
+      {showForm && (
       <div className="rounded-xl border border-[var(--border)] bg-white p-4 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-sm">{editingId ? `Edit Estimate ${no}` : "Create Estimate"}</h2>
-          {editingId && (
-            <Button type="button" variant="outline" size="sm" onClick={() => startNew()}>
-              Cancel edit - new estimate
-            </Button>
-          )}
+          <Button type="button" variant="ghost" size="icon-sm" title="Close" onClick={async () => { setShowForm(false); await startNew(); }}>
+            <X className="size-4" />
+          </Button>
         </div>
         {editingId && editingConfirmed && (
           <p className="rounded-md border-l-4 border-blue-400 bg-blue-50 px-3 py-2 text-sm">
@@ -685,98 +689,71 @@ export function EstimateManager({
           <Button type="button" onClick={save} disabled={pending}>
             {pending && <Loader2 className="size-4 animate-spin" />} {editingId ? "Update Estimate" : "Save Estimate"}
           </Button>
-          <Button type="button" variant="outline" disabled={!rows.length} onClick={() => printEstimate(rows[0])}>
-            <Printer className="size-4" /> Print / PDF
+          <Button type="button" variant="ghost" disabled={pending} onClick={async () => { setShowForm(false); await startNew(); }}>
+            Cancel
           </Button>
         </div>
       </div>
+      )}
 
-      <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-[var(--border)] font-semibold text-sm">Saved Estimates</div>
-        <DocCardList
-          empty={rows.length === 0 && "No unconverted Estimates. Converted Estimates are available as Detail Sheets in the Client page."}
-        >
-          {rows.map((e) => (
-            <DocCard
-              key={e.id}
-              title={e.client?.name}
-              subtitle={`${e.no} · ${formatDate(e.doc_date)}`}
-              amount={money(e.total)}
-              corner={
-                <DeleteRowButton
-                  what="estimate"
-                  action={async () => {
-                    const r = await deleteDocument("estimate", e.id);
-                    if (!r.ok) throw new Error(r.error);
-                  }}
-                />
-              }
-            >
-              <Button size="sm" className="col-span-2" disabled={pending} onClick={() => convert(e)}>
-                Convert to Detail Sheet
+      <DataTable
+        title="Saved Estimates"
+        rows={rows}
+        rowKey={(e) => e.id}
+        empty="No open Estimates. Converted Estimates become Detail Sheets on the client's page."
+        searchPlaceholder="Search estimates…"
+        columns={[
+          { id: "date", header: "Date", value: (e) => e.doc_date, cell: (e) => formatDate(e.doc_date), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
+          { id: "no", header: "No.", value: (e) => e.no, filter: "text", className: "font-medium" },
+          { id: "client", header: "Client", value: (e) => e.client?.name ?? "" },
+          { id: "site", header: "Site", value: (e) => e.site_name ?? "", cell: (e) => e.site_name || "-", filter: "text", className: "text-[var(--text-muted)]" },
+          { id: "work", header: "Work Type", value: (e) => e.work_type ?? "", className: "text-[var(--text-muted)]" },
+          { id: "total", header: "Total", value: (e) => Number(e.total), cell: (e) => money(e.total), filter: "range", align: "right" },
+          {
+            id: "convert",
+            header: "",
+            value: () => "",
+            filter: "none",
+            align: "right",
+            cell: (e) => (
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => convert(e)}>
+                Make Detail Sheet
               </Button>
-              <Button size="sm" variant="outline" onClick={() => printEstimate(e)}>
-                <Printer className="size-3.5" /> View / Print
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => loadForEdit(e)}>
-                <Pencil className="size-3.5" /> Edit
-              </Button>
-              <SharePdfButton className="col-span-2" print={() => printEstimate(e)} title={`${e.client?.name ?? ""} E-${e.no}`} />
-            </DocCard>
-          ))}
-        </DocCardList>
-        <div className="hidden md:block overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>No.</TableHead>
-                <TableHead>Client</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((e) => (
-                <TableRow key={e.id}>
-                  <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(e.doc_date)}</TableCell>
-                  <TableCell className="font-medium">{e.no}</TableCell>
-                  <TableCell>{e.client?.name}</TableCell>
-                  <TableCell className="text-right">{money(e.total)}</TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1 flex-wrap">
-                      <Button size="sm" variant="outline" onClick={() => printEstimate(e)}>
-                        View / Print
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => loadForEdit(e)}>
-                        <Pencil className="size-3.5" /> Edit
-                      </Button>
-                      <SharePdfButton print={() => printEstimate(e)} title={`${e.client?.name ?? ""} E-${e.no}`} />
-                      <Button size="sm" disabled={pending} onClick={() => convert(e)}>
-                        Convert to Detail Sheet
-                      </Button>
-                      <DeleteRowButton
-                        what="estimate"
-                        action={async () => {
-                          const r = await deleteDocument("estimate", e.id);
-                          if (!r.ok) throw new Error(r.error);
-                        }}
-                      />
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {rows.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center text-[var(--text-muted)] py-8">
-                    No unconverted Estimates. Converted Estimates are available as Detail Sheets in the Client page.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
+            ),
+          },
+        ]}
+        toolbar={
+          !showForm && (
+            <Button type="button" size="sm" onClick={async () => { await startNew(); setShowForm(true); }}>
+              <Plus className="size-4" /> New Estimate
+            </Button>
+          )
+        }
+        actions={(e) => [
+          { label: "View / Print", icon: Printer, onSelect: () => printEstimate(e) },
+          { label: "Share PDF", icon: Share2, onSelect: () => void sharePdf(() => printEstimate(e), `${e.client?.name ?? ""} E-${e.no}`) },
+          { label: "Edit", icon: Pencil, onSelect: () => loadForEdit(e) },
+          { label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleting(e) },
+        ]}
+        footer={(shown) => (
+          <tr className="border-t bg-[var(--bg-2)] font-semibold">
+            <td className="p-2" colSpan={5}>Total ({shown.length})</td>
+            <td className="p-2 text-right">{money(shown.reduce((s, e) => s + Number(e.total || 0), 0))}</td>
+            <td colSpan={2} />
+          </tr>
+        )}
+      />
+      {deleting && (
+        <DeleteRowButton
+          open
+          onOpenChange={(o) => !o && setDeleting(null)}
+          what="estimate"
+          action={async () => {
+            const r = await deleteDocument("estimate", deleting.id);
+            if (!r.ok) throw new Error(r.error);
+          }}
+        />
+      )}
 
       <ManageItemsDialog open={manageOpen} onOpenChange={setManageOpen} catalog={catalog} onAdd={addOption} />
     </div>

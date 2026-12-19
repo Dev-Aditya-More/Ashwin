@@ -6,8 +6,6 @@ import {
   EditLabourerDialog,
   AddLabourWorkDialog,
   AddLabourPaymentDialog,
-  EditLabourWorkDialog,
-  EditLabourPaymentDialog,
 } from "@/components/admin/dialogs/LabourDialogs";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { AddRefundDialog } from "@/components/admin/dialogs/RefundDialog";
@@ -16,17 +14,8 @@ import { labourLedgerRows, labourSinceSettlement } from "@/lib/ledger-rows";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { LabourLedgerTable } from "@/components/admin/EntityLedger";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 export default async function LabourDetailPage({
   params,
@@ -80,104 +69,14 @@ export default async function LabourDetailPage({
 
       {labourer.phone && <p className="text-sm text-[var(--text-muted)]">📞 {labourer.phone}</p>}
 
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="ledger">Ledger</TabsTrigger>
-        </TabsList>
+      {/* One place for everything: add entries here, then edit / delete any row from its ⋮ menu in the ledger. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <AddLabourWorkDialog labourerId={id} projects={projects} defaultRate={labourer.default_rate} />
+        <AddLabourPaymentDialog labourerId={id} balance={Number(balance.balance) || 0} />
+        <AddRefundDialog kind="labour" id={id} />
+      </div>
 
-        <TabsContent value="overview">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Section
-              title="Work Entries"
-              action={
-                <AddLabourWorkDialog
-                  labourerId={id}
-                  projects={projects}
-                  defaultRate={labourer.default_rate}
-                />
-              }
-            >
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>Qty × Rate</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="w-9" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {work.map((w) => (
-                    <TableRow key={w.id}>
-                      <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(w.work_date)}</TableCell>
-                      <TableCell>{w.description}</TableCell>
-                      <TableCell className="text-[var(--text-muted)]">
-                        {w.quantity} × {formatMoney(w.rate)}
-                      </TableCell>
-                      <TableCell className="text-right font-medium">{formatMoney(w.amount)}</TableCell>
-                      <TableCell>
-                        <EditLabourWorkDialog work={w} labourerId={id} projects={projects} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {work.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center text-[var(--text-muted)] py-6">
-                        No work recorded yet.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </Section>
-
-            <Section title="Payments Made" action={
-                <div className="flex gap-1.5">
-                  <AddRefundDialog kind="labour" id={id} />
-                  <AddLabourPaymentDialog labourerId={id} balance={Number(balance.balance) || 0} />
-                </div>
-              }>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Note</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="w-9" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {payments.map((p) => (
-                    <TableRow key={p.id}>
-                      <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(p.payment_date)}</TableCell>
-                      <TableCell>{p.is_refund ? `Refund${p.note ? ` - ${p.note}` : ""}` : (p.note ?? "-")}</TableCell>
-                      <TableCell className={`text-right font-medium ${p.is_refund ? "text-emerald-600" : "text-rose-600"}`}>
-                        {p.is_refund ? "+" : "-"} {formatMoney(p.amount)}
-                      </TableCell>
-                      <TableCell>
-                        <EditLabourPaymentDialog payment={p} labourerId={id} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {payments.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center text-[var(--text-muted)] py-6">
-                        No payments recorded yet.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </Section>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="ledger">
-          <LabourLedgerTable work={work} payments={payments} labourerId={id} projects={projects} />
-        </TabsContent>
-      </Tabs>
+      <LabourLedgerTable work={work} payments={payments} labourerId={id} projects={projects} />
     </div>
   );
 }
@@ -200,22 +99,3 @@ function SummaryCard({
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
-        <p className="font-semibold text-sm">{title}</p>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-}

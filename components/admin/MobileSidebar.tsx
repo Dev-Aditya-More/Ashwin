@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NAV } from "./Sidebar";
+import { NAV, NavGroup } from "./Sidebar";
 import { Logo } from "@/components/brand/Logo";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -32,8 +32,9 @@ export default function MobileSidebar() {
               item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href);
             const Icon = item.icon;
             return (
+              <div key={item.href}>
+              <NavGroup name={item.group} />
               <Link
-                key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
                 className={cn(
@@ -46,6 +47,7 @@ export default function MobileSidebar() {
                 <Icon className="size-4 shrink-0" />
                 {item.label}
               </Link>
+              </div>
             );
           })}
           <Link

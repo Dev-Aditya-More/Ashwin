@@ -3,20 +3,21 @@
 import { todayIST } from "@/lib/today";
 
 import { useState, useTransition } from "react";
-import { Loader2, Pencil, Plus, Printer, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Printer, Share2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { ClientPicker, DocCard, DocCardList, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
+import { ClientPicker, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
+import { DataTable, type Column } from "@/components/admin/DataTable";
 import { deleteDocument, getNextDocNo, saveQuotation, updateQuotation } from "@/lib/actions/documents";
 import { DEFAULT_QUOTE_TERMS, UNITS, type QuoteLine } from "@/lib/doc-calc";
 import type { DocClient, Quotation } from "@/lib/doc-types";
 import { printQuotationOrEstimate } from "@/lib/print/documents";
 import { formatDate } from "@/lib/format";
-import { SharePdfButton } from "@/components/admin/docs/SharePdfButton";
+import { sharePdf } from "@/components/admin/docs/SharePdfButton";
 
 const blank = (): QuoteLine => ({ name: "", unit: "Sq.Ft.", rate: 0 });
 const today = () => todayIST();
@@ -37,6 +38,24 @@ export function printQuotation(q: Quotation) {
     q.lines,
     { name: q.client?.name ?? "", phone: q.client?.phone, address: q.client?.address }
   );
+}
+
+function quoteColumns(converted: Record<string, string>): Column<Quotation>[] {
+  const strike = (q: Quotation, v: React.ReactNode) => (converted[q.id] ? <span className="line-through">{v}</span> : v);
+  return [
+    { id: "date", header: "Date", value: (q) => q.doc_date, cell: (q) => strike(q, formatDate(q.doc_date)), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
+    { id: "no", header: "No.", value: (q) => q.no, cell: (q) => strike(q, q.no), filter: "text", className: "font-medium" },
+    { id: "client", header: "Client", value: (q) => q.client?.name ?? "", cell: (q) => strike(q, q.client?.name) },
+    { id: "site", header: "Site", value: (q) => q.site_name ?? "", cell: (q) => strike(q, q.site_name || "-"), filter: "text", className: "text-[var(--text-muted)]" },
+    { id: "work", header: "Work Type", value: (q) => q.work_type ?? "", className: "text-[var(--text-muted)]" },
+    {
+      id: "status",
+      header: "Status",
+      value: (q) => (converted[q.id] ? "Converted" : "Open"),
+      cell: (q) =>
+        converted[q.id] ? <span className="text-emerald-700">✓ Detail Sheet {converted[q.id]}</span> : <span className="text-[var(--text-muted)]">Open</span>,
+    },
+  ];
 }
 
 export function QuotationManager({
@@ -64,6 +83,9 @@ export function QuotationManager({
   const [lines, setLines] = useState<QuoteLine[]>([blank()]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // The form stays folded away until New / Edit, so the page opens on the saved list.
+  const [showForm, setShowForm] = useState(false);
+  const [deleting, setDeleting] = useState<Quotation | null>(null);
 
   const patch = (i: number, p: Partial<QuoteLine>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...p } : l)));
@@ -78,6 +100,11 @@ export function QuotationManager({
     setNo(await getNextDocNo("quotation"));
   }
 
+  async function closeForm() {
+    setShowForm(false);
+    await startNew();
+  }
+
   /** Load a saved quotation into the form to change it. */
   function loadForEdit(q: Quotation) {
     setEditingId(q.id);
@@ -89,6 +116,7 @@ export function QuotationManager({
     setNote(q.note ?? "");
     setTerms(q.terms?.trim() ? q.terms : DEFAULT_QUOTE_TERMS);
     setLines(q.lines?.length ? q.lines.map((l) => ({ ...l })) : [blank()]);
+    setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -101,6 +129,7 @@ export function QuotationManager({
         return;
       }
       toast.success(editingId ? "Quotation updated." : "Quotation saved.");
+      setShowForm(false);
       await startNew();
     });
   }
@@ -109,14 +138,13 @@ export function QuotationManager({
     <div className="space-y-6">
       {setup && <SetupNotice />}
 
+      {showForm && (
       <div className="rounded-xl border border-[var(--border)] bg-white p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-sm">{editingId ? `Edit Quotation ${no}` : "Create Quotation"}</h2>
-          {editingId && (
-            <Button type="button" variant="outline" size="sm" onClick={() => startNew()}>
-              Cancel edit - new quotation
-            </Button>
-          )}
+          <Button type="button" variant="ghost" size="icon-sm" title="Close" onClick={closeForm}>
+            <X className="size-4" />
+          </Button>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <Field label="Client" className="sm:col-span-2">
@@ -143,8 +171,8 @@ export function QuotationManager({
               ))}
             </select>
           </Field>
-          <Field label="Notes / Terms" className="sm:col-span-2 lg:col-span-3">
-            <Input value={note} placeholder="Notes / Terms" onChange={(e) => setNote(e.target.value)} />
+          <Field label="Note (for your reference)" className="sm:col-span-2 lg:col-span-3">
+            <Input value={note} placeholder="Optional note" onChange={(e) => setNote(e.target.value)} />
           </Field>
           <Field label="Terms & Conditions (one per line)" className="sm:col-span-2 lg:col-span-3">
             <Textarea rows={7} value={terms} onChange={(e) => setTerms(e.target.value)} />
@@ -214,97 +242,46 @@ export function QuotationManager({
           <Button type="button" onClick={save} disabled={pending}>
             {pending && <Loader2 className="size-4 animate-spin" />} {editingId ? "Update Quotation" : "Save Quotation"}
           </Button>
-          <Button type="button" variant="outline" disabled={!rows.length} onClick={() => printQuotation(rows[0])}>
-            <Printer className="size-4" /> Print / PDF
+          <Button type="button" variant="ghost" onClick={closeForm} disabled={pending}>
+            Cancel
           </Button>
         </div>
       </div>
+      )}
 
-      <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-[var(--border)] font-semibold text-sm">Saved Quotations</div>
-        <DocCardList empty={rows.length === 0 && "No saved records yet."}>
-          {rows.map((q) => (
-            <DocCard
-              key={q.id}
-              title={<span className={converted[q.id] ? "line-through opacity-60" : ""}>{q.client?.name}</span>}
-              subtitle={
-                <span className={converted[q.id] ? "line-through opacity-60" : ""}>
-                  {[q.no, formatDate(q.doc_date), q.site_name].filter(Boolean).join(" · ")}
-                </span>
-              }
-              badge={converted[q.id] ? <span className="text-[11px] text-emerald-700">✓ Converted to Detail Sheet {converted[q.id]}</span> : undefined}
-              corner={
-                <DeleteRowButton
-                  what="quotation"
-                  action={async () => {
-                    const r = await deleteDocument("quotation", q.id);
-                    if (!r.ok) throw new Error(r.error);
-                  }}
-                />
-              }
-            >
-              <Button size="sm" variant="outline" onClick={() => printQuotation(q)}>
-                <Printer className="size-3.5" /> View / Print
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => loadForEdit(q)}>
-                <Pencil className="size-3.5" /> Edit
-              </Button>
-              <SharePdfButton print={() => printQuotation(q)} title={`${q.client?.name ?? ""} Q-${q.no}`} />
-            </DocCard>
-          ))}
-        </DocCardList>
-        <div className="hidden md:block overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>No.</TableHead>
-                <TableHead>Client</TableHead>
-                <TableHead>Site</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((q) => (
-                <TableRow key={q.id} className={converted[q.id] ? "opacity-60" : ""}>
-                  <TableCell className={`text-[var(--text-muted)] whitespace-nowrap ${converted[q.id] ? "line-through" : ""}`}>{formatDate(q.doc_date)}</TableCell>
-                  <TableCell className={`font-medium ${converted[q.id] ? "line-through" : ""}`}>{q.no}</TableCell>
-                  <TableCell className={converted[q.id] ? "line-through" : ""}>{q.client?.name}</TableCell>
-                  <TableCell className="text-[var(--text-muted)]">
-                    <span className={converted[q.id] ? "line-through" : ""}>{q.site_name ?? "-"}</span>
-                    {converted[q.id] && <span className="ml-2 text-[11px] text-emerald-700">✓ Detail Sheet {converted[q.id]}</span>}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => printQuotation(q)}>
-                        View / Print
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => loadForEdit(q)}>
-                        <Pencil className="size-3.5" /> Edit
-                      </Button>
-                      <SharePdfButton print={() => printQuotation(q)} title={`${q.client?.name ?? ""} Q-${q.no}`} />
-                      <DeleteRowButton
-                        what="quotation"
-                        action={async () => {
-                          const r = await deleteDocument("quotation", q.id);
-                          if (!r.ok) throw new Error(r.error);
-                        }}
-                      />
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {rows.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center text-[var(--text-muted)] py-8">
-                    No saved records yet.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
+      <DataTable
+        title="Saved Quotations"
+        rows={rows}
+        columns={quoteColumns(converted)}
+        rowKey={(q) => q.id}
+        rowClassName={(q) => (converted[q.id] ? "opacity-60" : "")}
+        empty="No saved quotations yet."
+        searchPlaceholder="Search quotations…"
+        toolbar={
+          !showForm && (
+            <Button type="button" size="sm" onClick={async () => { await startNew(); setShowForm(true); }}>
+              <Plus className="size-4" /> New Quotation
+            </Button>
+          )
+        }
+        actions={(q) => [
+          { label: "View / Print", icon: Printer, onSelect: () => printQuotation(q) },
+          { label: "Share PDF", icon: Share2, onSelect: () => void sharePdf(() => printQuotation(q), `${q.client?.name ?? ""} Q-${q.no}`) },
+          { label: "Edit", icon: Pencil, onSelect: () => loadForEdit(q) },
+          { label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleting(q) },
+        ]}
+      />
+      {deleting && (
+        <DeleteRowButton
+          open
+          onOpenChange={(o) => !o && setDeleting(null)}
+          what="quotation"
+          action={async () => {
+            const r = await deleteDocument("quotation", deleting.id);
+            if (!r.ok) throw new Error(r.error);
+          }}
+        />
+      )}
     </div>
   );
 }
