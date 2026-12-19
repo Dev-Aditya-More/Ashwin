@@ -26,13 +26,21 @@ export function DeleteRowButton({
   action,
   what = "entry",
   trigger,
+  open: openProp,
+  onOpenChange,
 }: {
   action: () => Promise<void>;
   what?: string;
   /** Defaults to a small trash icon (ledger rows). Pass a bigger button for an entity page's header. */
   trigger?: React.ReactNode;
+  /** Open the confirmation from outside (e.g. a row's ⋮ menu); no trash icon is shown then. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : own;
+  const setOpen = controlled ? (o: boolean) => onOpenChange?.(o) : setOwn;
   const [pending, startTransition] = useTransition();
 
   function handleDelete() {
@@ -59,7 +67,7 @@ export function DeleteRowButton({
 
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger asChild>
+      {!controlled && <AlertDialogTrigger asChild>
         {trigger ?? (
           <Button
             type="button"
@@ -71,7 +79,7 @@ export function DeleteRowButton({
             <Trash2 className="size-3.5" />
           </Button>
         )}
-      </AlertDialogTrigger>
+      </AlertDialogTrigger>}
       <AlertDialogContent>
         <AlertDialogHeader>
           <div className="flex items-start gap-2.5">

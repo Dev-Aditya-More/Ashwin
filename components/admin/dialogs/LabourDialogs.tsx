@@ -165,13 +165,20 @@ export function EditLabourWorkDialog({
   work,
   labourerId,
   projects,
+  open,
+  onOpenChange,
 }: {
   work: LabourWorkWithSite;
   labourerId: string;
   projects: ProjectOption[];
+  /** Open it from outside (e.g. a row's ⋮ menu) instead of its own pencil button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={
         <Button variant="ghost" size="icon-sm" title="Edit">
           <Pencil className="size-3.5" />
@@ -260,12 +267,19 @@ export function AddLabourPaymentDialog({ labourerId, balance = 0 }: { labourerId
 export function EditLabourPaymentDialog({
   payment,
   labourerId,
+  open,
+  onOpenChange,
 }: {
   payment: LabourPayment;
   labourerId: string;
+  /** Open it from outside (e.g. a row's ⋮ menu) instead of its own pencil button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={
         <Button variant="ghost" size="icon-sm" title="Edit">
           <Pencil className="size-3.5" />

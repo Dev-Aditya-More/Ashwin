@@ -3,19 +3,19 @@
 import { todayIST } from "@/lib/today";
 
 import { useState, useTransition } from "react";
-import { Loader2, Pencil, Printer, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Printer, Share2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { DocCard, DocCardList, Field, SetupNotice, selectCls } from "@/components/admin/docs/shared";
+import { Field, SetupNotice, selectCls } from "@/components/admin/docs/shared";
+import { DataTable, type Column } from "@/components/admin/DataTable";
 import { deleteDocument, getNextDocNo, saveInvoice, updateInvoice } from "@/lib/actions/documents";
 import type { EstimateOption, GstInvoice } from "@/lib/doc-types";
 import { printInvoiceDocument, type Brand } from "@/lib/print/documents";
 import { money } from "@/lib/print/frame";
 import { formatDate } from "@/lib/format";
-import { SharePdfButton } from "@/components/admin/docs/SharePdfButton";
+import { sharePdf } from "@/components/admin/docs/SharePdfButton";
 
 const today = () => todayIST();
 
@@ -72,6 +72,22 @@ export function printInvoice(inv: GstInvoice) {
   );
 }
 
+const balanceOf = (inv: GstInvoice) => Math.max(0, Math.round((Number(inv.total) - Number(inv.received || 0)) * 100) / 100);
+const statusOf = (inv: GstInvoice) => (balanceOf(inv) <= 0 ? "Paid" : Number(inv.received) > 0 ? "Partly paid" : "Unpaid");
+const STATUS_CLS: Record<string, string> = { Paid: "text-emerald-600", "Partly paid": "text-amber-600", Unpaid: "text-rose-600" };
+
+const INVOICE_COLUMNS: Column<GstInvoice>[] = [
+  { id: "date", header: "Date", value: (r) => r.doc_date, cell: (r) => formatDate(r.doc_date), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
+  { id: "no", header: "No.", value: (r) => r.no, filter: "text", className: "font-medium whitespace-nowrap" },
+  { id: "client", header: "Client", value: (r) => r.client?.name ?? "" },
+  { id: "issuer", header: "Issued By", value: (r) => invoiceIssuer(r), className: "text-[var(--text-muted)]" },
+  { id: "site", header: "Site", value: (r) => r.site_name ?? "", cell: (r) => r.site_name || "-", className: "text-[var(--text-muted)]" },
+  { id: "total", header: "Total", value: (r) => Number(r.total), cell: (r) => money(r.total), filter: "range", align: "right" },
+  { id: "received", header: "Received", value: (r) => Number(r.received || 0), cell: (r) => money(r.received), filter: "range", align: "right" },
+  { id: "balance", header: "Balance", value: (r) => balanceOf(r), cell: (r) => money(balanceOf(r)), filter: "range", align: "right", className: "font-medium" },
+  { id: "status", header: "Status", value: (r) => statusOf(r), cell: (r) => <span className={STATUS_CLS[statusOf(r)]}>{statusOf(r)}</span> },
+];
+
 export function InvoiceManager({
   initialNo,
   estimates,
@@ -93,6 +109,9 @@ export function InvoiceManager({
   const [pending, startTransition] = useTransition();
   const [noLoading, setNoLoading] = useState(false);
   const [editing, setEditing] = useState<GstInvoice | null>(null);
+  // The create / edit form stays folded away until it's needed, so the page opens on the list.
+  const [showForm, setShowForm] = useState(false);
+  const [deleting, setDeleting] = useState<GstInvoice | null>(null);
 
   const est = editing
     ? ({ id: editing.estimate_id ?? "", no: editing.estimate_no ?? "", client: editing.client, taxable: editing.taxable, subtotal: editing.subtotal, total: editing.total, site_name: editing.site_name } as unknown as EstimateOption)
@@ -105,11 +124,13 @@ export function InvoiceManager({
     setDate(inv.doc_date);
     setGst(Number(inv.gst_rate) || 18);
     setReceived(Number(inv.received) || 0);
+    setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function cancelEdit() {
     setEditing(null);
+    setShowForm(false);
     setEstimateId("");
     setReceived(0);
     setDate(today());
@@ -150,6 +171,7 @@ export function InvoiceManager({
       if (editing) {
         toast.success("Invoice updated.");
         setEditing(null);
+        setShowForm(false);
         setReceived(0);
         setDate(today());
         setNo(await getNextDocNo(KIND[brand]));
@@ -162,20 +184,23 @@ export function InvoiceManager({
       );
       setEstimateId("");
       setReceived(0);
+      setShowForm(false);
       setNo(await getNextDocNo(KIND[brand]));
     });
   }
 
   return (
-    <div className="grid grid-cols-1 2xl:grid-cols-2 gap-6 items-start">
-      {setup && (
-        <div className="2xl:col-span-2">
-          <SetupNotice />
-        </div>
-      )}
+    <div className="space-y-6">
+      {setup && <SetupNotice />}
 
+      {showForm && (
       <div className="rounded-xl border border-[var(--border)] bg-white p-4 space-y-4">
-        <h2 className="font-semibold text-sm">{editing ? `Edit Invoice ${editing.no}` : "Create Invoice from Detail Sheet"}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold text-sm">{editing ? `Edit Invoice ${editing.no}` : "Create Invoice from Detail Sheet"}</h2>
+          <Button type="button" variant="ghost" size="icon-sm" title="Close" onClick={cancelEdit}>
+            <X className="size-4" />
+          </Button>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Field label="Detail Sheet">
             <select className={selectCls} value={editing ? "" : estimateId} disabled={!!editing} onChange={(e) => setEstimateId(e.target.value)}>
@@ -256,104 +281,54 @@ export function InvoiceManager({
           <Button type="button" onClick={save} disabled={pending}>
             {pending && <Loader2 className="size-4 animate-spin" />} {editing ? "Update Invoice" : "Save Invoice"}
           </Button>
-          {editing && (
-            <Button type="button" variant="outline" onClick={cancelEdit} disabled={pending}>
-              <X className="size-4" /> Cancel
-            </Button>
-          )}
-          <Button type="button" variant="outline" disabled={!rows.length} onClick={() => printInvoice(rows[0])}>
-            <Printer className="size-4" /> Print / PDF
+          <Button type="button" variant="outline" onClick={cancelEdit} disabled={pending}>
+            Cancel
           </Button>
         </div>
       </div>
+      )}
 
-      <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-[var(--border)] font-semibold text-sm">Saved Invoices</div>
-        <DocCardList empty={rows.length === 0 && "No saved records yet."}>
-          {rows.map((inv) => (
-            <DocCard
-              key={inv.id}
-              title={inv.client?.name}
-              subtitle={`${inv.no} · ${formatDate(inv.doc_date)}`}
-              badge={
-                <span className="text-[11px] text-[var(--text-muted)]">
-                  {invoiceIssuer(inv)}
-                </span>
-              }
-              amount={money(inv.total)}
-              corner={
-                <DeleteRowButton
-                  what="invoice"
-                  action={async () => {
-                    const r = await deleteDocument("invoice", inv.id);
-                    if (!r.ok) throw new Error(r.error);
-                  }}
-                />
-              }
-            >
-              <Button size="sm" variant="outline" onClick={() => printInvoice(inv)}>
-                <Printer className="size-3.5" /> View / Print
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => startEdit(inv)}>
-                <Pencil className="size-3.5" /> Edit
-              </Button>
-              <SharePdfButton print={() => printInvoice(inv)} title={`${inv.client?.name ?? ""} ${inv.no}`} />
-            </DocCard>
-          ))}
-        </DocCardList>
-        <div className="hidden md:block overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>No.</TableHead>
-                <TableHead>Client</TableHead>
-                <TableHead>Issued By</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((inv) => (
-                <TableRow key={inv.id}>
-                  <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(inv.doc_date)}</TableCell>
-                  <TableCell className="font-medium">{inv.no}</TableCell>
-                  <TableCell>{inv.client?.name}</TableCell>
-                  <TableCell className="text-[var(--text-muted)]">
-                    {invoiceIssuer(inv)}
-                  </TableCell>
-                  <TableCell className="text-right">{money(inv.total)}</TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => printInvoice(inv)}>
-                        View / Print
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => startEdit(inv)}>
-                        <Pencil className="size-3.5" /> Edit
-                      </Button>
-                      <SharePdfButton print={() => printInvoice(inv)} title={`${inv.client?.name ?? ""} ${inv.no}`} />
-                      <DeleteRowButton
-                        what="invoice"
-                        action={async () => {
-                          const r = await deleteDocument("invoice", inv.id);
-                          if (!r.ok) throw new Error(r.error);
-                        }}
-                      />
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {rows.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center text-[var(--text-muted)] py-8">
-                    No saved records yet.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
+      <DataTable
+        title="Saved Invoices"
+        rows={rows}
+        columns={INVOICE_COLUMNS}
+        rowKey={(inv) => inv.id}
+        empty="No saved invoices yet."
+        searchPlaceholder="Search invoices…"
+        toolbar={
+          !showForm && (
+            <Button type="button" size="sm" onClick={() => { setEditing(null); setShowForm(true); }}>
+              <Plus className="size-4" /> New Invoice
+            </Button>
+          )
+        }
+        actions={(inv) => [
+          { label: "View / Print", icon: Printer, onSelect: () => printInvoice(inv) },
+          { label: "Share PDF", icon: Share2, onSelect: () => void sharePdf(() => printInvoice(inv), `${inv.client?.name ?? ""} ${inv.no}`) },
+          { label: "Edit", icon: Pencil, onSelect: () => startEdit(inv) },
+          { label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleting(inv) },
+        ]}
+        footer={(shown) => (
+          <tr className="border-t bg-[var(--bg-2)] font-semibold">
+            <td className="p-2" colSpan={5}>Total ({shown.length})</td>
+            <td className="p-2 text-right">{money(shown.reduce((s, r) => s + Number(r.total || 0), 0))}</td>
+            <td className="p-2 text-right">{money(shown.reduce((s, r) => s + Number(r.received || 0), 0))}</td>
+            <td className="p-2 text-right">{money(shown.reduce((s, r) => s + balanceOf(r), 0))}</td>
+            <td colSpan={2} />
+          </tr>
+        )}
+      />
+      {deleting && (
+        <DeleteRowButton
+          open
+          onOpenChange={(o) => !o && setDeleting(null)}
+          what="invoice"
+          action={async () => {
+            const r = await deleteDocument("invoice", deleting.id);
+            if (!r.ok) throw new Error(r.error);
+          }}
+        />
+      )}
     </div>
   );
 }

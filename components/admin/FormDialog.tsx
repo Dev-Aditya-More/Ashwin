@@ -91,7 +91,7 @@ export function FormDialog({
         if (!next) setWarning(null);
       }}
     >
-      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      {trigger && !isControlled && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

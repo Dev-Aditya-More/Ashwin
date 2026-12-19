@@ -116,14 +116,21 @@ export function EditVendorBillDialog({
   vendorId,
   vendorName = "",
   projects,
+  open,
+  onOpenChange,
 }: {
   bill: VendorBill;
   vendorId: string;
   vendorName?: string;
   projects: ProjectOption[];
+  /** Open it from outside (e.g. a row's ⋮ menu) instead of its own pencil button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={
         <Button variant="ghost" size="icon-sm" title="Edit">
           <Pencil className="size-3.5" />
@@ -169,12 +176,19 @@ export function AddVendorPaymentDialog({ vendorId, balance = 0 }: { vendorId: st
 export function EditVendorPaymentDialog({
   payment,
   vendorId,
+  open,
+  onOpenChange,
 }: {
   payment: VendorPayment;
   vendorId: string;
+  /** Open it from outside (e.g. a row's ⋮ menu) instead of its own pencil button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={
         <Button variant="ghost" size="icon-sm" title="Edit">
           <Pencil className="size-3.5" />

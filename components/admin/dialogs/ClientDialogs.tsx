@@ -153,13 +153,20 @@ export function EditClientWorkDialog({
   work,
   clientId,
   projects,
+  open,
+  onOpenChange,
 }: {
   work: ClientWork;
   clientId: string;
   projects: ProjectOption[];
+  /** Open it from outside (e.g. a row's ⋮ menu) instead of its own pencil button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={
         <Button variant="ghost" size="icon-sm" title="Edit">
           <Pencil className="size-3.5" />
@@ -241,13 +248,20 @@ export function EditClientPaymentDialog({
   payment,
   clientId,
   projects,
+  open,
+  onOpenChange,
 }: {
   payment: ClientPayment;
   clientId: string;
   projects: ProjectOption[];
+  /** Open it from outside (e.g. a row's ⋮ menu) instead of its own pencil button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={
         <Button variant="ghost" size="icon-sm" title="Edit">
           <Pencil className="size-3.5" />

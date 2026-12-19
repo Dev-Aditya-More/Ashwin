@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { ClientWork, ClientPayment, VendorBill, VendorPayment, LabourPayment } from "@/lib/types";
 import type { LabourWorkWithSite } from "@/lib/actions/labour";
@@ -5,48 +9,82 @@ import { deleteClientWork, deleteClientPayment } from "@/lib/actions/clients";
 import { deleteVendorBill, deleteVendorPayment } from "@/lib/actions/vendors";
 import { deleteLabourWork, deleteLabourPayment } from "@/lib/actions/labour";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import {
-  EditClientWorkDialog,
-  EditClientPaymentDialog,
-} from "@/components/admin/dialogs/ClientDialogs";
-import {
-  EditVendorBillDialog,
-  EditVendorPaymentDialog,
-} from "@/components/admin/dialogs/VendorDialogs";
-import {
-  EditLabourWorkDialog,
-  EditLabourPaymentDialog,
-} from "@/components/admin/dialogs/LabourDialogs";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { EditClientWorkDialog, EditClientPaymentDialog } from "@/components/admin/dialogs/ClientDialogs";
+import { EditVendorBillDialog, EditVendorPaymentDialog } from "@/components/admin/dialogs/VendorDialogs";
+import { EditLabourWorkDialog, EditLabourPaymentDialog } from "@/components/admin/dialogs/LabourDialogs";
+import { DataTable, type Column, type RowAction } from "@/components/admin/DataTable";
 
 type ProjectOption = { id: string; name: string };
 
-function BalanceCell({ value }: { value: number }) {
-  return (
-    <TableCell
-      className={`text-right font-medium ${
-        value > 0 ? "text-amber-600" : value < 0 ? "text-emerald-600" : "text-[var(--text-muted)]"
-      }`}
-    >
-      {formatMoney(value)}
-    </TableCell>
-  );
+/** What every ledger row carries besides its own columns: how to edit / delete it from the ⋮ menu. */
+type Base = {
+  key: string;
+  sortKey: string;
+  date: string;
+  /** Work, Payment, Refund, Bill… - filterable. */
+  type: string;
+  balance: number;
+  edit?: (open: boolean, onOpenChange: (o: boolean) => void) => React.ReactNode;
+  del?: { what: string; action: () => Promise<void> };
+};
+
+const money = (n: number) => (n ? formatMoney(n) : "");
+const balanceCell = (v: number) => (
+  <span className={`font-medium ${v > 0 ? "text-amber-600" : v < 0 ? "text-emerald-600" : "text-[var(--text-muted)]"}`}>{formatMoney(v)}</span>
+);
+const dateCol = <R extends Base>(): Column<R> => ({
+  id: "date",
+  header: "Date",
+  value: (r) => r.date,
+  cell: (r) => formatDate(r.date),
+  filter: "date",
+  className: "whitespace-nowrap",
+});
+const typeCol = <R extends Base>(): Column<R> => ({ id: "type", header: "Type", value: (r) => r.type, className: "text-[var(--text-muted)]" });
+const balanceCol = <R extends Base>(): Column<R> => ({
+  id: "balance",
+  header: "Balance",
+  value: (r) => r.balance,
+  cell: (r) => balanceCell(r.balance),
+  filter: "none",
+  align: "right",
+});
+
+/** Running balance over the whole ledger first, so a filtered row still shows its true balance. */
+function withRunning<R extends Omit<Base, "balance">>(rows: R[], delta: (r: R) => number): (R & { balance: number })[] {
+  let run = 0;
+  return [...rows]
+    .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+    .map((r) => {
+      run += delta(r);
+      return { ...r, balance: run };
+    });
 }
 
-function EmptyRow({ span }: { span: number }) {
+/** The table plus the one edit / delete dialog that is open at a time. */
+function LedgerShell<R extends Base>({ rows, columns, title }: { rows: R[]; columns: Column<R>[]; title: string }) {
+  const [open, setOpen] = useState<{ key: string; what: "edit" | "delete" } | null>(null);
+  const active = open ? rows.find((r) => r.key === open.key) : undefined;
+  const close = (o: boolean) => !o && setOpen(null);
+  const actions = (r: R): RowAction[] => [
+    ...(r.edit ? [{ label: "Edit", icon: Pencil, onSelect: () => setOpen({ key: r.key, what: "edit" }) }] : []),
+    ...(r.del ? [{ label: "Delete", icon: Trash2, destructive: true, onSelect: () => setOpen({ key: r.key, what: "delete" }) }] : []),
+  ];
   return (
-    <TableRow>
-      <TableCell colSpan={span} className="text-center text-[var(--text-muted)] py-8">
-        No ledger entries yet.
-      </TableCell>
-    </TableRow>
+    <>
+      <DataTable
+        title={title}
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.key}
+        actions={actions}
+        rowClassName={(r) => ((r as R & { struck?: boolean }).struck ? "opacity-60" : "")}
+        empty="No ledger entries yet."
+        searchPlaceholder="Search ledger…"
+      />
+      {active?.edit && open?.what === "edit" && active.edit(true, close)}
+      {active?.del && open?.what === "delete" && <DeleteRowButton open onOpenChange={close} what={active.del.what} action={active.del.action} />}
+    </>
   );
 }
 
@@ -64,108 +102,82 @@ export function ClientLedgerTable({
   /** Bills already issued for this client: a Detail Sheet that was billed is struck off and the bill shown instead. */
   bills?: { no: string; doc_date: string; estimate_no: string | null; invoice_type: string; total: number }[];
 }) {
-  type Row = {
-    date: string;
-    sortKey: string;
-    billNo: string | null;
-    particulars: string;
-    paymentMode: string | null;
-    debit: number;
-    credit: number;
-    edit: React.ReactNode;
-    del: React.ReactNode;
-    /** Billed Detail Sheet: shown struck through and left out of the running balance. */
-    struck?: boolean;
-  };
+  type Row = Base & { billNo: string; particulars: string; mode: string; debit: number; credit: number; struck?: boolean };
   const billedFor = new Map(bills.filter((b) => b.estimate_no).map((b) => [b.estimate_no as string, b]));
 
-  const rows: Row[] = [
-    ...work.map((w) => ({
-      date: w.work_date,
-      sortKey: `${w.work_date}T${w.created_at}`,
-      billNo: w.bill_no ?? null,
-      particulars: w.description,
-      paymentMode: null,
-      debit: Number(w.amount),
-      credit: 0,
-      struck: !!(w.bill_no && billedFor.has(w.bill_no)),
-      edit: <EditClientWorkDialog work={w} clientId={clientId} projects={projects} />,
-      del: <DeleteRowButton what="work entry" action={deleteClientWork.bind(null, w.id, clientId)} />,
-    })),
-    ...payments.map((p) => ({
-      date: p.payment_date,
-      sortKey: `${p.payment_date}T${p.created_at}`,
-      billNo: null,
-      particulars: p.note ?? (p.is_refund ? "Refund" : "Payment received"),
-      paymentMode: p.payment_mode ?? null,
-      debit: p.is_refund ? Number(p.amount) : 0,
-      credit: p.is_refund ? 0 : Number(p.amount),
-      edit: <EditClientPaymentDialog payment={p} clientId={clientId} projects={projects} />,
-      del: <DeleteRowButton what="payment" action={deleteClientPayment.bind(null, p.id, clientId)} />,
-    })),
-    ...bills
-      .filter((b) => b.estimate_no)
-      .map((b) => ({
-        date: b.doc_date,
-        sortKey: `${b.doc_date}T~${b.no}`,
-        billNo: b.no as string | null,
-        particulars: `${b.invoice_type === "GST" ? "Tax Invoice" : "Bill of Supply"} for Detail Sheet ${b.estimate_no}`,
-        paymentMode: null as string | null,
-        debit: Number(b.total),
+  const rows = withRunning<Omit<Row, "balance">>(
+    [
+      ...work.map((w) => ({
+        key: `w${w.id}`,
+        sortKey: `${w.work_date}T${w.created_at}`,
+        date: w.work_date,
+        type: "Work / Due",
+        billNo: w.bill_no ?? "",
+        particulars: w.description,
+        mode: "",
+        debit: Number(w.amount),
         credit: 0,
-        struck: false,
-        edit: null as React.ReactNode,
-        del: null as React.ReactNode,
+        struck: !!(w.bill_no && billedFor.has(w.bill_no)),
+        edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
+          <EditClientWorkDialog work={w} clientId={clientId} projects={projects} open={open} onOpenChange={onOpenChange} />
+        ),
+        del: { what: "work entry", action: deleteClientWork.bind(null, w.id, clientId) },
       })),
-  ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-
-  const withBalance: (Row & { balance: number })[] = [];
-  for (const r of rows) {
-    const previous = withBalance.at(-1)?.balance ?? 0;
-    withBalance.push({ ...r, balance: previous + (r.struck ? 0 : r.debit) - r.credit });
-  }
-
-  return (
-    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Date</TableHead>
-            <TableHead>Bill No.</TableHead>
-            <TableHead>Particulars</TableHead>
-            <TableHead>Payment Mode</TableHead>
-            <TableHead className="text-right">Debit</TableHead>
-            <TableHead className="text-right">Credit</TableHead>
-            <TableHead className="text-right">Balance</TableHead>
-            <TableHead className="w-16" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {withBalance.map((r, i) => (
-            <TableRow key={i} className={r.struck ? "opacity-60" : ""}>
-              <TableCell className={`whitespace-nowrap ${r.struck ? "line-through" : ""}`}>{formatDate(r.date)}</TableCell>
-              <TableCell className={`text-[var(--text-muted)] ${r.struck ? "line-through" : ""}`}>{r.billNo ?? "-"}</TableCell>
-              <TableCell>
-                <span className={r.struck ? "line-through" : ""}>{r.particulars}</span>
-                {r.struck && <span className="ml-2 text-[11px] text-emerald-700">✓ Billed</span>}
-              </TableCell>
-              <TableCell className="text-[var(--text-muted)]">{r.paymentMode ?? "-"}</TableCell>
-              <TableCell className={`text-right ${r.struck ? "line-through" : ""}`}>{r.debit ? formatMoney(r.debit) : ""}</TableCell>
-              <TableCell className="text-right text-emerald-600">{r.credit ? formatMoney(r.credit) : ""}</TableCell>
-              <BalanceCell value={r.balance} />
-              <TableCell>
-                <div className="flex items-center gap-0.5">
-                  {r.edit}
-                  {r.del}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-          {withBalance.length === 0 && <EmptyRow span={8} />}
-        </TableBody>
-      </Table>
-    </div>
+      ...payments.map((p) => ({
+        key: `p${p.id}`,
+        sortKey: `${p.payment_date}T${p.created_at}`,
+        date: p.payment_date,
+        type: p.is_refund ? "Refund" : "Payment",
+        billNo: "",
+        particulars: p.note ?? (p.is_refund ? "Refund" : "Payment received"),
+        mode: p.payment_mode ?? "",
+        debit: p.is_refund ? Number(p.amount) : 0,
+        credit: p.is_refund ? 0 : Number(p.amount),
+        edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
+          <EditClientPaymentDialog payment={p} clientId={clientId} projects={projects} open={open} onOpenChange={onOpenChange} />
+        ),
+        del: { what: "payment", action: deleteClientPayment.bind(null, p.id, clientId) },
+      })),
+      ...bills
+        .filter((b) => b.estimate_no)
+        .map((b) => ({
+          key: `b${b.no}`,
+          sortKey: `${b.doc_date}T~${b.no}`,
+          date: b.doc_date,
+          type: b.invoice_type === "GST" ? "Tax Invoice" : "Bill of Supply",
+          billNo: b.no,
+          particulars: `${b.invoice_type === "GST" ? "Tax Invoice" : "Bill of Supply"} for Detail Sheet ${b.estimate_no}`,
+          mode: "",
+          debit: Number(b.total),
+          credit: 0,
+        })),
+    ],
+    (r) => (r.struck ? 0 : r.debit) - r.credit
   );
+
+  const strike = (r: Row, v: React.ReactNode) => (r.struck ? <span className="line-through">{v}</span> : v);
+  const columns: Column<Row>[] = [
+    { ...dateCol<Row>(), cell: (r) => strike(r, formatDate(r.date)) },
+    { id: "billNo", header: "Bill No.", value: (r) => r.billNo, cell: (r) => strike(r, r.billNo || "-"), filter: "text", className: "text-[var(--text-muted)]" },
+    {
+      id: "particulars",
+      header: "Particulars",
+      value: (r) => r.particulars,
+      filter: "text",
+      cell: (r) => (
+        <>
+          {strike(r, r.particulars)}
+          {r.struck && <span className="ml-2 text-[11px] text-emerald-700">✓ Billed</span>}
+        </>
+      ),
+    },
+    typeCol<Row>(),
+    { id: "mode", header: "Payment Mode", value: (r) => r.mode, cell: (r) => r.mode || "-", className: "text-[var(--text-muted)]" },
+    { id: "debit", header: "Debit", value: (r) => r.debit, cell: (r) => strike(r, money(r.debit)), filter: "range", align: "right" },
+    { id: "credit", header: "Credit", value: (r) => r.credit, cell: (r) => money(r.credit), filter: "range", align: "right", className: "text-emerald-600" },
+    balanceCol<Row>(),
+  ];
+  return <LedgerShell title="Ledger" rows={rows as Row[]} columns={columns} />;
 }
 
 export function VendorLedgerTable({
@@ -181,87 +193,53 @@ export function VendorLedgerTable({
   vendorName?: string;
   projects: ProjectOption[];
 }) {
-  type Row = {
-    date: string;
-    sortKey: string;
-    billNo: string | null;
-    item: string;
-    paymentMode: string | null;
-    billAmount: number;
-    payment: number;
-    edit: React.ReactNode;
-    del: React.ReactNode;
-  };
-
-  const rows: Row[] = [
-    ...bills.map((b) => ({
-      date: b.bill_date,
-      sortKey: `${b.bill_date}T${b.created_at}`,
-      billNo: b.bill_no ?? null,
-      item: b.description,
-      paymentMode: null,
-      billAmount: Number(b.amount),
-      payment: 0,
-      edit: <EditVendorBillDialog bill={b} vendorId={vendorId} vendorName={vendorName} projects={projects} />,
-      del: <DeleteRowButton what="bill" action={deleteVendorBill.bind(null, b.id, vendorId)} />,
-    })),
-    ...payments.map((p) => ({
-      date: p.payment_date,
-      sortKey: `${p.payment_date}T${p.created_at}`,
-      billNo: null,
-      item: p.note ?? (p.is_refund ? "Refund" : "Payment made"),
-      paymentMode: p.payment_mode ?? null,
-      billAmount: p.is_refund ? Number(p.amount) : 0,
-      payment: p.is_refund ? 0 : Number(p.amount),
-      edit: <EditVendorPaymentDialog payment={p} vendorId={vendorId} />,
-      del: <DeleteRowButton what="payment" action={deleteVendorPayment.bind(null, p.id, vendorId)} />,
-    })),
-  ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-
-  const withBalance: (Row & { balance: number })[] = [];
-  for (const r of rows) {
-    const previous = withBalance.at(-1)?.balance ?? 0;
-    withBalance.push({ ...r, balance: previous + r.billAmount - r.payment });
-  }
-
-  return (
-    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Date</TableHead>
-            <TableHead>Bill No.</TableHead>
-            <TableHead>Item / Material</TableHead>
-            <TableHead className="text-right">Bill Amount</TableHead>
-            <TableHead className="text-right">Payment</TableHead>
-            <TableHead>Payment Mode</TableHead>
-            <TableHead className="text-right">Balance</TableHead>
-            <TableHead className="w-16" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {withBalance.map((r, i) => (
-            <TableRow key={i}>
-              <TableCell className="whitespace-nowrap">{formatDate(r.date)}</TableCell>
-              <TableCell className="text-[var(--text-muted)]">{r.billNo ?? "-"}</TableCell>
-              <TableCell>{r.item}</TableCell>
-              <TableCell className="text-right">{r.billAmount ? formatMoney(r.billAmount) : ""}</TableCell>
-              <TableCell className="text-right text-emerald-600">{r.payment ? formatMoney(r.payment) : ""}</TableCell>
-              <TableCell className="text-[var(--text-muted)]">{r.paymentMode ?? "-"}</TableCell>
-              <BalanceCell value={r.balance} />
-              <TableCell>
-                <div className="flex items-center gap-0.5">
-                  {r.edit}
-                  {r.del}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-          {withBalance.length === 0 && <EmptyRow span={8} />}
-        </TableBody>
-      </Table>
-    </div>
+  type Row = Base & { billNo: string; item: string; mode: string; billAmount: number; payment: number };
+  const rows = withRunning<Omit<Row, "balance">>(
+    [
+      ...bills.map((b) => ({
+        key: `b${b.id}`,
+        sortKey: `${b.bill_date}T${b.created_at}`,
+        date: b.bill_date,
+        type: "Bill",
+        billNo: b.bill_no ?? "",
+        item: b.description,
+        mode: "",
+        billAmount: Number(b.amount),
+        payment: 0,
+        edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
+          <EditVendorBillDialog bill={b} vendorId={vendorId} vendorName={vendorName} projects={projects} open={open} onOpenChange={onOpenChange} />
+        ),
+        del: { what: "bill", action: deleteVendorBill.bind(null, b.id, vendorId) },
+      })),
+      ...payments.map((p) => ({
+        key: `p${p.id}`,
+        sortKey: `${p.payment_date}T${p.created_at}`,
+        date: p.payment_date,
+        type: p.is_refund ? "Refund" : "Payment",
+        billNo: "",
+        item: p.note ?? (p.is_refund ? "Refund" : "Payment made"),
+        mode: p.payment_mode ?? "",
+        billAmount: p.is_refund ? Number(p.amount) : 0,
+        payment: p.is_refund ? 0 : Number(p.amount),
+        edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
+          <EditVendorPaymentDialog payment={p} vendorId={vendorId} open={open} onOpenChange={onOpenChange} />
+        ),
+        del: { what: "payment", action: deleteVendorPayment.bind(null, p.id, vendorId) },
+      })),
+    ],
+    (r) => r.billAmount - r.payment
   );
+  const columns: Column<Row>[] = [
+    dateCol<Row>(),
+    { id: "billNo", header: "Bill No.", value: (r) => r.billNo, cell: (r) => r.billNo || "-", filter: "text", className: "text-[var(--text-muted)]" },
+    { id: "item", header: "Item / Material", value: (r) => r.item, filter: "text" },
+    typeCol<Row>(),
+    { id: "bill", header: "Bill Amount", value: (r) => r.billAmount, cell: (r) => money(r.billAmount), filter: "range", align: "right" },
+    { id: "payment", header: "Payment", value: (r) => r.payment, cell: (r) => money(r.payment), filter: "range", align: "right", className: "text-emerald-600" },
+    { id: "mode", header: "Payment Mode", value: (r) => r.mode, cell: (r) => r.mode || "-", className: "text-[var(--text-muted)]" },
+    balanceCol<Row>(),
+  ];
+  return <LedgerShell title="Ledger" rows={rows as Row[]} columns={columns} />;
 }
 
 export function LabourLedgerTable({
@@ -275,107 +253,70 @@ export function LabourLedgerTable({
   labourerId: string;
   projects: ProjectOption[];
 }) {
-  type Row = {
-    date: string;
-    sortKey: string;
-    site: string | null;
-    client: string | null;
-    workDetails: string | null;
+  type Row = Base & {
+    site: string;
+    client: string;
+    details: string;
     qty: number | null;
     rate: number | null;
     workAmount: number;
-    amountPaid: number;
-    entryType: string | null;
-    paymentMode: string | null;
-    edit: React.ReactNode;
-    del: React.ReactNode;
+    paid: number;
+    mode: string;
   };
-
-  const rows: Row[] = [
-    ...work.map((w) => ({
-      date: w.work_date,
-      sortKey: `${w.work_date}T${w.created_at}`,
-      site: w.site_location,
-      client: w.client_name,
-      workDetails: w.description,
-      qty: Number(w.quantity),
-      rate: Number(w.rate),
-      workAmount: Number(w.amount),
-      amountPaid: 0,
-      entryType: null,
-      paymentMode: null,
-      edit: <EditLabourWorkDialog work={w} labourerId={labourerId} projects={projects} />,
-      del: <DeleteRowButton what="work entry" action={deleteLabourWork.bind(null, w.id, labourerId)} />,
-    })),
-    ...payments.map((p) => ({
-      date: p.payment_date,
-      sortKey: `${p.payment_date}T${p.created_at}`,
-      site: null,
-      client: null,
-      workDetails: p.note ?? (p.is_refund ? "Refund" : null),
-      qty: null,
-      rate: null,
-      workAmount: p.is_refund ? Number(p.amount) : 0,
-      amountPaid: p.is_refund ? 0 : Number(p.amount),
-      entryType: p.is_refund ? "Refund" : (p.entry_type ?? "Payment"),
-      paymentMode: p.payment_mode ?? null,
-      edit: <EditLabourPaymentDialog payment={p} labourerId={labourerId} />,
-      del: <DeleteRowButton what="payment" action={deleteLabourPayment.bind(null, p.id, labourerId)} />,
-    })),
-  ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-
-  const withBalance: (Row & { balance: number })[] = [];
-  for (const r of rows) {
-    const previous = withBalance.at(-1)?.balance ?? 0;
-    withBalance.push({ ...r, balance: previous + r.workAmount - r.amountPaid });
-  }
-
-  return (
-    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Date</TableHead>
-            <TableHead>Site / Location</TableHead>
-            <TableHead>Client Name</TableHead>
-            <TableHead>Work Details</TableHead>
-            <TableHead className="text-right">Sq.Ft. / R.Ft.</TableHead>
-            <TableHead className="text-right">Rate</TableHead>
-            <TableHead className="text-right">Work Amount</TableHead>
-            <TableHead className="text-right">Amount Paid</TableHead>
-            <TableHead>Entry Type</TableHead>
-            <TableHead>Payment Mode</TableHead>
-            <TableHead className="text-right">Balance</TableHead>
-            <TableHead className="w-16" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {withBalance.map((r, i) => (
-            <TableRow key={i}>
-              <TableCell className="whitespace-nowrap">{formatDate(r.date)}</TableCell>
-              <TableCell className="text-[var(--text-muted)]">{r.site ?? "-"}</TableCell>
-              <TableCell className="text-[var(--text-muted)]">{r.client ?? "-"}</TableCell>
-              <TableCell>{r.workDetails ?? "-"}</TableCell>
-              <TableCell className="text-right">{r.qty ?? ""}</TableCell>
-              <TableCell className="text-right">{r.rate ? formatMoney(r.rate) : ""}</TableCell>
-              <TableCell className="text-right">{r.workAmount ? formatMoney(r.workAmount) : ""}</TableCell>
-              <TableCell className="text-right text-emerald-600">
-                {r.amountPaid ? formatMoney(r.amountPaid) : ""}
-              </TableCell>
-              <TableCell className="text-[var(--text-muted)]">{r.entryType ?? "-"}</TableCell>
-              <TableCell className="text-[var(--text-muted)]">{r.paymentMode ?? "-"}</TableCell>
-              <BalanceCell value={r.balance} />
-              <TableCell>
-                <div className="flex items-center gap-0.5">
-                  {r.edit}
-                  {r.del}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-          {withBalance.length === 0 && <EmptyRow span={12} />}
-        </TableBody>
-      </Table>
-    </div>
+  const rows = withRunning<Omit<Row, "balance">>(
+    [
+      ...work.map((w) => ({
+        key: `w${w.id}`,
+        sortKey: `${w.work_date}T${w.created_at}`,
+        date: w.work_date,
+        type: "Work",
+        site: w.site_location ?? "",
+        client: w.client_name ?? "",
+        details: w.description ?? "",
+        qty: Number(w.quantity),
+        rate: Number(w.rate),
+        workAmount: Number(w.amount),
+        paid: 0,
+        mode: "",
+        edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
+          <EditLabourWorkDialog work={w} labourerId={labourerId} projects={projects} open={open} onOpenChange={onOpenChange} />
+        ),
+        del: { what: "work entry", action: deleteLabourWork.bind(null, w.id, labourerId) },
+      })),
+      ...payments.map((p) => ({
+        key: `p${p.id}`,
+        sortKey: `${p.payment_date}T${p.created_at}`,
+        date: p.payment_date,
+        type: p.is_refund ? "Refund" : (p.entry_type ?? "Payment"),
+        site: "",
+        client: "",
+        details: p.note ?? (p.is_refund ? "Refund" : ""),
+        qty: null,
+        rate: null,
+        workAmount: p.is_refund ? Number(p.amount) : 0,
+        paid: p.is_refund ? 0 : Number(p.amount),
+        mode: p.payment_mode ?? "",
+        edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
+          <EditLabourPaymentDialog payment={p} labourerId={labourerId} open={open} onOpenChange={onOpenChange} />
+        ),
+        del: { what: "payment", action: deleteLabourPayment.bind(null, p.id, labourerId) },
+      })),
+    ],
+    (r) => r.workAmount - r.paid
   );
+  const muted = "text-[var(--text-muted)]";
+  const columns: Column<Row>[] = [
+    dateCol<Row>(),
+    { id: "site", header: "Site / Location", value: (r) => r.site, cell: (r) => r.site || "-", className: muted },
+    { id: "client", header: "Client Name", value: (r) => r.client, cell: (r) => r.client || "-", className: muted },
+    { id: "details", header: "Work Details", value: (r) => r.details, cell: (r) => r.details || "-", filter: "text" },
+    { id: "qty", header: "Sq.Ft. / R.Ft.", value: (r) => r.qty, cell: (r) => r.qty ?? "", filter: "none", align: "right" },
+    { id: "rate", header: "Rate", value: (r) => r.rate, cell: (r) => (r.rate ? formatMoney(r.rate) : ""), filter: "none", align: "right" },
+    { id: "work", header: "Work Amount", value: (r) => r.workAmount, cell: (r) => money(r.workAmount), filter: "range", align: "right" },
+    { id: "paid", header: "Amount Paid", value: (r) => r.paid, cell: (r) => money(r.paid), filter: "range", align: "right", className: "text-emerald-600" },
+    { ...typeCol<Row>(), header: "Entry Type" },
+    { id: "mode", header: "Payment Mode", value: (r) => r.mode, cell: (r) => r.mode || "-", className: muted },
+    balanceCol<Row>(),
+  ];
+  return <LedgerShell title="Ledger" rows={rows as Row[]} columns={columns} />;
 }
