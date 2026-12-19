@@ -7,7 +7,8 @@ export const esc = (s: unknown) =>
 export const fmt = (n: unknown) =>
   (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export const money = (n: unknown) => "₹" + fmt(n);
+/** ₹12,345.00, and "− ₹0.20" for a negative amount (never "₹-0.20"). */
+export const money = (n: unknown) => ((Number(n) || 0) < 0 ? "− ₹" + fmt(-Number(n)) : "₹" + fmt(n));
 
 export const fmtDate = (d: unknown) => String(d ?? "").split("-").reverse().join("/");
 

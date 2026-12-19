@@ -87,7 +87,6 @@ async function Stats() {
   const data = await dashboardData();
   return (
     <>
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] -mb-3">Pending now</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         <StatCard icon={Users} label="Client Receivable" value={data.clientReceivable} sublabel="From clients" tone="green" />
         <StatCard icon={Truck} label="Vendor Payable" value={data.vendorPayable} sublabel="Materials & bills" tone="red" />
@@ -97,7 +96,6 @@ async function Stats() {
 
       {/* Second row lines up under the first: Vendor Cost under Vendor
           Payable, Labour Cost under Labour Due. */}
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] -mb-3">This financial year</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         <StatCard icon={TrendingUp} label="Total FY Received" value={data.totalRevenue} sublabel="Payments from clients" />
         <StatCard icon={Truck} label="Total Vendor Paid" value={data.totalVendorCost} sublabel="Payments to vendors" />
