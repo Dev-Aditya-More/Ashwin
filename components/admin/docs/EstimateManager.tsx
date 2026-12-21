@@ -2,7 +2,7 @@
 
 import { todayIST } from "@/lib/today";
 
-import { useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useState, useTransition } from "react";
 import { Loader2, Pencil, Plus, Printer, Settings2, Share2, Trash2, X } from "lucide-react";
 import { sharePdf } from "@/components/admin/docs/SharePdfButton";
 import { DataTable } from "@/components/admin/DataTable";
@@ -176,7 +176,11 @@ export function EstimateManager({
   // Items already added to the estimate, and the one being filled in (like the workbook's item panel).
   const [lines, setLines] = useState<EstimateLineInput[]>(init?.lines ?? []);
   const [draft, setDraft] = useState<EstimateLineInput>(() => newLine(initialCatalog));
-  const [editIdx, setEditIdx] = useState<number | null>(null);
+  /** Item open for editing in the table (its editor shows right under the row), with its unsaved copy. */
+  const [openRow, setOpenRow] = useState<number | null>(null);
+  const [rowDraft, setRowDraft] = useState<EstimateLineInput | null>(null);
+  /** Items / fees as last loaded or saved, to warn before throwing away changes. */
+  const [loaded, setLoaded] = useState(() => JSON.stringify({ lines: init?.lines ?? [], fees: init?.fees ?? {} }));
   const [fees, setFees] = useState<Record<string, number>>(init?.fees ?? {});
   const [sourceQuoteId, setSourceQuoteId] = useState("");
   const [manageOpen, setManageOpen] = useState(false);
@@ -205,9 +209,12 @@ export function EstimateManager({
     () => calcEstimate(docLines, { discountPct, transport, hamali, gstRate }),
     [docLines, discountPct, transport, hamali, gstRate]
   );
-  const d = calcEstimateLine(draft);
-
   const patchDraft = (p: Partial<EstimateLineInput>) => setDraft((cur) => ({ ...cur, ...p }));
+  const patchRow = (p: Partial<EstimateLineInput>) => setRowDraft((cur) => (cur ? { ...cur, ...p } : cur));
+  const patchLine = (i: number, p: Partial<EstimateLineInput>) => setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...p } : l)));
+  const rowChanged = openRow !== null && !!rowDraft && JSON.stringify(rowDraft) !== JSON.stringify(lines[openRow]);
+  const draftFilled = !!(draft.height || draft.length || draft.rate || draft.note?.trim());
+  const unsaved = JSON.stringify({ lines, fees }) !== loaded || rowChanged || draftFilled;
 
   async function addOption(key: CatalogKey, value: string): Promise<boolean> {
     const v = value.trim();
@@ -223,58 +230,68 @@ export function EstimateManager({
     return true;
   }
 
-  async function onCatalogChange(key: CatalogKey, value: string) {
-    if (value !== CUSTOM) return patchDraft({ [FIELD_OF[key]]: value } as Partial<EstimateLineInput>);
+  /** A dropdown changed; "+ Add new option…" asks for the new value and saves it to the list first. */
+  async function pickCatalog(key: CatalogKey, value: string, patch: (p: Partial<EstimateLineInput>) => void) {
+    if (value !== CUSTOM) return patch({ [FIELD_OF[key]]: value } as Partial<EstimateLineInput>);
     const v = window.prompt(`New ${CATALOG_LABEL[key]} - enter:`);
-    if (v && (await addOption(key, v))) patchDraft({ [FIELD_OF[key]]: v.trim() } as Partial<EstimateLineInput>);
+    if (v && (await addOption(key, v))) patch({ [FIELD_OF[key]]: v.trim() } as Partial<EstimateLineInput>);
   }
 
   function resetDraft() {
     // Keep the dropdown choices (most items on a site share material/glass/shade); clear the numbers.
     setDraft((cur) => ({ ...cur, height: "", length: "", qty: 1, rate: 0, note: "" }));
-    setEditIdx(null);
   }
 
+  function closeItem() {
+    setOpenRow(null);
+    setRowDraft(null);
+  }
+
+  /** Open the editor under row `i` (asks first if another item has unsaved changes). */
+  function openItem(i: number) {
+    if (openRow === i) return closeItem();
+    if (rowChanged && !window.confirm(`Discard your changes to item ${openRow! + 1}?`)) return;
+    setOpenRow(i);
+    setRowDraft(lines[i]);
+  }
+
+  function saveItem() {
+    if (openRow === null || !rowDraft) return;
+    const err = lineError(rowDraft);
+    if (err) {
+      toast.error(err);
+      return;
+    }
+    setLines((ls) => ls.map((l, i) => (i === openRow ? rowDraft : l)));
+    closeItem();
+  }
+
+  /** Ask before throwing away unsaved items / edits; true when it is fine to go on. */
+  const okToDiscard = () => !unsaved || window.confirm("You have unsaved changes to this estimate. Discard them?");
+
   function addItem() {
-    const kind = unitKind(draft.unit);
-    if ((kind === "sqft" || kind === "sqm") && (!d.heightIn || !d.lengthIn)) {
-      toast.error("Enter Height and Length in inches (e.g. 45 3/8).");
+    const err = lineError(draft);
+    if (err) {
+      toast.error(err);
       return;
     }
-    if (kind === "rft" && !d.heightIn && !d.lengthIn) {
-      toast.error("Enter the Length in inches (e.g. 62½) for a running-feet item.");
-      return;
-    }
-    if (!(d.qty > 0)) {
-      toast.error("Qty must be at least 1.");
-      return;
-    }
-    if (editIdx !== null) {
-      setLines((ls) => ls.map((l, i) => (i === editIdx ? draft : l)));
-      toast.success(`Item ${editIdx + 1} updated.`);
+    // The same item again (same product, finish, size and rate) just raises the Qty of the existing line.
+    const k = sameItemKey(draft);
+    const at = lines.findIndex((l) => sameItemKey(l) === k);
+    if (at >= 0) {
+      const qty = (Number(lines[at].qty) || 0) + (Number(draft.qty) || 0);
+      setLines((ls) => ls.map((l, i) => (i === at ? { ...l, qty } : l)));
+      toast.success(`Same item already added - Qty of item ${at + 1} is now ${qty}.`);
     } else {
-      // The same item again (same product, finish, size and rate) just raises the Qty of the existing line.
-      const k = sameItemKey(draft);
-      const at = lines.findIndex((l) => sameItemKey(l) === k);
-      if (at >= 0) {
-        const qty = (Number(lines[at].qty) || 0) + (Number(draft.qty) || 0);
-        setLines((ls) => ls.map((l, i) => (i === at ? { ...l, qty } : l)));
-        toast.success(`Same item already added - Qty of item ${at + 1} is now ${qty}.`);
-      } else {
-        setLines((ls) => [...ls, draft]);
-      }
+      setLines((ls) => [...ls, draft]);
     }
     resetDraft();
   }
 
-  function editItem(i: number) {
-    setDraft(lines[i]);
-    setEditIdx(i);
-  }
-
   function removeItem(i: number) {
     setLines((ls) => ls.filter((_, idx) => idx !== i));
-    if (editIdx === i) resetDraft();
+    if (openRow === i) closeItem();
+    else if (openRow !== null && openRow > i) setOpenRow(openRow - 1);
   }
 
   function loadQuote(id: string) {
@@ -288,7 +305,7 @@ export function EstimateManager({
     setNote(q.note ?? "");
     setLines([]);
     setDraft(newLine(catalog));
-    setEditIdx(null);
+    closeItem();
     toast.info("Client / Site / Work Category loaded. Quotation descriptions were not copied - add Estimate items separately.");
   }
 
@@ -302,6 +319,18 @@ export function EstimateManager({
         draft.height || draft.length ? "Press “Add Item” to add the item you filled in, then save." : "Add at least one item."
       );
       return;
+    }
+    if (!byFees) {
+      if (rowChanged) {
+        toast.error(`Item ${openRow! + 1} is still open: press “Save item” or Cancel first.`);
+        return;
+      }
+      const bad = lines.findIndex((l) => lineError(l));
+      if (bad >= 0) {
+        toast.error(`Item ${bad + 1}: ${lineError(lines[bad])}`);
+        return;
+      }
+      if (draftFilled && !window.confirm("The item filled in under “Add Item” hasn't been added. Save the estimate without it?")) return;
     }
     startTransition(async () => {
       const header = { no, date, clientId, siteName: site, workType, note, discountPct, transport, hamali, gstRate };
@@ -322,7 +351,8 @@ export function EstimateManager({
     setLines([]);
     setFees({});
     setDraft(newLine(catalog));
-    setEditIdx(null);
+    closeItem();
+    setLoaded(JSON.stringify({ lines: [], fees: {} }));
     setSite("");
     setNote("");
     setSourceQuoteId("");
@@ -337,6 +367,7 @@ export function EstimateManager({
 
   /** Load a saved estimate into the form to change it. */
   function loadForEdit(e: Estimate) {
+    if (showForm && !okToDiscard()) return;
     const f = formFrom(e);
     setEditingId(e.id);
     setEditingConfirmed(!!e.confirmed_at);
@@ -352,8 +383,9 @@ export function EstimateManager({
     setHamali(f.hamali);
     setLines(f.lines);
     setFees(f.fees);
+    setLoaded(JSON.stringify({ lines: f.lines, fees: f.fees }));
     setDraft(newLine(catalog));
-    setEditIdx(null);
+    closeItem();
     setSourceQuoteId("");
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -368,20 +400,7 @@ export function EstimateManager({
     });
   }
 
-  const catSelect = (key: CatalogKey) => {
-    const v = draft[FIELD_OF[key]] as string;
-    return (
-      <select className={selectCls} value={v} onChange={(e) => onCatalogChange(key, e.target.value)}>
-        {(catalog[key] ?? []).map((o) => (
-          <option key={o}>{o}</option>
-        ))}
-        {!(catalog[key] ?? []).includes(v) && v && <option>{v}</option>}
-        <option value={CUSTOM}>+ Add new option…</option>
-      </select>
-    );
-  };
-
-  const readOnly = "bg-[var(--bg-2)] text-[var(--text-secondary)]";
+  const readOnly = readOnlyCls;
 
   return (
     <div className="space-y-6">
@@ -391,7 +410,7 @@ export function EstimateManager({
       <div className="rounded-xl border border-[var(--border)] bg-white p-4 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-sm">{editingId ? `Edit Estimate ${no}` : "Create Estimate"}</h2>
-          <Button type="button" variant="ghost" size="icon-sm" title="Close" onClick={async () => { setShowForm(false); await startNew(); }}>
+          <Button type="button" variant="ghost" size="icon-sm" title="Close" onClick={async () => { if (!okToDiscard()) return; setShowForm(false); await startNew(); }}>
             <X className="size-4" />
           </Button>
         </div>
@@ -478,103 +497,26 @@ export function EstimateManager({
         <div className="rounded-lg border border-[var(--border)] p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-semibold text-sm uppercase tracking-wide">
-              {editIdx !== null ? `Edit Item ${editIdx + 1}` : `${workType} Work Details`}
+              Add {workType} Item
             </p>
             <Button type="button" variant="ghost" size="sm" onClick={() => setManageOpen(true)}>
               <Settings2 className="size-4" /> Manage dropdown options
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            <Field label="Material">{catSelect("material")}</Field>
-            <Field label="Floor Type">{catSelect("floor")}</Field>
-            <Field label="Product / Type">{catSelect("product")}</Field>
-            <Field label="Glass Type">{catSelect("glass")}</Field>
-            <Field label="Shade Type">{catSelect("shade")}</Field>
-            <Field label="Unit">
-              <select
-                className={selectCls}
-                value={draft.unit}
-                onChange={(e) =>
-                  patchDraft(unitNeedsSize(e.target.value) ? { unit: e.target.value } : { unit: e.target.value, height: "", length: "" })
-                }
-              >
-                {UNITS.map((u) => (
-                  <option key={u}>{u}</option>
-                ))}
-              </select>
-            </Field>
-            {unitNeedsSize(draft.unit) && (
-              <>
-            <Field label={unitNeedsSize(draft.unit) && unitKind(draft.unit) !== "rft" ? "Height (Inch)" : "Height (Inch, optional)"}>
-              <Input
-                type="text"
-                inputMode="text"
-                autoComplete="off"
-                placeholder="e.g. 45 3/8"
-                value={draft.height}
-                onChange={(e) => patchDraft({ height: e.target.value })}
-              />
-              <p className="text-[11px] text-[var(--text-muted)]">{describeInches(draft.height)}</p>
-            </Field>
-            <Field label={unitNeedsSize(draft.unit) ? "Length (Inch)" : "Length (Inch, optional)"}>
-              <Input
-                type="text"
-                inputMode="text"
-                autoComplete="off"
-                placeholder="e.g. 62½"
-                value={draft.length}
-                onChange={(e) => patchDraft({ length: e.target.value })}
-              />
-              <p className="text-[11px] text-[var(--text-muted)]">{describeInches(draft.length)}</p>
-            </Field>
-            <Field label="Height (Ft)">
-              <Input value={d.heightIn ? d.heightFt : ""} readOnly tabIndex={-1} className={readOnly} />
-            </Field>
-            <Field label="Length (Ft)">
-              <Input value={d.lengthIn ? d.lengthFt : ""} readOnly tabIndex={-1} className={readOnly} />
-            </Field>
-            <Field label="Size">
-              <Input value={sizeAsWritten(d)} readOnly tabIndex={-1} className={readOnly} />
-            </Field>
-              </>
-            )}
-            <Field label="Qty">
-              <Input type="number" min="1" value={draft.qty || ""} placeholder="1" onChange={(e) => patchDraft({ qty: Number(e.target.value) })} />
-            </Field>
-            <Field label={`Billed ${measureLabel(draft.unit)}`}>
-              <Input value={d.sqft ? measureText(d) : ""} readOnly tabIndex={-1} className={readOnly} />
-            </Field>
-            <Field label="Rate ₹">
-              <Input type="number" min="0" step="0.01" placeholder="0" value={draft.rate || ""} onChange={(e) => patchDraft({ rate: Number(e.target.value) })} />
-            </Field>
-            <Field label="Amount ₹">
-              <Input value={d.amount ? fmt(d.amount) : ""} readOnly tabIndex={-1} className={`${readOnly} font-semibold`} />
-            </Field>
-            <Field label="Notes (optional)" className="sm:col-span-2 lg:col-span-3 xl:col-span-4">
-              <Input
-                value={draft.note ?? ""}
-                placeholder="Anything extra for this item, e.g. with mosquito net, client to supply handles"
-                onChange={(e) => patchDraft({ note: e.target.value })}
-              />
-            </Field>
-          </div>
+          <ItemFields line={draft} onPatch={patchDraft} onPick={(k, v) => pickCatalog(k, v, patchDraft)} catalog={catalog} />
 
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={addItem}>
-              <Plus className="size-4" /> {editIdx !== null ? "Update Item" : "Add Item"}
+              <Plus className="size-4" /> Add Item
             </Button>
-            {editIdx !== null && (
-              <Button type="button" variant="outline" onClick={resetDraft}>
-                Cancel edit
-              </Button>
-            )}
           </div>
           <p className="text-xs text-[var(--text-muted)]">
             Type inches as fractions (45 3/8, 45-3/8, 45½) or decimals; documents print the size exactly as you typed it.
             The Unit decides the amount: Sq.Ft. = height × length (each rounded up to the next half-foot) × Qty; Sq.Mtr. =
             exact area in square metres × Qty; Rft. = length in feet (rounded up to the next half-foot) × Qty; Nos. / Set =
-            Qty; LS = the rate is the whole amount.
+            Qty; LS = the rate is the whole amount. To change an item already added, edit its Qty or Rate in the table,
+            or press ✏️ to open all its details right there.
           </p>
         </div>
 
@@ -597,8 +539,10 @@ export function EstimateManager({
             <TableBody>
               {lines.map((l, i) => {
                 const c = calcEstimateLine(l);
+                const open = openRow === i;
                 return (
-                  <TableRow key={i} className={editIdx === i ? "bg-blue-50" : ""}>
+                  <Fragment key={i}>
+                  <TableRow className={open ? "bg-blue-50 hover:bg-blue-50" : ""}>
                     <TableCell>{i + 1}</TableCell>
                     <TableCell className="font-medium">
                       {l.productType}
@@ -613,13 +557,47 @@ export function EstimateManager({
                       {sizeAsWritten(c)}
                       <span className="block text-xs text-[var(--text-muted)]">{sizeInFeet(c)}</span>
                     </TableCell>
-                    <TableCell className="text-right">{c.qty}</TableCell>
+                    <TableCell className="text-right">
+                      {open ? (
+                        c.qty
+                      ) : (
+                        <Input
+                          type="number"
+                          min="1"
+                          aria-label={`Qty of item ${i + 1}`}
+                          value={l.qty || ""}
+                          onChange={(e) => patchLine(i, { qty: Number(e.target.value) })}
+                          className="h-8 w-16 ml-auto text-right"
+                        />
+                      )}
+                    </TableCell>
                     <TableCell className="text-right whitespace-nowrap">{measureText(c)}</TableCell>
-                    <TableCell className="text-right">{fmt(c.rate)}</TableCell>
+                    <TableCell className="text-right">
+                      {open ? (
+                        fmt(c.rate)
+                      ) : (
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          aria-label={`Rate of item ${i + 1}`}
+                          value={l.rate || ""}
+                          onChange={(e) => patchLine(i, { rate: Number(e.target.value) })}
+                          className="h-8 w-24 ml-auto text-right"
+                        />
+                      )}
+                    </TableCell>
                     <TableCell className="text-right font-medium">{fmt(c.amount)}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
-                        <Button type="button" variant="ghost" size="icon-sm" title="Edit item" onClick={() => editItem(i)}>
+                        <Button
+                          type="button"
+                          variant={open ? "secondary" : "ghost"}
+                          size="icon-sm"
+                          title={open ? "Close editor" : "Edit all details of this item"}
+                          aria-expanded={open}
+                          onClick={() => openItem(i)}
+                        >
                           <Pencil className="size-3.5" />
                         </Button>
                         <Button type="button" variant="ghost" size="icon-sm" title="Remove item" onClick={() => removeItem(i)}>
@@ -628,6 +606,34 @@ export function EstimateManager({
                       </div>
                     </TableCell>
                   </TableRow>
+                  {open && rowDraft && (
+                    <TableRow className="bg-blue-50/50 hover:bg-blue-50/50">
+                      <TableCell colSpan={9} className="whitespace-normal p-4">
+                        <div
+                          className="space-y-3"
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") closeItem();
+                            if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+                              e.preventDefault();
+                              saveItem();
+                            }
+                          }}
+                        >
+                          <p className="text-sm font-semibold">Editing item {i + 1}</p>
+                          <ItemFields line={rowDraft} onPatch={patchRow} onPick={(k, v) => pickCatalog(k, v, patchRow)} catalog={catalog} />
+                          <div className="flex flex-wrap gap-2">
+                            <Button type="button" size="sm" onClick={saveItem}>
+                              Save item
+                            </Button>
+                            <Button type="button" size="sm" variant="outline" onClick={closeItem}>
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  </Fragment>
                 );
               })}
               {lines.length === 0 && (
@@ -689,7 +695,7 @@ export function EstimateManager({
           <Button type="button" onClick={save} disabled={pending}>
             {pending && <Loader2 className="size-4 animate-spin" />} {editingId ? "Update Estimate" : "Save Estimate"}
           </Button>
-          <Button type="button" variant="ghost" disabled={pending} onClick={async () => { setShowForm(false); await startNew(); }}>
+          <Button type="button" variant="ghost" disabled={pending} onClick={async () => { if (!okToDiscard()) return; setShowForm(false); await startNew(); }}>
             Cancel
           </Button>
         </div>
@@ -756,6 +762,109 @@ export function EstimateManager({
       )}
 
       <ManageItemsDialog open={manageOpen} onOpenChange={setManageOpen} catalog={catalog} onAdd={addOption} />
+    </div>
+  );
+}
+
+/** What is wrong with an item before it can be added or saved, or null when it is fine. */
+function lineError(l: EstimateLineInput): string | null {
+  const c = calcEstimateLine(l);
+  const kind = unitKind(l.unit);
+  if ((kind === "sqft" || kind === "sqm") && (!c.heightIn || !c.lengthIn)) return "Enter Height and Length in inches (e.g. 45 3/8).";
+  if (kind === "rft" && !c.heightIn && !c.lengthIn) return "Enter the Length in inches (e.g. 62½) for a running-feet item.";
+  if (!(c.qty > 0)) return "Qty must be at least 1.";
+  return null;
+}
+
+const readOnlyCls = "bg-[var(--bg-2)] text-[var(--text-secondary)]";
+
+/**
+ * Every field of one item. Used by the "add item" panel and by the editor that opens under a row in the
+ * items table, so both look and behave the same.
+ */
+function ItemFields({
+  line,
+  onPatch,
+  onPick,
+  catalog,
+}: {
+  line: EstimateLineInput;
+  onPatch: (p: Partial<EstimateLineInput>) => void;
+  /** A dropdown changed (may be "+ Add new option…"). */
+  onPick: (key: CatalogKey, value: string) => void;
+  catalog: CatalogMap;
+}) {
+  const d = calcEstimateLine(line);
+  const cat = (key: CatalogKey) => {
+    const v = line[FIELD_OF[key]] as string;
+    return (
+      <select className={selectCls} value={v} onChange={(e) => onPick(key, e.target.value)}>
+        {(catalog[key] ?? []).map((o) => (
+          <option key={o}>{o}</option>
+        ))}
+        {!(catalog[key] ?? []).includes(v) && v && <option>{v}</option>}
+        <option value={CUSTOM}>+ Add new option…</option>
+      </select>
+    );
+  };
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+      <Field label="Material">{cat("material")}</Field>
+      <Field label="Floor Type">{cat("floor")}</Field>
+      <Field label="Product / Type">{cat("product")}</Field>
+      <Field label="Glass Type">{cat("glass")}</Field>
+      <Field label="Shade Type">{cat("shade")}</Field>
+      <Field label="Unit">
+        <select
+          className={selectCls}
+          value={line.unit}
+          onChange={(e) => onPatch(unitNeedsSize(e.target.value) ? { unit: e.target.value } : { unit: e.target.value, height: "", length: "" })}
+        >
+          {UNITS.map((u) => (
+            <option key={u}>{u}</option>
+          ))}
+        </select>
+      </Field>
+      {unitNeedsSize(line.unit) && (
+        <>
+          <Field label={unitKind(line.unit) !== "rft" ? "Height (Inch)" : "Height (Inch, optional)"}>
+            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 45 3/8" value={line.height} onChange={(e) => onPatch({ height: e.target.value })} />
+            <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.height)}</p>
+          </Field>
+          <Field label="Length (Inch)">
+            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 62½" value={line.length} onChange={(e) => onPatch({ length: e.target.value })} />
+            <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.length)}</p>
+          </Field>
+          <Field label="Height (Ft)">
+            <Input value={d.heightIn ? d.heightFt : ""} readOnly tabIndex={-1} className={readOnlyCls} />
+          </Field>
+          <Field label="Length (Ft)">
+            <Input value={d.lengthIn ? d.lengthFt : ""} readOnly tabIndex={-1} className={readOnlyCls} />
+          </Field>
+          <Field label="Size">
+            <Input value={sizeAsWritten(d)} readOnly tabIndex={-1} className={readOnlyCls} />
+          </Field>
+        </>
+      )}
+      <Field label="Qty">
+        <Input type="number" min="1" value={line.qty || ""} placeholder="1" onChange={(e) => onPatch({ qty: Number(e.target.value) })} />
+      </Field>
+      <Field label={`Billed ${measureLabel(line.unit)}`}>
+        <Input value={d.sqft ? measureText(d) : ""} readOnly tabIndex={-1} className={readOnlyCls} />
+      </Field>
+      <Field label="Rate ₹">
+        <Input type="number" min="0" step="0.01" placeholder="0" value={line.rate || ""} onChange={(e) => onPatch({ rate: Number(e.target.value) })} />
+      </Field>
+      <Field label="Amount ₹">
+        <Input value={d.amount ? fmt(d.amount) : ""} readOnly tabIndex={-1} className={`${readOnlyCls} font-semibold`} />
+      </Field>
+      <Field label="Notes (optional)" className="sm:col-span-2 lg:col-span-3 xl:col-span-4">
+        <Input
+          value={line.note ?? ""}
+          placeholder="Anything extra for this item, e.g. with mosquito net, client to supply handles"
+          onChange={(e) => onPatch({ note: e.target.value })}
+        />
+      </Field>
     </div>
   );
 }
