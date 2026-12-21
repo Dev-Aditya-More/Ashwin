@@ -1,7 +1,7 @@
 // Print look for Ashwin's documents. One shared row in the DB (see print_settings); the dashboard layout
 // hands it to the browser through <PrintThemeProvider>, and the print templates read it here.
 
-export type InvoiceLayout = "classic" | "divine";
+export type InvoiceLayout = "simple" | "classic" | "divine";
 
 /** Blocks of the Tax Invoice that can be switched off. Everything is on by default. */
 export type InvoiceToggles = {
@@ -27,7 +27,7 @@ export const TOGGLE_LABELS: { key: keyof InvoiceToggles; label: string; hint: st
 export const DEFAULT_TOGGLES: InvoiceToggles = { terms: true, words: true, hsn: true, bank: true, qr: true, signature: true, thanks: true };
 
 export type PrintTheme = {
-  /** Tax Invoice layout: the original boxed one, or the coloured "Divine" header layout. */
+  /** Layout for the Tax Invoice, Quotation and Estimate: plain "Simple" (like the Detail Sheet), the original boxed one, or the coloured "Divine" header. */
   invoiceLayout: InvoiceLayout;
   /** Main colour: header bar, table header, headings, total rows. */
   accent: string;
@@ -37,7 +37,7 @@ export type PrintTheme = {
   invoice: InvoiceToggles;
 };
 
-export const DEFAULT_PRINT_THEME: PrintTheme = { invoiceLayout: "divine", accent: "#f7941d", accent2: "#1c3f94", invoice: DEFAULT_TOGGLES };
+export const DEFAULT_PRINT_THEME: PrintTheme = { invoiceLayout: "simple", accent: "#f7941d", accent2: "#1c3f94", invoice: DEFAULT_TOGGLES };
 
 /** Colour pairs offered in Settings. */
 export const THEME_PRESETS: { name: string; accent: string; accent2: string }[] = [
@@ -60,7 +60,7 @@ export function normalizeToggles(raw: unknown): InvoiceToggles {
 export function normalizeTheme(raw: Partial<Record<keyof PrintTheme, unknown>> | null | undefined): PrintTheme {
   const d = DEFAULT_PRINT_THEME;
   return {
-    invoiceLayout: raw?.invoiceLayout === "classic" ? "classic" : raw?.invoiceLayout === "divine" ? "divine" : d.invoiceLayout,
+    invoiceLayout: raw?.invoiceLayout === "simple" || raw?.invoiceLayout === "classic" || raw?.invoiceLayout === "divine" ? raw.invoiceLayout : d.invoiceLayout,
     accent: typeof raw?.accent === "string" && HEX.test(raw.accent) ? raw.accent.toLowerCase() : d.accent,
     accent2: typeof raw?.accent2 === "string" && HEX.test(raw.accent2) ? raw.accent2.toLowerCase() : d.accent2,
     invoice: normalizeToggles(raw?.invoice),

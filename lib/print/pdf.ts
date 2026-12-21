@@ -48,8 +48,11 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
     const fix = d.createElement("style");
     fix.textContent =
       // (The Bill of Supply grid, .items.bos, already draws single column lines and is left alone.)
-      ".doc-table,.fee-table,.items:not(.bos){border-collapse:separate!important;border-spacing:0!important;border-top:1px solid #777;border-left:1px solid #777}" +
+      ".doc-table,.fee-table,.items:not(.bos){border-collapse:separate!important;border-spacing:0!important;border-top:1px solid #777;border-left:1px solid #777;border-right:0!important;border-bottom:0!important}" +
       ".doc-table th,.doc-table td,.fee-table th,.fee-table td,.items:not(.bos) th,.items:not(.bos) td{border-width:0 1px 1px 0!important}" +
+      // The company footer is fixed to every printed page; here it is laid out once at the very end and copied onto
+      // each PDF page below. The frame's <tfoot> then only needs the plain bottom margin.
+      `.pfoot{position:static!important;margin:0 ${MARGIN_MM}mm!important}.frame>tfoot>tr>td{height:${MARGIN_MM}mm!important}` +
       `.isq .bottom{position:static!important;margin:0 ${MARGIN_MM}mm!important;padding-bottom:${MARGIN_MM}mm!important}` +
       ".isq .frame>tfoot>tr>td{height:0!important}";
     d.head.appendChild(fix);
@@ -73,6 +76,12 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
     if (opts.fit?.shrink) shrinkToFit(d, opts.fit.shrink);
 
     const marginCss = MARGIN_MM * PX_PER_MM;
+    // The letterhead (the frame's <thead>) and the items table's column headings print at the top of every page;
+    // later PDF pages get copies of them drawn above their content, the same as the print preview.
+    const headEl = d.querySelector(".frame>thead>tr>td.ph") as HTMLElement | null;
+    const repeatEl = opts.fit?.repeat ? (d.querySelector(opts.fit.repeat) as HTMLElement | null) : null;
+    const footEl = d.querySelector(".pfoot") as HTMLElement | null;
+    const footGap = 3 * PX_PER_MM;
     const measure = () => {
       const rows: Span[] = Array.from(d.querySelectorAll("tr"))
         .filter((tr) => !tr.querySelector("tr")) // real table rows, not the layout rows wrapping the page
@@ -80,28 +89,42 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
           const r = tr.getBoundingClientRect();
           return { top: r.top, bottom: r.bottom };
         });
-      const total = Math.ceil(d.body.getBoundingClientRect().height);
+      const bodyH = Math.ceil(d.body.getBoundingClientRect().height);
+      const fr = footEl?.getBoundingClientRect();
+      const foot = fr ? { top: fr.top, bottom: fr.bottom } : null;
+      // Everything above the footer is paginated; the footer is drawn on every page.
+      const total = foot ? Math.floor(foot.top) - 1 : bodyH; // stop short of the footer's top rule
       const keepFrom = spacer ? spacer.getBoundingClientRect().bottom : null;
-      return { rows, total, keepFrom };
+      const head = headEl ? headEl.getBoundingClientRect().bottom : 0;
+      const rr = repeatEl?.getBoundingClientRect();
+      const tb = repeatEl?.closest("table")?.getBoundingClientRect();
+      // The headings band starts at the table's top edge so it keeps the table's top rule.
+      const repeat = rr && tb ? { top: Math.min(rr.top, tb.top), bottom: rr.bottom, tableBottom: tb.bottom, left: tb.left, right: tb.right } : null;
+      return { rows, total, bodyH, keepFrom, head, repeat, foot };
     };
 
     // 1) Work out where the pages break; 2) stretch the spacer so the bottom block fills the last page.
     let m = measure();
-    let slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom);
+    /** Space taken at the top of a later page whose content starts at `y`: letterhead (or the plain margin) + column headings. */
+    const topFor = (y: number) =>
+      (m.head || marginCss) + (m.repeat && y > m.repeat.bottom - 1 && y < m.repeat.tableBottom - 1 ? m.repeat.bottom - m.repeat.top : 0);
+    /** Room kept free above the bottom margin of every page for the company footer. */
+    const footFor = () => (m.foot ? m.foot.bottom - m.foot.top + footGap : 0);
+    let slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
     // Growing the spacer can move a page break, so settle it in a few passes.
     // Several pages: no padding (it could leave a page of empty column lines); the totals follow the last row.
     // The quotation's pinned footer still needs its spacer.
     const stretch = spacer && (slices.length === 1 || !!d.querySelector(".isq"));
     for (let pass = 0; stretch && spacer && pass < 5; pass++) {
       const last = slices[slices.length - 1];
-      const room = pageHpx - (slices.length === 1 ? 0 : marginCss);
+      const room = pageHpx - (slices.length === 1 ? 0 : topFor(last[0])) - footFor();
       const gap = Math.floor(last[0] + room - m.total - 2);
       if (Math.abs(gap) < 1) break;
       spacer.style.height = `${Math.max(0, (parseFloat(spacer.style.height) || 0) + gap)}px`;
       m = measure();
-      slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom);
+      slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
     }
-    frame.style.height = `${Math.max(m.total, pageHpx)}px`;
+    frame.style.height = `${Math.max(m.bodyH, pageHpx)}px`;
     await new Promise((r) => requestAnimationFrame(() => r(null)));
 
     const scale = 2;
@@ -110,24 +133,47 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
       useCORS: true,
       backgroundColor: "#ffffff",
       width: pageWpx,
-      height: m.total,
+      height: m.bodyH,
       windowWidth: pageWpx,
-      windowHeight: Math.max(m.total, pageHpx),
+      windowHeight: Math.max(m.bodyH, pageHpx),
       logging: false,
     });
 
     const pdf = new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "mm", format: "a4" });
-    slices.forEach(([start, end], page) => {
-      const sy = Math.round(start * scale);
-      const sh = Math.max(1, Math.min(canvas.height, Math.round(end * scale)) - sy);
+    /** Copy the band [from, to] (CSS px) of the rendered document onto the current PDF page, `atPx` from its top. */
+    const draw = (from: number, to: number, atPx: number) => {
+      const sy = Math.round(from * scale);
+      const sh = Math.max(1, Math.min(canvas.height, Math.round(to * scale)) - sy);
       const slice = document.createElement("canvas");
       slice.width = canvas.width;
       slice.height = sh;
       slice.getContext("2d")!.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, canvas.width, sh);
-      if (page > 0) pdf.addPage();
-      // Page 1 carries its own top margin; later pages get one added.
-      const topMm = page === 0 ? 0 : MARGIN_MM;
-      pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, topMm, pageW, sh / scale / PX_PER_MM);
+      pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, atPx / PX_PER_MM, pageW, sh / scale / PX_PER_MM);
+    };
+    const r = m.repeat;
+    slices.forEach(([start, end], page) => {
+      let at = 0; // page 1 carries its own margin and letterhead
+      if (page > 0) {
+        pdf.addPage();
+        at = marginCss;
+        if (m.head) {
+          draw(0, m.head, 0); // top margin + letterhead
+          at = m.head;
+        }
+        if (r && start > r.bottom - 1 && start < r.tableBottom - 1) {
+          draw(r.top, r.bottom, at); // the items table's column headings
+          at += r.bottom - r.top;
+        }
+      }
+      draw(start, end, at);
+      // The page ends inside the items table: close it with a line, as the printed copy does.
+      if (r && end > r.bottom + 1 && end < r.tableBottom - 1) {
+        const y = (at + end - start) / PX_PER_MM;
+        pdf.setDrawColor(119, 119, 119);
+        pdf.setLineWidth(0.26);
+        pdf.line(r.left / PX_PER_MM, y, r.right / PX_PER_MM, y);
+      }
+      if (m.foot) draw(m.foot.top, m.foot.bottom, pageHpx - marginCss - (m.foot.bottom - m.foot.top)); // company footer
     });
 
     return new File([pdf.output("blob")], fileName, { type: "application/pdf" });
@@ -140,20 +186,29 @@ type Span = { top: number; bottom: number };
 
 /**
  * Splits a document `total` px tall into page slices [start, end]. Page 1 starts with the document's
- * own top margin; every later page gets a margin added on top, and every page but the last keeps one
- * at the bottom. Cuts fall between table rows (or through a tall empty filler row), and everything
+ * own top margin; every later page gets `topFor(y)` added on top (the margin, or the repeated letterhead and
+ * column headings), and every page keeps `foot` px free above its bottom margin for the company footer;
+ * every page but the last also keeps the margin at the bottom. Cuts fall between table rows (or through a tall empty filler row), and everything
  * from `keepFrom` on (the bottom block) stays together on one page.
  */
-function paginate(total: number, rows: Span[], pageH: number, margin: number, keepFrom: number | null) {
+function paginate(
+  total: number,
+  rows: Span[],
+  pageH: number,
+  margin: number,
+  keepFrom: number | null,
+  topFor: (y: number) => number = () => margin,
+  foot = 0
+) {
   const slices: [number, number][] = [];
   let y = 0;
   while (y < total - 1 && slices.length < 60) {
-    const top = slices.length === 0 ? 0 : margin;
+    const top = slices.length === 0 ? 0 : topFor(y);
     let end: number;
-    if (y + pageH - top >= total) {
+    if (y + pageH - top - foot >= total) {
       end = total; // everything left fits: last page
     } else {
-      const room = pageH - top - margin;
+      const room = pageH - top - margin - foot;
       end = y + room;
       if (keepFrom !== null && keepFrom > y + 1 && end > keepFrom) {
         end = keepFrom; // don't split the bottom block

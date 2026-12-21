@@ -3,15 +3,10 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
 import { DataTable } from "@/components/admin/DataTable";
+import { STATUS_LABEL, STATUS_TONE } from "@/lib/project-status";
 
 type ProjectRow = { id: string; name: string; client_name: string | null; site_address: string | null; status: string; created_at: string };
 
-const STATUS_LABEL: Record<string, string> = { ongoing: "Ongoing", completed: "Completed", on_hold: "On Hold" };
-const STATUS_TONE: Record<string, string> = {
-  ongoing: "bg-blue-50 text-blue-700 border-blue-200",
-  completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  on_hold: "bg-amber-50 text-amber-700 border-amber-200",
-};
 
 export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
   return (

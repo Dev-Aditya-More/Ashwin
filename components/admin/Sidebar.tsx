@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -18,6 +19,7 @@ import {
   HandCoins,
   BarChart3,
   FolderKanban,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/Logo";
@@ -40,10 +42,93 @@ export const NAV = [
   { label: "Import & Backup", href: "/admin/import", icon: Upload },
 ] as { group?: string; label: string; href: string; icon: typeof Users }[];
 
-/** Small grey section heading above the first link of each group. */
-export function NavGroup({ name }: { name?: string }) {
-  if (!name) return null;
-  return <p className="px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{name}</p>;
+type NavItem = (typeof NAV)[number];
+type NavSection = { name?: string; items: NavItem[] };
+
+/** NAV split at each `group`: the first section (no heading) always shows, the others fold open and closed. */
+const SECTIONS: NavSection[] = NAV.reduce<NavSection[]>((out, item) => {
+  if (item.group || out.length === 0) out.push({ name: item.group, items: [] });
+  out[out.length - 1].items.push(item);
+  return out;
+}, []);
+
+const OPEN_KEY = "admin-nav-open";
+
+const isActive = (pathname: string, href: string) => (href === "/admin" ? pathname === "/admin" : pathname.startsWith(href));
+
+export const navLinkClass = (active: boolean) =>
+  cn(
+    "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+    active
+      ? "bg-[var(--brand-2)]/10 text-[var(--brand-2)]"
+      : "text-[var(--text-secondary)] hover:bg-[var(--bg-2)] hover:text-[var(--text-primary)]"
+  );
+
+/**
+ * The menu links, used by the desktop sidebar and the phone drawer. Parties / Documents / Money / Tools are
+ * dropdowns so the list stays short on a phone. The section holding the current page is always open; which
+ * other sections are open is remembered on this device.
+ */
+export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const current = SECTIONS.find((s) => s.name && s.items.some((i) => isActive(pathname, i.href)))?.name;
+  const [saved, setSaved] = useState<string[]>([]);
+  const [closedCurrent, setClosedCurrent] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after mount so server and client HTML match
+      if (Array.isArray(v)) setSaved(v.filter((x) => typeof x === "string"));
+    } catch {}
+  }, []);
+
+  const isOpen = (name: string) => saved.includes(name) || (name === current && closedCurrent !== current);
+  const toggle = (name: string) => {
+    const open = isOpen(name);
+    if (name === current) setClosedCurrent(open ? name : null);
+    const next = open ? saved.filter((x) => x !== name) : [...saved, name];
+    setSaved(next);
+    try {
+      localStorage.setItem(OPEN_KEY, JSON.stringify(next));
+    } catch {}
+  };
+
+  return (
+    <>
+      {SECTIONS.map((section) => {
+        const links = section.items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link key={item.href} href={item.href} onClick={onNavigate} className={navLinkClass(isActive(pathname, item.href))}>
+              <Icon className="size-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        });
+        if (!section.name) return <div key="top" className="space-y-0.5">{links}</div>;
+        const open = isOpen(section.name);
+        const id = `nav-${section.name.toLowerCase()}`;
+        return (
+          <div key={section.name} className="pt-2">
+            <button
+              type="button"
+              onClick={() => toggle(section.name!)}
+              aria-expanded={open}
+              aria-controls={id}
+              className="w-full flex items-center justify-between rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] hover:bg-[var(--bg-2)] hover:text-[var(--text-primary)]"
+            >
+              {section.name}
+              <ChevronDown className={cn("size-3.5 transition-transform", open ? "" : "-rotate-90")} />
+            </button>
+            <div id={id} hidden={!open} className="space-y-0.5 pt-0.5">
+              {links}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 export default function Sidebar() {
@@ -57,43 +142,12 @@ export default function Sidebar() {
         </Link>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-3 px-3 space-y-0.5">
-        {NAV.map((item) => {
-          const active =
-            item.href === "/admin"
-              ? pathname === "/admin"
-              : pathname.startsWith(item.href);
-          const Icon = item.icon;
-          return (
-            <div key={item.href}>
-            <NavGroup name={item.group} />
-            <Link
-              href={item.href}
-              className={cn(
-                "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                active
-                  ? "bg-[var(--brand-2)]/10 text-[var(--brand-2)]"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-2)] hover:text-[var(--text-primary)]"
-              )}
-            >
-              <Icon className="size-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </Link>
-            </div>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto py-3 px-3">
+        <NavLinks />
       </nav>
 
       <div className="p-3 border-t border-[var(--border)]">
-        <Link
-          href="/admin/settings"
-          className={cn(
-            "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-            pathname.startsWith("/admin/settings")
-              ? "bg-[var(--brand-2)]/10 text-[var(--brand-2)]"
-              : "text-[var(--text-secondary)] hover:bg-[var(--bg-2)] hover:text-[var(--text-primary)]"
-          )}
-        >
+        <Link href="/admin/settings" className={navLinkClass(pathname.startsWith("/admin/settings"))}>
           <Settings className="size-4 shrink-0" />
           Settings
         </Link>

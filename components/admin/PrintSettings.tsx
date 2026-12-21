@@ -48,7 +48,21 @@ function printSample(theme: PrintTheme) {
 function MiniLayout({ kind, accent, accent2 }: { kind: InvoiceLayout; accent: string; accent2: string }) {
   return (
     <div className="h-20 w-full rounded border border-[var(--border)] bg-white p-1.5 overflow-hidden">
-      {kind === "divine" ? (
+      {kind === "simple" ? (
+        <>
+          <div className="flex items-end justify-between border-b border-neutral-500 pb-1">
+            <div className="h-4 w-8 rounded-sm bg-neutral-300" />
+            <div className="space-y-0.5">
+              <div className="ml-auto h-1.5 w-8 rounded-sm bg-neutral-500" />
+              <div className="ml-auto h-1 w-6 rounded-sm bg-neutral-300" />
+            </div>
+          </div>
+          <div className="mt-1.5 h-2 border border-neutral-400 bg-neutral-100" />
+          <div className="h-1.5 border-x border-neutral-300" />
+          <div className="h-1.5 border-x border-b border-neutral-300" />
+          <div className="mt-1 mx-auto h-1 w-3/4 rounded-sm bg-neutral-200" />
+        </>
+      ) : kind === "divine" ? (
         <>
           <div className="relative h-7">
             <div className="absolute left-0 top-0 h-full w-[54%] rounded-br-xl" style={{ background: accent2 }} />
@@ -92,12 +106,13 @@ export function PrintSettings({ initial }: { initial: PrintTheme }) {
     <div className="rounded-xl border border-[var(--border)] bg-white p-4 space-y-4 lg:col-span-2">
       <div>
         <p className="font-semibold text-sm">Print Layout</p>
-        <p className="text-xs text-[var(--text-muted)]">How your Tax Invoice looks when printed or shared as PDF.</p>
+        <p className="text-xs text-[var(--text-muted)]">How your Tax Invoice, Quotation and Estimate look when printed or shared as PDF.</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 max-w-md">
+      <div className="grid grid-cols-3 gap-3 max-w-xl">
         {(
           [
+            ["simple", "Simple", "Plain, like the Detail Sheet; address in the footer"],
             ["divine", "Divine", "Coloured header, accent table"],
             ["classic", "Classic", "Plain boxed layout"],
           ] as const

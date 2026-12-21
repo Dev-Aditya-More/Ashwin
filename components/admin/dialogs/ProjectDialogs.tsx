@@ -47,11 +47,11 @@ function ClientSelect({
   );
 }
 
-export function AddProjectDialog({ clients }: { clients: { id: string; name: string }[] }) {
+export function AddProjectDialog({ clients, small }: { clients: { id: string; name: string }[]; small?: boolean }) {
   return (
     <FormDialog
       trigger={
-        <Button>
+        <Button size={small ? "sm" : undefined}>
           <Plus className="size-4" /> Add Project
         </Button>
       }

@@ -1,10 +1,13 @@
 import { Suspense, cache } from "react";
-import { Users, Truck, HardHat, Wallet, TrendingUp, UserSquare2, Hourglass, ArrowRight } from "lucide-react";
+import { Users, Truck, HardHat, Wallet, TrendingUp, UserSquare2, Hourglass, ArrowRight, FolderKanban } from "lucide-react";
 import Link from "next/link";
 import { getDashboardData, getDailyPerformance } from "@/lib/actions/dashboard";
 import { listPartyOptions } from "@/lib/actions/month-view";
 import { listTransactions } from "@/lib/actions/transactions";
 import { getReceivables } from "@/lib/actions/receivables";
+import { listProjects, listClientsForSelect } from "@/lib/actions/projects";
+import { AddProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
+import { STATUS_LABEL, STATUS_TONE } from "@/lib/project-status";
 import { BUCKETS } from "@/lib/ageing";
 import { QuickAddTransaction } from "@/components/admin/QuickAddTransaction";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -126,6 +129,10 @@ async function Operations() {
         <ReceivablesQuickAccess />
       </Suspense>
 
+      <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={3} /></div>}>
+        <ProjectsQuickAccess />
+      </Suspense>
+
     </div>
   );
 }
@@ -177,6 +184,56 @@ async function ReceivablesQuickAccess() {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** Running sites at a glance; the full list lives at /admin/projects. */
+async function ProjectsQuickAccess() {
+  const [projects, clients] = await Promise.all([listProjects(), listClientsForSelect()]);
+  const count = (status: string) => projects.filter((p) => p.status === status).length;
+  // Ongoing first, then on hold; newest first within each (listProjects is already newest first).
+  const active = [...projects.filter((p) => p.status === "ongoing"), ...projects.filter((p) => p.status === "on_hold")].slice(0, 5);
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
+      <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-2)] flex items-center justify-between gap-3">
+        <p className="font-semibold text-sm flex items-center gap-2">
+          <FolderKanban className="size-4" /> Projects
+        </p>
+        <div className="flex items-center gap-3">
+          <AddProjectDialog clients={clients} small />
+          <Link href="/admin/projects" className="text-xs font-medium text-[var(--brand-2)] inline-flex items-center gap-1 hover:underline">
+            View all <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-3 p-4">
+        {(["ongoing", "on_hold", "completed"] as const).map((s) => (
+          <div key={s}>
+            <p className="text-xs text-[var(--text-muted)]">{STATUS_LABEL[s]}</p>
+            <p className="text-lg font-semibold">{count(s)}</p>
+          </div>
+        ))}
+      </div>
+      {active.length > 0 ? (
+        <ul className="border-t border-[var(--border)] divide-y divide-[var(--border)]">
+          {active.map((p) => (
+            <li key={p.id}>
+              <Link href={`/admin/projects/${p.id}`} className="flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-[var(--bg-2)]">
+                <span className="min-w-0 truncate">
+                  <span className="font-medium">{p.name}</span>
+                  {p.client_name && <span className="text-[var(--text-muted)]"> · {p.client_name}</span>}
+                </span>
+                <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${STATUS_TONE[p.status] ?? ""}`}>
+                  {STATUS_LABEL[p.status] ?? p.status}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="border-t border-[var(--border)] px-4 py-3 text-sm text-[var(--text-muted)]">No running projects.</p>
       )}
     </div>
   );

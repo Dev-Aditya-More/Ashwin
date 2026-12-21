@@ -27,6 +27,8 @@ export type FitOptions = {
   repeat?: string;
   /** Letterhead repeated at the top of EVERY page (inside the frame's <thead>); its height comes off each page. */
   header?: string;
+  /** Company footer fixed to the bottom of every page: when `selector` is in the document, `mm` comes off each page. */
+  footer?: { selector: string; mm: number };
   /** Page width the document is laid out for; fitting is skipped if the frame is not actually that wide. */
   widthMm?: number;
   /** Table (e.g. ".it.fit") whose text is kept on one line per cell; its font is shrunk until it fits the page width. */
@@ -95,7 +97,8 @@ export function fitPages(d: Document, o: FitOptions) {
   spacer.style.flex = "0 0 auto";
   spacer.style.height = "0px";
   const head = o.header ? (d.querySelector(o.header) as HTMLElement | null)?.getBoundingClientRect().height ?? 0 : 0;
-  const usable = (o.usableMm * 96) / 25.4 - head;
+  const foot = o.footer && d.querySelector(o.footer.selector) ? (o.footer.mm * 96) / 25.4 : 0;
+  const usable = (o.usableMm * 96) / 25.4 - head - foot;
   if (o.shrink) shrinkToFit(d, o.shrink);
   if (o.repeat) keepRowsWhole(d, content, o.repeat, usable);
   const natural = content.getBoundingClientRect().height;
