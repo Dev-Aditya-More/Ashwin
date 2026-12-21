@@ -5,6 +5,8 @@ import { buildReminderMessage } from "@/lib/whatsapp";
 import { ReminderButtons } from "@/components/admin/ReminderButtons";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
+import { GLOSSARY } from "@/lib/glossary";
+import { InfoTip } from "@/components/admin/InfoTip";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const FILTERS = [
@@ -42,7 +44,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold">Receivables</h1>
+        <h1 className="text-xl font-semibold flex items-center gap-1.5">Receivables <InfoTip term={GLOSSARY.receivables} /></h1>
         <p className="text-sm text-[var(--text-muted)]">
           Who owes you, and for how long. Payments are counted against the oldest bills first.
         </p>
@@ -50,13 +52,13 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="col-span-2 lg:col-span-1 rounded-xl border border-[var(--border)] bg-white p-4">
-          <p className="text-xs text-[var(--text-muted)]">Total to collect</p>
+          <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">Total to collect <InfoTip term={GLOSSARY.toCollect} /></p>
           <p className="text-xl font-semibold mt-1">{formatMoney(grand)}</p>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">{all.length} client{all.length === 1 ? "" : "s"}</p>
         </div>
         {totals.map((t, i) => (
           <div key={t.key} className="rounded-xl border border-[var(--border)] bg-white p-4">
-            <p className="text-xs text-[var(--text-muted)]">{t.label}</p>
+            <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">{t.label} <InfoTip term={GLOSSARY[t.key]} /></p>
             <p className={`text-xl font-semibold mt-1 ${BUCKET_TONE[i]}`}>{formatMoney(t.amount)}</p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t.clients} client{t.clients === 1 ? "" : "s"}</p>
           </div>
@@ -82,12 +84,12 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
           <TableHeader>
             <TableRow>
               <TableHead>Client</TableHead>
-              <TableHead className="text-right">Outstanding</TableHead>
+              <TableHead className="text-right"><span className="inline-flex items-center gap-1">Outstanding <InfoTip term={GLOSSARY.outstanding} /></span></TableHead>
               {BUCKETS.map((b) => (
-                <TableHead key={b.key} className="text-right whitespace-nowrap">{b.label}</TableHead>
+                <TableHead key={b.key} className="text-right whitespace-nowrap"><span className="inline-flex items-center gap-1">{b.label} <InfoTip term={GLOSSARY[b.key]} /></span></TableHead>
               ))}
-              <TableHead className="text-center">Oldest bill</TableHead>
-              <TableHead>Last payment</TableHead>
+              <TableHead className="text-center"><span className="inline-flex items-center gap-1">Oldest bill <InfoTip term={GLOSSARY.oldestBill} /></span></TableHead>
+              <TableHead><span className="inline-flex items-center gap-1">Last payment <InfoTip term={GLOSSARY.lastPayment} /></span></TableHead>
               <TableHead className="text-right">Remind</TableHead>
             </TableRow>
           </TableHeader>

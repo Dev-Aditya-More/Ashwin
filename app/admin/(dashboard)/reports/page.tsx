@@ -4,6 +4,7 @@ import { listLabourers } from "@/lib/actions/labour";
 import { listVendors } from "@/lib/actions/vendors";
 import { getMonthlyPerformance } from "@/lib/actions/dashboard";
 import { DocumentRegister } from "@/components/admin/DocumentRegister";
+import { GLOSSARY } from "@/lib/glossary";
 import { SummaryTile, QuickAccess, MonthlyPerformance, LedgerTable } from "@/components/admin/LedgerBlocks";
 
 // recharts is one of the heaviest client bundles in the app - split it
@@ -38,16 +39,16 @@ export default async function ReportsPage() {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-        <SummaryTile label="Client Receivable" value={totalReceivable} tone="emerald" />
-        <SummaryTile label="Vendor Payable" value={totalVendorDue} tone="rose" />
-        <SummaryTile label="Labour Due" value={totalLabourDue} tone="amber" />
+        <SummaryTile label="Client Receivable" value={totalReceivable} tone="emerald" info={GLOSSARY.clientReceivableGross} />
+        <SummaryTile label="Vendor Payable" value={totalVendorDue} tone="rose" info={GLOSSARY.vendorPayableGross} />
+        <SummaryTile label="Labour Due" value={totalLabourDue} tone="amber" info={GLOSSARY.labourDueGross} />
       </div>
       {/* Lines up under the row above: Vendor Cost under Vendor Payable,
           Labour Cost under Labour Due. */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-        <SummaryTile label="Total FY Received" value={totalRevenue} tone="blue" />
-        <SummaryTile label="Total Vendor Paid" value={totalVendorCost} tone="blue" />
-        <SummaryTile label="Total Labour Paid" value={totalLabourCost} tone="blue" />
+        <SummaryTile label="Total FY Received" value={totalRevenue} tone="blue" info={GLOSSARY.totalFyReceived} />
+        <SummaryTile label="Total Vendor Paid" value={totalVendorCost} tone="blue" info={GLOSSARY.totalVendorPaid} />
+        <SummaryTile label="Total Labour Paid" value={totalLabourCost} tone="blue" info={GLOSSARY.totalLabourPaid} />
       </div>
 
       <QuickAccess />

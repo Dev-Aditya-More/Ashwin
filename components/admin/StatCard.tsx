@@ -1,6 +1,8 @@
 import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/format";
 import type { LucideIcon } from "lucide-react";
+import type { Term } from "@/lib/glossary";
+import { InfoTip } from "@/components/admin/InfoTip";
 
 const TONES = {
   green: "bg-emerald-50 text-emerald-700 [&_.icon-badge]:bg-emerald-100",
@@ -17,6 +19,7 @@ export function StatCard({
   sublabel,
   tone = "neutral",
   isMoney = true,
+  info,
 }: {
   icon: LucideIcon;
   label: string;
@@ -24,6 +27,8 @@ export function StatCard({
   sublabel?: string;
   tone?: keyof typeof TONES;
   isMoney?: boolean;
+  /** Plain-language explanation shown behind an (i) icon next to the label. */
+  info?: Term;
 }) {
   return (
     <div
@@ -37,6 +42,7 @@ export function StatCard({
           <Icon className="size-[18px]" />
         </div>
         <p className="text-xs sm:text-sm font-medium leading-tight">{label}</p>
+        {info && <InfoTip term={info} className="ml-auto" />}
       </div>
       <div>
         <p className="text-lg sm:text-2xl font-semibold text-[var(--text-primary)] tabular-nums break-words">

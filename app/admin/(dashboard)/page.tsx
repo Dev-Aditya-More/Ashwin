@@ -16,6 +16,8 @@ import { /* QuickAccess, */ MonthlyPerformance /*, LedgerTable */ } from "@/comp
 import { AddEntityDropdown } from "@/components/admin/AddEntityDropdown";
 import { Button } from "@/components/ui/button";
 import { getGreeting } from "@/lib/format";
+import { GLOSSARY } from "@/lib/glossary";
+import { InfoTip } from "@/components/admin/InfoTip";
 
 // One query batch shared by every section below (React dedupes it within the request).
 const dashboardData = cache(getDashboardData);
@@ -88,24 +90,25 @@ async function Stats() {
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        <StatCard icon={Users} label="Client Receivable" value={data.clientReceivable} sublabel="From clients" tone="green" />
-        <StatCard icon={Truck} label="Vendor Payable" value={data.vendorPayable} sublabel="Materials & bills" tone="red" />
-        <StatCard icon={HardHat} label="Labour Due" value={data.labourDue} sublabel="Owed to workers" tone="amber" />
-        <StatCard icon={Wallet} label="Net Position" value={data.netPosition} sublabel="Overall balance" tone="blue" />
+        <StatCard icon={Users} label="Client Receivable" value={data.clientReceivable} sublabel="From clients" tone="green" info={GLOSSARY.clientReceivableNet} />
+        <StatCard icon={Truck} label="Vendor Payable" value={data.vendorPayable} sublabel="Materials & bills" tone="red" info={GLOSSARY.vendorPayableNet} />
+        <StatCard icon={HardHat} label="Labour Due" value={data.labourDue} sublabel="Owed to workers" tone="amber" info={GLOSSARY.labourDueNet} />
+        <StatCard icon={Wallet} label="Net Position" value={data.netPosition} sublabel="Overall balance" tone="blue" info={GLOSSARY.netPosition} />
       </div>
 
       {/* Second row lines up under the first: Vendor Cost under Vendor
           Payable, Labour Cost under Labour Due. */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        <StatCard icon={TrendingUp} label="Total FY Received" value={data.totalRevenue} sublabel="Payments from clients" />
-        <StatCard icon={Truck} label="Total Vendor Paid" value={data.totalVendorCost} sublabel="Payments to vendors" />
-        <StatCard icon={HardHat} label="Total Labour Paid" value={data.totalLabourCost} sublabel="Payments to workers" />
+        <StatCard icon={TrendingUp} label="Total FY Received" value={data.totalRevenue} sublabel="Payments from clients" info={GLOSSARY.totalFyReceived} />
+        <StatCard icon={Truck} label="Total Vendor Paid" value={data.totalVendorCost} sublabel="Payments to vendors" info={GLOSSARY.totalVendorPaid} />
+        <StatCard icon={HardHat} label="Total Labour Paid" value={data.totalLabourCost} sublabel="Payments to workers" info={GLOSSARY.totalLabourPaid} />
         <StatCard
           icon={UserSquare2}
           label="Active Accounts"
           value={data.activeAccounts}
           sublabel="Clients, workers, vendors"
           isMoney={false}
+          info={GLOSSARY.activeAccounts}
         />
       </div>
     </>
@@ -139,7 +142,7 @@ async function ReceivablesQuickAccess() {
     <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
       <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-2)] flex items-center justify-between gap-3">
         <p className="font-semibold text-sm flex items-center gap-2">
-          <Hourglass className="size-4" /> Receivables
+          <Hourglass className="size-4" /> Receivables <InfoTip term={GLOSSARY.receivables} />
         </p>
         <Link href="/admin/receivables" className="text-xs font-medium text-[var(--brand-2)] inline-flex items-center gap-1 hover:underline">
           View all <ArrowRight className="size-3.5" />
@@ -147,15 +150,19 @@ async function ReceivablesQuickAccess() {
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 p-4">
         <div className="col-span-2 lg:col-span-1">
-          <p className="text-xs text-[var(--text-muted)]">To collect</p>
+          <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">To collect <InfoTip term={GLOSSARY.toCollect} /></p>
           <p className="text-lg font-semibold">{formatMoney(grand)}</p>
           <p className="text-xs text-[var(--text-muted)]">{all.length} client{all.length === 1 ? "" : "s"}</p>
         </div>
         {totals.map((t, i) => (
-          <Link key={t.key} href={i === 0 ? "/admin/receivables" : `/admin/receivables?age=${[0, 30, 60, 90][i]}`}>
-            <p className="text-xs text-[var(--text-muted)]">{t.label}</p>
-            <p className={`text-lg font-semibold ${BUCKET_TONE[i]}`}>{formatMoney(t.amount)}</p>
-          </Link>
+          <div key={t.key}>
+            <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">
+              {t.label} <InfoTip term={GLOSSARY[t.key]} />
+            </p>
+            <Link href={i === 0 ? "/admin/receivables" : `/admin/receivables?age=${[0, 30, 60, 90][i]}`}>
+              <p className={`text-lg font-semibold hover:underline ${BUCKET_TONE[i]}`}>{formatMoney(t.amount)}</p>
+            </Link>
+          </div>
         ))}
       </div>
       {top.length > 0 && (
@@ -164,7 +171,7 @@ async function ReceivablesQuickAccess() {
             <li key={r.id}>
               <Link href={`/admin/clients/${r.id}`} className="flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-[var(--bg-2)]">
                 <span className="truncate font-medium">{r.name}</span>
-                <span className="shrink-0 text-xs text-[var(--text-muted)]">{r.oldestDays}d</span>
+                <span className="shrink-0 text-xs text-[var(--text-muted)]" title="Age of the oldest unpaid bill">{r.oldestDays}d</span>
                 <span className="shrink-0 font-medium">{formatMoney(r.outstanding)}</span>
               </Link>
             </li>

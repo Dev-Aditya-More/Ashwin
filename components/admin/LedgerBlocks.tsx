@@ -21,6 +21,8 @@ import type { MonthlyRow, DailyRow } from "@/lib/actions/dashboard";
 import { endOfCurrentMonth } from "@/lib/date-limits";
 import { BreakdownCell } from "@/components/admin/BreakdownCell";
 import { formatDate } from "@/lib/format";
+import { GLOSSARY, type Term } from "@/lib/glossary";
+import { InfoTip } from "@/components/admin/InfoTip";
 
 /** First and last day of a "YYYY-MM" month. */
 function monthRange(key: string) {
@@ -42,10 +44,12 @@ export function SummaryTile({
   label,
   value,
   tone,
+  info,
 }: {
   label: string;
   value: number;
   tone: "emerald" | "rose" | "amber" | "blue";
+  info?: Term;
 }) {
   const toneClass = {
     emerald: "bg-emerald-50 text-emerald-700",
@@ -56,7 +60,10 @@ export function SummaryTile({
 
   return (
     <div className={`rounded-xl border border-[var(--border)] p-4 ${toneClass}`}>
-      <p className="text-xs">{label}</p>
+      <p className="text-xs flex items-center gap-1">
+        {label}
+        {info && <InfoTip term={info} />}
+      </p>
       <p className="text-xl font-semibold mt-1">{formatMoney(value)}</p>
     </div>
   );
@@ -127,8 +134,9 @@ export function MonthlyPerformance({
   return (
     <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
       <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-2)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <p className="font-semibold text-sm">
+        <p className="font-semibold text-sm flex items-center">
           {filtering ? "Performance - Day by Day" : "FY Monthly Performance"}
+          <InfoTip term={GLOSSARY.performance} className="ml-1.5" />
         </p>
         <form action="/admin" className="flex flex-wrap items-center gap-1.5">
           <input
@@ -169,10 +177,18 @@ export function MonthlyPerformance({
           <TableHeader>
             <TableRow>
               <TableHead>{filtering ? "Date" : "Month"}</TableHead>
-              <TableHead className="text-right">Revenue</TableHead>
-              <TableHead className="text-right">Labour</TableHead>
-              <TableHead className="text-right">Vendor</TableHead>
-              <TableHead className="text-right">Net</TableHead>
+              <TableHead className="text-right">
+                <span className="inline-flex items-center gap-1">Revenue <InfoTip term={GLOSSARY.revenue} /></span>
+              </TableHead>
+              <TableHead className="text-right">
+                <span className="inline-flex items-center gap-1">Labour <InfoTip term={GLOSSARY.labourFlow} /></span>
+              </TableHead>
+              <TableHead className="text-right">
+                <span className="inline-flex items-center gap-1">Vendor <InfoTip term={GLOSSARY.vendorFlow} /></span>
+              </TableHead>
+              <TableHead className="text-right">
+                <span className="inline-flex items-center gap-1">Net <InfoTip term={GLOSSARY.net} /></span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -309,7 +325,9 @@ export function LedgerTable({
           <TableRow>
             <TableHead>Name</TableHead>
             <TableHead>Contact</TableHead>
-            <TableHead className="text-right">Balance</TableHead>
+            <TableHead className="text-right">
+              <span className="inline-flex items-center gap-1">Balance <InfoTip term={GLOSSARY.ledgerBalance} /></span>
+            </TableHead>
             <TableHead className="text-center w-24">Contact</TableHead>
           </TableRow>
         </TableHeader>

@@ -116,10 +116,31 @@ function payBlock(workType: unknown, balance: number, note: string) {
 }
 const PAY_CSS = `.paybox{display:flex;gap:8px;align-items:center;margin-top:6px;padding-top:5px;border-top:1px dashed #999;line-height:1.45}.paybox .qrw{text-align:center;flex:none;font-size:.85em;line-height:1.25}.paybox .qrw img{display:block;width:72px;height:72px;object-fit:contain;margin:0 auto 2px}`;
 
-/** A4 height minus the 12.7 mm margin spacers repeated on every page. */
-const PIN_PAGE = { content: ".page", spacer: ".spacer", usableMm: 297 - 25.4, repeat: ".items thead", widthMm: 210 };
+/** A4 height minus the 12.7 mm margins; the letterhead repeated on every page (`.phc`) is taken off too. */
+const PIN_PAGE = { content: ".page", spacer: ".spacer", usableMm: 297 - 25.4, repeat: ".items thead", header: ".phc", widthMm: 210 };
 
 const FRAME_CSS = `.frame{width:100%;border-collapse:collapse;border:0;font-size:var(--fs)}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}`;
+
+/**
+ * Every document is laid out inside a one-cell "frame" table. The browser prints a table's <thead> at the top of
+ * EVERY page, so the letterhead goes there: page 2, 3 … start with the same header as page 1 instead of a bare
+ * table cut off mid-way. The cell's top padding is the 12.7 mm page margin; `.phc` is the header itself (measured
+ * by fitPages and the PDF export).
+ */
+const PAGE_HEAD_CSS = `.frame>thead>tr>td.ph{height:auto;padding:12.7mm 12.7mm 0;vertical-align:top}.frame .phc{padding-bottom:4mm}`;
+function frameStart(header = "") {
+  return `<table class="frame"><thead><tr>${header ? `<td class="ph"><div class="phc">${header}</div></td>` : "<td></td>"}</tr></thead><tbody><tr><td>`;
+}
+const FRAME_END = `</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>`;
+
+/**
+ * No. / Date block: labels in one column, values in the next, the whole block flush with the right margin so
+ * it lines up under the document title.
+ */
+function metaBlock(pairs: [string, string][]) {
+  return `<div class="qmeta">${pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join("")}</div>`;
+}
+const META_CSS = `.qmeta{display:grid;grid-template-columns:auto auto;column-gap:5mm;row-gap:1.2mm;justify-content:end;align-content:start;line-height:1.35;white-space:nowrap}.qmeta span{text-align:right}`;
 
 /** Terms & Conditions block: one bullet per non-empty line of `terms` (the default text when none is given). */
 function quoteTerms(terms?: string | null) {
@@ -242,12 +263,12 @@ function partyBlock(d: PrintDoc, party?: PrintParty, extra: string[] = []) {
 const ITEMS_CSS = `.it tr.tot td{border-top:1px solid #777;background:#f3f4f7;break-inside:avoid}.it{border:1px solid #777}.it tbody td{border-top:0;border-bottom:0}.it tbody tr.tot td{border-top:1px solid #777;border-bottom:1px solid #777}table{font-size:var(--fs)}.it{width:100%;border-collapse:collapse;table-layout:fixed}.it th,.it td{border:1px solid #777;padding:4px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;line-height:1.3}.it th{background:#f3f4f7;font-weight:bold}.it .r{text-align:center}.it .c{text-align:center}.it .num{text-align:center;white-space:nowrap}.it tr.fill td{padding:0;border-top:0}.it tr{break-inside:avoid}.it tr.fill{break-inside:auto}.it.fit{table-layout:auto}.it.fit th,.it.fit td{white-space:nowrap;overflow-wrap:normal}.it thead{display:table-header-group}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
 
 /** Quotation overrides for the Divine look: accent table header, accent headings, accent footer line. */
-const DIVINE_QUOTE_CSS = `.dvq .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm;margin-bottom:2mm}.dvq .qrow .to{margin:0;flex:1}.dvq .qmeta{line-height:1.7;font-size:10px;text-align:left;min-width:48mm}.dvq .qmeta b{display:inline-block;min-width:25mm}
-.dvq .it{border-collapse:separate;border-spacing:0}.dvq .it th{background:var(--ac);color:#fff;border-color:var(--ac)}.dvq .it thead th:first-child{border-top-left-radius:2.5mm}.dvq .it thead th:last-child{border-top-right-radius:2.5mm}
+const DIVINE_QUOTE_CSS = `.dvq .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm;margin:1mm 0 5mm}.dvq .qrow .to{margin:0;flex:1}.dvq .qmeta{font-size:10px}
+.dvq .it{border-collapse:separate;border-spacing:0}.dvq .it th{background:var(--ac);color:#fff;border-color:var(--ac)}
 .dvq .it{border:0}.dvq .it td{border:0;border-right:1px solid #888}.dvq .it td:first-child{border-left:1px solid #888}.dvq .it tbody tr:last-child td{border-bottom:1px solid #888}
 .dvq .terms-heading{color:var(--ac);border-bottom-color:var(--ac)}.dvq .address{border-top:2px solid var(--ac)}.dvq .thankyou{color:var(--ac2)}.dvq .to{line-height:1.6;font-size:10px}.dvq .to b.pn{color:var(--ac2);font-size:14px;line-height:1.5}
-.ise .dvh{height:27mm;margin-bottom:2mm}.ise .dvb{border-radius:0 0 10mm 0}.ise .dvl{width:30mm;height:13mm;left:3mm;top:3mm}.ise .dvg{left:3mm;bottom:2.5mm;font-size:8.5px;line-height:1.4}.ise .dvo{height:16mm;border-radius:8mm 0 0 8mm;left:26%}.ise .dvt{font-size:20px;bottom:1mm}
-.ise .qrow{margin-bottom:3mm}.ise .qmeta{font-size:9.5px}
+.ise .dvh{height:27mm;margin-bottom:0}.ise .dvb{border-radius:0 0 10mm 0}.ise .dvl{width:30mm;height:13mm;left:3mm;top:3mm}.ise .dvg{left:3mm;bottom:2.5mm;font-size:8.5px;line-height:1.4}.ise .dvo{height:16mm;border-radius:8mm 0 0 8mm;left:26%}.ise .dvt{font-size:20px;bottom:1mm}
+.ise .qrow{margin-bottom:5mm}.ise .qmeta{font-size:9.5px}
 .ise .charges td,.ise .summary .words{border-color:#888}.ise .charges .grand td{background:var(--ac);color:#fff}.ise .address{margin-top:6px}
 .ise .dvg{font-size:9px}.ise .dvo{font-size:9px}`;
 
@@ -306,14 +327,14 @@ export function printQuotationOrEstimate(
   const co = companyFor(d.workType);
   const docName = quote ? "QUOTATION" : "ESTIMATE";
   const classicHead = `<table class="hd2"><tr><td class="lg">${brandLogo(d.workType, "hlogo")}</td><td class="co"><div class="fn">${esc(co.name)}</div>${esc(co.shop)}, ${esc(co.address)}<br>Phone: ${esc(co.phone)} · Email: ${esc(co.email)}<br><b>GSTIN: ${GSTIN}</b></td><td class="mt"><div class="dtitle">${docName}</div><b>${quote ? "Quotation" : "Estimate"} No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}</td></tr></table>`;
-  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:10px;--ink:#333;--c-title:#000;--c-client:#1B2A6B;--c-co:#000}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
+  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:10px;--ink:#333;--c-title:#000;--c-client:#1B2A6B;--c-co:#000}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
 .page{min-height:264mm;display:flex;flex-direction:column}.isq .page{min-height:0}.ise .page{min-height:264mm}.ise .top{margin:0 0 6px}
 .hd2{width:100%;border-collapse:collapse;margin-bottom:6px}.hd2 td{border:1px solid #555;padding:4px 8px;vertical-align:middle}.hd2 .lg{width:20%;text-align:center}.hd2 .co{line-height:1.45}.hd2 .co .fn{font-size:1.3em;font-weight:bold;color:var(--c-title)}.hd2 .mt{width:24%;line-height:1.7;white-space:nowrap}.dtitle{font-weight:bold;font-size:1.6em;letter-spacing:.5px;text-decoration:underline;margin-bottom:2px;color:var(--c-title)}.hlogo{width:120px;height:auto;max-height:60px;object-fit:contain}.hlogo.sq{width:auto;height:66px;max-height:66px}
 .ise .to{line-height:1.45}.ise .signgap{height:30px}
 ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0 8px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;margin:3mm 0 12px}.logo{width:140px;height:auto;object-fit:contain;margin-top:5mm}.logo.sq{width:auto;height:96px;margin-top:2mm}
 .meta{text-align:right;line-height:1.7}.isq .meta h2{font-size:16px}.isq .meta b{min-width:30px}.meta b{display:inline-block;min-width:66px;text-align:left}.meta h2{font-size:21px;margin:0 0 5px;text-decoration:underline;color:var(--c-title)}
-.to{line-height:1.6;margin:6px 0 12px;color:var(--c-client)}.to{font-size:10px}.to b.pn{font-size:14px;line-height:1.5}.intro{line-height:1.45;margin:0 0 10px}
+.to{line-height:1.6;margin:2mm 0 5mm;color:var(--c-client)}.to{font-size:10px}.to b.pn{font-size:14px;line-height:1.5}.intro{line-height:1.45;margin:0 0 10px}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px;align-items:stretch}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
 .charges{width:300px;border-collapse:collapse;flex:0 0 300px}.ise .charges{width:340px;flex-basis:340px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:right;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
 .esign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px}.receiver{white-space:nowrap}
@@ -322,16 +343,18 @@ ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0
 .bottom{display:flex;flex-direction:column}.isq .frame>tfoot>tr>td{height:68mm}.isq .bottom{position:fixed;left:12.7mm;right:12.7mm;bottom:12.7mm;background:#fff}
 .quoteFooterTerms{position:relative}.quoteFooterTerms .forco{position:absolute;right:0;top:0}.terms-heading{display:inline-block;padding-bottom:2px;border-bottom:1px solid #888;margin:0 0 5px;font-size:13px}.terms{font-size:10px;line-height:1.35}
 .quoteSignatures{margin-top:6px;min-height:30px;display:flex;align-items:flex-end}.thankyou{text-align:center;margin:6px 0 7px;font-weight:600}
-${divine ? DIVINE_QUOTE_CSS : ""}@media print{.tail,.bottom,.summary{break-inside:avoid}}</style></head><body class="${quote ? "isq" : "ise"}${divine ? " dvq" : ""}"><table class="frame"><thead><tr><td></td></tr></thead><tbody><tr><td><div class="page">${
+${divine ? DIVINE_QUOTE_CSS : ""}@media print{.tail,.bottom,.summary{break-inside:avoid}}</style></head><body class="${quote ? "isq" : "ise"}${divine ? " dvq" : ""}">${frameStart(
+    divine ? divineHeaderHtml(companyFor(d.workType), d.workType, quote ? "Quotation" : "Estimate") : classicHead
+  )}<div class="page">${
     divine
-      ? `${divineHeaderHtml(companyFor(d.workType), d.workType, quote ? "Quotation" : "Estimate")}<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div><div class="qmeta"><div><b>${quote ? "Quotation" : "Estimate"} No.:</b> ${esc(d.no)}</div><div><b>Date:</b> ${esc(fmtDate(d.date))}</div></div></div>`
-      : `${classicHead}<div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>`
-  }${quote ? `<p class="intro">With reference to your requirement, we are pleased to submit our quotation for the proposed work at the above-mentioned site. This quotation includes supply and installation with all necessary materials as per the agreed terms.</p>` : ""}${itemsTable}${estimateBottom}</div></td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>${quote ? `<div class="bottom"><div class="quoteFooterTerms">${quoteTerms(d.terms)}${sign}</div><div class="quoteSignatures"><div class="receiver">Receiver’s Signature: __________________________</div></div><div class="thankyou">Thank you for your business. We look forward to working with you.</div>${footer}</div>` : ""}</body></html>`;
+      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${metaBlock([[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
+      : `<div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>`
+  }${quote ? `<p class="intro">With reference to your requirement, we are pleased to submit our quotation for the proposed work at the above-mentioned site. This quotation includes supply and installation with all necessary materials as per the agreed terms.</p>` : ""}${itemsTable}${estimateBottom}</div>${FRAME_END}${quote ? `<div class="bottom"><div class="quoteFooterTerms">${quoteTerms(d.terms)}${sign}</div><div class="quoteSignatures"><div class="receiver">Receiver’s Signature: __________________________</div></div><div class="thankyou">Thank you for your business. We look forward to working with you.</div>${footer}</div>` : ""}</body></html>`;
   // Quotation: its fixed footer takes 68 mm of every page; estimate: the footer is part of the page flow.
   printHtmlInFrame(html, {
     title,
     widthMm: 210,
-    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - 68 : 297 - 25.4, repeat: ".items thead", widthMm: 210, shrink: quote ? undefined : ".it.fit" },
+    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - 68 : 297 - 25.4, repeat: ".items thead", header: ".phc", widthMm: 210, shrink: quote ? undefined : ".it.fit" },
   });
 }
 
@@ -355,21 +378,25 @@ export function printDetailSheet(d: PrintDoc, saved: EstimateLine[]) {
   // Divine layout is for the Tax Invoice only for now. To bring it back here, restore the next line and delete the one after it.
   // const divine = getPrintTheme().invoiceLayout === "divine";
   const divine = false;
-  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:9px;--ink:#333;--c-title:#000;--c-client:#1B2A6B}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
-.frame>thead>tr>td{height:8mm}.frame>tfoot>tr>td{height:11mm}.page{min-height:270mm;display:flex;flex-direction:column}
-h2{font-size:18px;margin:4px 0 4px;color:var(--c-title)}.cl{line-height:1.6;color:var(--c-client)}.cl{font-size:10px}.cl b.pn{font-size:14px;line-height:1.5}.head{display:flex;justify-content:space-between;margin-bottom:6px}.logo{width:150px;height:auto;object-fit:contain}.logo.sq{display:block;width:auto;height:80px}.meta{text-align:right;line-height:1.7}
+  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:9px;--ink:#333;--c-title:#000;--c-client:#1B2A6B}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
+.frame>thead>tr>td{height:8mm}.frame>thead>tr>td.ph{padding-top:8mm}.frame>tfoot>tr>td{height:11mm}.page{min-height:270mm;display:flex;flex-direction:column}
+h2{font-size:18px;margin:0 0 2mm;color:var(--c-title);text-align:right}.cl{line-height:1.6;color:var(--c-client);margin:1mm 0 5mm}.cl{font-size:10px}.cl b.pn{font-size:14px;line-height:1.5}.head{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:3mm;border-bottom:1px solid #999}.logo{width:150px;height:auto;object-fit:contain;display:block}.logo.sq{width:auto;height:80px}.qmeta{font-size:10px}
 .sz{display:block;white-space:nowrap;margin:0 -3px;padding:2px 3px}.sz+.sz{border-top:1px solid #999}.sz:first-child{padding-top:0}.sz i{font-style:normal;color:#666}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
 .charges{width:320px;border-collapse:collapse;flex:0 0 320px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:right;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
-.address{text-align:center;border-top:1px solid #aaa;padding-top:5px;margin-top:8px;line-height:1.4}${PAY_CSS}${divine ? DIVINE_QUOTE_CSS : ""}</style></head><body class="${divine ? "ise dvq" : ""}"><table class="frame"><thead><tr><td></td></tr></thead><tbody><tr><td><div class="page">${
+.address{text-align:center;border-top:1px solid #aaa;padding-top:5px;margin-top:8px;line-height:1.4}${PAY_CSS}${divine ? DIVINE_QUOTE_CSS : ""}</style></head><body class="${divine ? "ise dvq" : ""}">${frameStart(
     divine
-      ? `${divineHeaderHtml(companyFor(d.workType), d.workType, "Detail Sheet")}<div class="qrow"><div class="to">To,<br>${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div><div class="qmeta"><div><b>No.:</b> ${esc(d.no)}</div><div><b>Date:</b> ${esc(fmtDate(d.date))}</div></div></div>`
-      : `<div class="head"><div>${brandLogo(d.workType, "logo")}<h2>DETAIL SHEET</h2><div class="cl">${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div></div><div class="meta"><b>No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}</div></div>`
-  }${table}<div class="tail"><div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}${payBlock(d.workType, charges.balance, "Detail Sheet " + d.no)}</div>${charges.html}</div><div class="address">${companyAddress(d.workType)}</div></div></div></td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`;
+      ? divineHeaderHtml(companyFor(d.workType), d.workType, "Detail Sheet")
+      : `<div class="head"><div>${brandLogo(d.workType, "logo")}</div><div><h2>DETAIL SHEET</h2>${metaBlock([["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div></div>`
+  )}<div class="page">${
+    divine
+      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>${metaBlock([["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
+      : `<div class="cl">${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>`
+  }${table}<div class="tail"><div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}${payBlock(d.workType, charges.balance, "Detail Sheet " + d.no)}</div>${charges.html}</div><div class="address">${companyAddress(d.workType)}</div></div></div>${FRAME_END}</body></html>`;
   printHtmlInFrame(html, {
     title,
     widthMm: 210,
-    fit: { content: ".page", spacer: ".spacer", usableMm: 297 - 19, repeat: ".items thead", widthMm: 210, shrink: ".it.fit" },
+    fit: { content: ".page", spacer: ".spacer", usableMm: 297 - 19, repeat: ".items thead", header: ".phc", widthMm: 210, shrink: ".it.fit" },
   });
 }
 
@@ -444,29 +471,29 @@ function divineInvoiceHtml(c: DivineCtx) {
     row("Balance", money(c.balance), "bal");
   const css = `@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}:root{--fs:10px}
 body{font:var(--fs) ${FONT};color:#222;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-${FRAME_CSS}
+${FRAME_CSS}${PAGE_HEAD_CSS}
 .page{display:flex;flex-direction:column;min-height:260mm;width:100%}.spacer{flex:1 1 auto;min-height:0}
 ${divineHeaderCss()}
-.info{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:6mm;margin-bottom:0}.info h4{margin:0 0 1px;font-size:12px;font-weight:400;color:var(--ac)}.info .bt{line-height:1.35;font-size:9.5px}.info .mt{table-layout:fixed;width:100%}.info .mt td{padding:1.5px 0;font-size:9.5px;vertical-align:top}.info .mt td:first-child{font-weight:bold;width:27mm;white-space:nowrap}
-.items{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:9.5px}
-.items th{background:var(--ac);color:#fff;font-size:9px;padding:5px 3px;border:0;font-weight:bold}.items thead th:first-child{border-top-left-radius:2.5mm}.items thead th:last-child{border-top-right-radius:2.5mm}
+${META_CSS}
+.info{display:grid;grid-template-columns:1.3fr 1fr auto;column-gap:8mm;margin:1mm 0 5mm}.info h4{margin:0 0 1.5mm;font-size:12px;font-weight:400;color:var(--ac)}.info .bt{line-height:1.5;font-size:9.5px}.info .qmeta{font-size:9.5px}
+.items{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px}
+.items th{background:var(--ac);color:#fff;font-size:9px;padding:5px 3px;border:1px solid var(--ac);font-weight:bold}
 .items td{border:1px solid #888;border-top:0;padding:4px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;line-height:1.3}.items tbody tr:first-child td{border-top:1px solid #888}
 .items td.d,.items th.d{text-align:left;padding-left:5px}.items tbody td:last-child{font-weight:bold}.items .num{white-space:nowrap}
-.items tbody td{border-bottom:0}.items tr.fill td{padding:0;border-top:0;border-bottom:0}.items tr.tot td{background:var(--ac);color:#fff;font-weight:bold;border-color:var(--ac)}.items tr.tot td:first-child{border-bottom-left-radius:2.5mm}.items tr.tot td:last-child{border-bottom-right-radius:2.5mm}
+.items tbody td{border-bottom:0}.items tr.fill td{padding:0;border-top:0;border-bottom:0}.items tr.tot td{background:var(--ac);color:#fff;font-weight:bold;border-color:var(--ac)}
 .items thead{display:table-header-group}.items tr{break-inside:avoid}.items tr.fill{break-inside:auto}
-.low{display:grid;grid-template-columns:1fr 38%;column-gap:6mm;margin-top:3mm;break-inside:avoid;align-items:stretch}.low>div{display:flex;flex-direction:column}.low>div:last-child .sg,.low>div:first-child .rs{margin-top:auto}
-.low h4{margin:0 0 2px;font-size:12px;font-weight:400;color:var(--ac)}.low .blk{margin-bottom:2.5mm;line-height:1.5;font-size:9px}
+.low{display:grid;grid-template-columns:1fr 38%;column-gap:8mm;margin-top:5mm;break-inside:avoid;align-items:stretch}.low>div{display:flex;flex-direction:column}.low>div:last-child .sg,.low>div:first-child .rs{margin-top:auto}
+.low h4{margin:0 0 1mm;font-size:12px;font-weight:400;color:var(--ac)}.low .blk{margin-bottom:3.5mm;line-height:1.5;font-size:9px}
 .pay{display:flex;gap:3mm;align-items:flex-start}.pay .qrw{flex:none;text-align:center;font-size:8px;line-height:1.25}.pay img{display:block;width:22mm;height:22mm;object-fit:contain;margin:0 auto 1px}.pay div{line-height:1.5}
 .tt{width:100%;border-collapse:collapse;table-layout:fixed}.tt td{border:1px solid #666;padding:3.5px 6px;font-size:9.5px}.tt td:last-child{text-align:right;white-space:nowrap;width:50%}
 .tt tr.grand td{background:var(--ac);color:#fff;font-weight:bold;border-color:var(--ac)}.tt tr.bal td{font-weight:bold}
-.tax{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 3.5mm}.tax th,.tax td{border:1px solid #666;font-size:8.5px;text-align:center;padding:3px 4px;line-height:1.2;white-space:nowrap}.tax th{background:#f1f3f8}
+.tax{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 4.5mm}.tax th,.tax td{border:1px solid #666;font-size:8.5px;text-align:center;padding:3px 4px;line-height:1.2;white-space:nowrap}.tax th{background:#f1f3f8}
 .sg{margin-top:5mm;text-align:right;font-size:9px;break-inside:avoid}.sg b{font-size:10px}.sg .gap{height:9mm}.sg img{height:8mm;width:auto;vertical-align:middle;margin-left:3px}
-.thx{margin-top:3mm;text-align:center;font-weight:bold;font-size:9px;border-top:2px solid var(--ac);padding-top:3px;color:var(--ac2)}
+.thx{margin-top:5mm;text-align:center;font-weight:bold;font-size:9px;border-top:2px solid var(--ac);padding-top:3px;color:var(--ac2)}
 .rs{margin-top:4mm}.rs span{display:block;width:60%;border-top:1px solid #777;padding-top:2px;font-size:8.5px}`;
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(docTitle(d.client, d.no))}</title><style>${css}</style></head><body><table class="frame"><thead><tr><td></td></tr></thead><tbody><tr><td><div class="page">
-${divineHeaderHtml(co, d.workType, "Tax Invoice", { brand: "enterprises" })}
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(docTitle(d.client, d.no))}</title><style>${css}</style></head><body>${frameStart(divineHeaderHtml(co, d.workType, "Tax Invoice", { brand: "enterprises" }))}<div class="page">
 <div class="info"><div><h4>Bill To:</h4><div class="bt">${c.billTo}</div></div><div><h4>${site || work ? "Site Details:" : ""}</h4><div class="bt">${site ? `<b>Site:</b> ${esc(site)}<br>` : ""}${work ? `<b>Work:</b> ${esc(work)}` : ""}</div></div>
-<div><table class="mt"><tr><td>No.:</td><td>${esc(d.no)}</td></tr><tr><td>Date:</td><td>${esc(fmtDate(d.date))}</td></tr><tr><td>Place of Supply:</td><td>27-Maharashtra</td></tr></table></div></div>
+${metaBlock([["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))], ["Place of Supply:", "27-Maharashtra"]])}</div>
 <table class="items"><thead>${c.itemsHead}</thead><tbody>${c.rowsHtml}${c.filler}${c.itemsTotal}</tbody></table>
 <div class="low"><div>
 ${tg.hsn ? `<table class="tax"><tr><th>HSN</th><th>Taxable (₹)</th><th>GST %</th><th>GST (₹)</th></tr>${c.hsnRows}<tr><th>Total</th><th>${hsnMoney(c.taxable)}</th><th></th><th>${hsnMoney(c.tax)}</th></tr></table>` : ""}
@@ -476,7 +503,7 @@ ${tg.terms ? `<div class="blk"><h4>Terms And Conditions</h4>Please pay within 3 
 ${tg.signature ? `<div class="rs"><span>Receiver’s Signature</span></div>` : ""}
 </div><div><table class="tt">${totals}</table>${tg.signature ? `<div class="sg"><b>For</b>${brandLogo(d.workType, "sglogo", "enterprises")}<div class="gap"></div>Authorised Signatory</div>` : ""}</div></div>
 ${tg.thanks ? `<div class="thx">THANK YOU FOR DOING BUSINESS WITH US!</div>` : ""}
-</div></td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`;
+</div>${FRAME_END}</body></html>`;
   return html;
 }
 
@@ -525,7 +552,8 @@ export function buildTaxInvoice(d: PrintDoc, saved: EstimateLine[], party: Print
     address ? addrLines(address) : "",
     mobile ? `Contact No.: ${esc(mobile)}` : "",
     d.siteName ? `Site: ${esc(d.siteName)}` : "",
-    `GSTIN: <b>${esc(d.clientGstin || party.gstin || "Unregistered")}</b> &nbsp; State: 27-Maharashtra`,
+    `GSTIN: <b>${esc(d.clientGstin || party.gstin || "Unregistered")}</b>`,
+    "State: 27-Maharashtra",
   ]
     .filter(Boolean)
     .join("<br>");
@@ -557,7 +585,7 @@ export function buildTaxInvoice(d: PrintDoc, saved: EstimateLine[], party: Print
     return { html, title: docTitle(d.client, d.no), opts: { widthMm: 210, fit: PIN_PAGE } as PrintOptions };
   }
 
-  const html = `<!doctype html><html><head><title>${esc(docTitle(d.client, d.no))}</title><style>@page{size:A4 portrait;margin:0}.frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}*{box-sizing:border-box}body{font:10px ${FONT};color:#222;margin:0}.page{display:flex;flex-direction:column;min-height:260mm}.spacer{flex:1 1 auto;min-height:0}.page{width:100%;margin:auto}.title{text-align:center;font-weight:bold;font-size:15px;border:1px solid #444;padding:4px;margin-bottom:5px}.head,.bill,.items,.taxbox,.terms{width:100%;border-collapse:collapse}.head td,.bill td,.items td,.items th,.taxbox td,.taxbox th,.terms td{border:1px solid #555;padding:4px;vertical-align:middle;text-align:center}.head td,.bill td{text-align:left}.head td.meta{text-align:center;vertical-align:middle}.metab{display:inline-block;text-align:left}.head td[style*="center"]{text-align:center}.terms td:first-child{text-align:left}.head .logo{width:135px;height:auto;max-height:75px;object-fit:contain}.head .logo.sq{width:auto;height:80px;max-height:80px}.company{line-height:1.5;padding:4px 12px}.company .caddr{width:80%;min-width:230px;margin-bottom:2px}.head td.co{padding:6px 8px}.meta{line-height:1.7}.bill{margin-top:4px}.billtitle{font-weight:bold}.items{margin-top:5px;table-layout:fixed}.items th{background:#f1f3f8;font-size:9px}.items .c{text-align:center}.items td{padding:3px 3px;overflow-wrap:anywhere}.items .r{text-align:center}.items{border:1px solid #555}.items tbody td{border-top:0;border-bottom:0}.items tr.fill td{padding:0;border-top:0;border-bottom:0}.items tbody tr.tot td{border-top:1px solid #555;border-bottom:1px solid #555}.items thead{display:table-header-group}.items tr{break-inside:avoid}.items tr.fill{break-inside:auto}.num{text-align:center;white-space:nowrap}.summary{margin-top:12px;display:grid;grid-template-columns:1fr 38%;column-gap:14px;align-items:start}.taxbox{margin-top:14px}.taxbox th{background:#f1f3f8}.taxbox td,.taxbox th{font-size:8.5px;text-align:center;vertical-align:middle;padding:3px 4px;line-height:1.2;white-space:nowrap}.taxbox{table-layout:fixed}.totals{width:100%;border-collapse:collapse;table-layout:fixed}.totals td:last-child{width:50%}.totals td{border:1px solid #555;padding:5px 6px}.totals td:last-child{text-align:right;white-space:nowrap}.grand{font-size:13px;font-weight:bold;border-top:2px solid #333!important}.words{font-size:9px;font-weight:bold}.terms{margin-top:3px}.terms td{line-height:1.2;padding:5px}.preterms{margin-top:auto;padding-top:5px}.preterms .words{margin:3px 0 5px;line-height:1.35}.signspace{height:25px;line-height:12px}.bottom{display:grid;grid-template-columns:1fr 1fr;page-break-inside:avoid;gap:8px;margin-top:5px}.bank,.sign{border:0;border-top:1px solid #777;padding:5px 2px;min-height:74px}.bank{line-height:1.5}.bankrow{display:flex;gap:6px;align-items:center}.bankrow div{font-size:8px;line-height:1.35}.qr{width:64px;height:64px;object-fit:contain}.sign{display:flex;flex-direction:column;justify-content:space-between;font-weight:normal;min-width:0}.auth{text-align:right;margin-top:0;font-weight:normal;font-size:9px}.thanks{text-align:center;font-weight:bold;border-top:1px solid #555;padding:5px;margin-top:0}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.page{break-inside:avoid}.bottom,.terms,.summary,.sign{break-inside:avoid}}</style></head><body><table class="frame"><thead><tr><td></td></tr></thead><tbody><tr><td><div class="page"><div class="title">TAX INVOICE</div><table class="head"><tr><td style="width:24%;text-align:center">${brandLogo(d.workType, "logo", "enterprises")}</td><td class="co" style="width:46%"><div class="company"><div class="caddr">${esc(co.shop)}, ${esc(co.address)}</div>Phone: ${esc(co.phone)}<br>Email: ${esc(co.email)}<br><b>GSTIN: ${GSTIN}</b></div></td><td class="meta"><div class="metab"><b>No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}<br><b>Place of Supply:</b> 27-Maharashtra</div></td></tr></table><table class="bill"><tr><td><div class="billtitle">Bill To:</div>${billTo}</td></tr></table><table class="items"><thead>${itemsHead}</thead><tbody>${rowsHtml}${filler}${itemsTotal}</tbody></table><div class="summary">${tg.hsn ? `<table class="taxbox"><tr><th>HSN Code</th><th>Taxable (₹)</th><th>GST %</th><th>GST (₹)</th></tr>${hsnRows}<tr><th>Total</th><th>${hsnMoney(taxable)}</th><th></th><th>${hsnMoney(tax)}</th></tr></table>` : "<div></div>"}<table class="totals"><tr><td>Sub Total</td><td>${money(d.subtotal)}</td></tr>${Number(d.discount || 0) ? `<tr><td>Discount</td><td>− ${money(d.discount)}</td></tr>` : ""}${Number(d.hamali || 0) ? `<tr><td>Hamali</td><td>${money(d.hamali)}</td></tr>` : ""}${Number(d.transport || 0) ? `<tr><td>Transport</td><td>${money(d.transport)}</td></tr>` : ""}<tr><td>Taxable</td><td>${money(taxable)}</td></tr><tr><td>GST @ ${rate.toFixed(1)}%</td><td>${money(tax)}</td></tr>${roundOff ? `<tr><td>Round Off</td><td>${money(roundOff)}</td></tr>` : ""}<tr class="grand"><td>Total</td><td>${money(total)}</td></tr><tr><td>Advance Received</td><td>${money(received)}</td></tr><tr><td><b>Balance</b></td><td><b>${money(balance)}</b></td></tr></table></div><div class="preterms">${tg.words ? `<div class="words"><b>In Words:</b><br>${amountInWords(total)}</div>` : ""}${tg.terms || tg.signature ? `<table class="terms"><tr>${tg.terms ? `<td style="width:58%"><b>Terms & Conditions:</b><br>Please pay within 3 days of the bill date.</td>` : ""}${tg.signature ? `<td style="width:42%;vertical-align:middle;text-align:center"><b>Receiver’s Signature:</b><br><br>____________________________</td>` : ""}</tr></table>` : ""}</div><div class="bottom">${tg.bank || tg.qr ? `<div class="bank"><b>Pay To:</b><div class="bankrow">${tg.qr && qr ? `<img class="qr" src="${qr}" alt="UPI payment QR">` : ""}<div>${tg.bank ? `Bank: Shri Rajarshi Shahu Co-op Bank Ltd., Beed Bypass Road, Ch. Sambhajinagar<br>Account No.: 013002100000673<br>IFSC: CRUB0000014<br>Account Name: ASHWIN ENTERPRISES<br>` : ""}${tg.qr && qr ? `<b>Scan to pay balance: ${money(balance)}</b>` : ""}</div></div></div>` : "<div></div>"}${tg.signature ? `<div class="sign"><div style="text-align:right;margin-top:auto"><div style="font-weight:bold">For ASHWIN ENTERPRISES</div><div class="signspace">&nbsp;<br>&nbsp;</div><div class="auth">Authorised Signatory</div></div></div>` : "<div></div>"}</div>${tg.thanks ? `<div class="thanks">THANK YOU FOR DOING BUSINESS WITH US!</div>` : ""}</div></td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`;
+  const html = `<!doctype html><html><head><title>${esc(docTitle(d.client, d.no))}</title><style>@page{size:A4 portrait;margin:0}.frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}${PAGE_HEAD_CSS}*{box-sizing:border-box}body{font:10px ${FONT};color:#222;margin:0}.page{display:flex;flex-direction:column;min-height:260mm}.spacer{flex:1 1 auto;min-height:0}.page{width:100%;margin:auto}.title{text-align:center;font-weight:bold;font-size:15px;border:1px solid #444;padding:4px;margin-bottom:5px}.head,.bill,.items,.taxbox,.terms{width:100%;border-collapse:collapse}.head td,.bill td,.items td,.items th,.taxbox td,.taxbox th,.terms td{border:1px solid #555;padding:4px;vertical-align:middle;text-align:center}.head td,.bill td{text-align:left}.head td.meta{text-align:center;vertical-align:middle}.metab{display:inline-block;text-align:left}.head td[style*="center"]{text-align:center}.terms td:first-child{text-align:left}.head .logo{width:135px;height:auto;max-height:75px;object-fit:contain}.head .logo.sq{width:auto;height:80px;max-height:80px}.company{line-height:1.5;padding:4px 12px}.company .caddr{width:80%;min-width:230px;margin-bottom:2px}.head td.co{padding:6px 8px}.meta{line-height:1.7}.bill{margin-top:0}.billtitle{font-weight:bold}.items{margin-top:5mm;table-layout:fixed}.items th{background:#f1f3f8;font-size:9px}.items .c{text-align:center}.items td{padding:3px 3px;overflow-wrap:anywhere}.items .r{text-align:center}.items{border:1px solid #555}.items tbody td{border-top:0;border-bottom:0}.items tr.fill td{padding:0;border-top:0;border-bottom:0}.items tbody tr.tot td{border-top:1px solid #555;border-bottom:1px solid #555}.items thead{display:table-header-group}.items tr{break-inside:avoid}.items tr.fill{break-inside:auto}.num{text-align:center;white-space:nowrap}.summary{margin-top:12px;display:grid;grid-template-columns:1fr 38%;column-gap:14px;align-items:start}.taxbox{margin-top:14px}.taxbox th{background:#f1f3f8}.taxbox td,.taxbox th{font-size:8.5px;text-align:center;vertical-align:middle;padding:3px 4px;line-height:1.2;white-space:nowrap}.taxbox{table-layout:fixed}.totals{width:100%;border-collapse:collapse;table-layout:fixed}.totals td:last-child{width:50%}.totals td{border:1px solid #555;padding:5px 6px}.totals td:last-child{text-align:right;white-space:nowrap}.grand{font-size:13px;font-weight:bold;border-top:2px solid #333!important}.words{font-size:9px;font-weight:bold}.terms{margin-top:3px}.terms td{line-height:1.2;padding:5px}.preterms{margin-top:auto;padding-top:5px}.preterms .words{margin:3px 0 5px;line-height:1.35}.signspace{height:25px;line-height:12px}.bottom{display:grid;grid-template-columns:1fr 1fr;page-break-inside:avoid;gap:8px;margin-top:5px}.bank,.sign{border:0;border-top:1px solid #777;padding:5px 2px;min-height:74px}.bank{line-height:1.5}.bankrow{display:flex;gap:6px;align-items:center}.bankrow div{font-size:8px;line-height:1.35}.qr{width:64px;height:64px;object-fit:contain}.sign{display:flex;flex-direction:column;justify-content:space-between;font-weight:normal;min-width:0}.auth{text-align:right;margin-top:0;font-weight:normal;font-size:9px}.thanks{text-align:center;font-weight:bold;border-top:1px solid #555;padding:5px;margin-top:0}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.page{break-inside:avoid}.bottom,.terms,.summary,.sign{break-inside:avoid}}</style></head><body>${frameStart(`<div class="title">TAX INVOICE</div><table class="head"><tr><td style="width:24%;text-align:center">${brandLogo(d.workType, "logo", "enterprises")}</td><td class="co" style="width:46%"><div class="company"><div class="caddr">${esc(co.shop)}, ${esc(co.address)}</div>Phone: ${esc(co.phone)}<br>Email: ${esc(co.email)}<br><b>GSTIN: ${GSTIN}</b></div></td><td class="meta"><div class="metab"><b>No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}<br><b>Place of Supply:</b> 27-Maharashtra</div></td></tr></table>`)}<div class="page"><table class="bill"><tr><td><div class="billtitle">Bill To:</div>${billTo}</td></tr></table><table class="items"><thead>${itemsHead}</thead><tbody>${rowsHtml}${filler}${itemsTotal}</tbody></table><div class="summary">${tg.hsn ? `<table class="taxbox"><tr><th>HSN Code</th><th>Taxable (₹)</th><th>GST %</th><th>GST (₹)</th></tr>${hsnRows}<tr><th>Total</th><th>${hsnMoney(taxable)}</th><th></th><th>${hsnMoney(tax)}</th></tr></table>` : "<div></div>"}<table class="totals"><tr><td>Sub Total</td><td>${money(d.subtotal)}</td></tr>${Number(d.discount || 0) ? `<tr><td>Discount</td><td>− ${money(d.discount)}</td></tr>` : ""}${Number(d.hamali || 0) ? `<tr><td>Hamali</td><td>${money(d.hamali)}</td></tr>` : ""}${Number(d.transport || 0) ? `<tr><td>Transport</td><td>${money(d.transport)}</td></tr>` : ""}<tr><td>Taxable</td><td>${money(taxable)}</td></tr><tr><td>GST @ ${rate.toFixed(1)}%</td><td>${money(tax)}</td></tr>${roundOff ? `<tr><td>Round Off</td><td>${money(roundOff)}</td></tr>` : ""}<tr class="grand"><td>Total</td><td>${money(total)}</td></tr><tr><td>Advance Received</td><td>${money(received)}</td></tr><tr><td><b>Balance</b></td><td><b>${money(balance)}</b></td></tr></table></div><div class="preterms">${tg.words ? `<div class="words"><b>In Words:</b><br>${amountInWords(total)}</div>` : ""}${tg.terms || tg.signature ? `<table class="terms"><tr>${tg.terms ? `<td style="width:58%"><b>Terms & Conditions:</b><br>Please pay within 3 days of the bill date.</td>` : ""}${tg.signature ? `<td style="width:42%;vertical-align:middle;text-align:center"><b>Receiver’s Signature:</b><br><br>____________________________</td>` : ""}</tr></table>` : ""}</div><div class="bottom">${tg.bank || tg.qr ? `<div class="bank"><b>Pay To:</b><div class="bankrow">${tg.qr && qr ? `<img class="qr" src="${qr}" alt="UPI payment QR">` : ""}<div>${tg.bank ? `Bank: Shri Rajarshi Shahu Co-op Bank Ltd., Beed Bypass Road, Ch. Sambhajinagar<br>Account No.: 013002100000673<br>IFSC: CRUB0000014<br>Account Name: ASHWIN ENTERPRISES<br>` : ""}${tg.qr && qr ? `<b>Scan to pay balance: ${money(balance)}</b>` : ""}</div></div></div>` : "<div></div>"}${tg.signature ? `<div class="sign"><div style="text-align:right;margin-top:auto"><div style="font-weight:bold">For ASHWIN ENTERPRISES</div><div class="signspace">&nbsp;<br>&nbsp;</div><div class="auth">Authorised Signatory</div></div></div>` : "<div></div>"}</div>${tg.thanks ? `<div class="thanks">THANK YOU FOR DOING BUSINESS WITH US!</div>` : ""}</div>${FRAME_END}</body></html>`;
   return { html, title: docTitle(d.client, d.no), opts: { widthMm: 210, fit: PIN_PAGE } as PrintOptions };
 }
 
@@ -569,7 +597,7 @@ export function printTaxInvoice(d: PrintDoc, lines: EstimateLine[], party: Print
 
 /** Bill of Supply overrides for the Divine look (header comes from divineHeaderHtml). */
 const DIVINE_BOS_CSS = `.qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm;margin-bottom:3mm}.qrow .to{margin:0;flex:1}.qmeta{line-height:1.7;font-size:11px;min-width:48mm}.qmeta b{display:inline-block;min-width:22mm}.to .nm{color:var(--ac2)}
-.items{border-radius:2.5mm}.items th{background:var(--ac);color:#fff;border-bottom:0;font-weight:bold;font-size:11px}.items thead th:first-child{border-top-left-radius:2.2mm}.items thead th:last-child{border-top-right-radius:2.2mm}
+.items th{background:var(--ac);color:#fff;border-bottom:0;font-weight:bold;font-size:11px}
 .tot tr:last-child td{background:var(--ac);color:#fff}.sign b{color:var(--ac2)}`;
 
 // ------------------------------------------------------------ Bill of Supply (Non-GST, ARNAV GLASS SERVICES)
@@ -630,9 +658,10 @@ export function buildBillOfSupply(d: PrintDoc, saved: EstimateLine[], party?: Pr
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc((d.client ? d.client + " " : "") + d.no)}</title><style>
 ${divine ? divineHeaderCss() : ""}@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}:root{--fs:10px;--ink:#222}
 body{font:var(--fs) ${FONT};color:var(--ink)}
-.frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}
+.frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}${PAGE_HEAD_CSS}${META_CSS}
 .hd{width:100%;border-collapse:collapse;border-bottom:1.5px solid #222}.hd td{padding:0 0 4px;vertical-align:bottom}.addr{font-size:11px;line-height:1.5;padding-right:12px!important}.addr .caddr{width:62%;min-width:230px}.wd{border:1px solid #222;border-top:0;padding:5px 6px;font-size:11px;line-height:1.5;break-inside:avoid}.hd img{width:150px;height:auto;display:block;margin-left:auto}.hd img.sq{width:auto;height:84px}
-.ttl{text-align:right;font-size:13px;letter-spacing:.6px;margin:14px 0 8px;font-weight:bold}
+.ttl{text-align:right;font-size:13px;letter-spacing:.6px;margin:4mm 0 0;font-weight:bold}
+.qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm;margin:1mm 0 5mm}.qrow .to{margin:0;flex:1}.qrow .qmeta{font-size:11px}
 .to{line-height:1.5;margin-top:4px}.to .nm{font-size:13px;font-weight:bold;margin-left:14px}.to .st{margin-left:14px}.to .st b{font-weight:normal;color:#555}
 .meta{text-align:right;line-height:1.5;margin:8px 0 8px}
 table.items{width:100%;border-collapse:separate;border-spacing:0;border:1px solid #222;table-layout:fixed}.items th{border-bottom:1px solid #222;padding:4px 3px;font-weight:normal;font-size:12px}.items td{padding:2.5px 4px;border:0;vertical-align:middle;text-align:center;overflow-wrap:anywhere}.items tr{break-inside:avoid}.items tr.fill{break-inside:auto}
@@ -640,21 +669,19 @@ table.items{width:100%;border-collapse:separate;border-spacing:0;border:1px soli
 .bot{width:100%;border-collapse:collapse;border:1px solid #222;border-top:0;break-inside:avoid}.bot>tbody>tr>td{vertical-align:top;padding:0}.bot>tbody>tr>td+td{border-left:1px solid #222}.acc{padding:3px 4px!important;line-height:1.5;font-size:11px}.aw{margin-bottom:6px}
 .tot{width:100%;border-collapse:collapse;table-layout:fixed}.tot td:last-child{width:${fees ? 63 : 52}%}.tot td{border:1px solid #222;padding:2px 6px;font-size:11px;text-align:right;vertical-align:middle}.tot td:first-child{text-align:left}.tot tr:first-child td{border-top:0}.tot td:first-child{border-left:0}.tot td:last-child{border-right:0}.tot tr.b td{font-weight:bold}.tot tr:last-child td{border-bottom:0}
 .sign{margin-top:16px;text-align:right;break-inside:avoid}.sign img{height:34px;width:auto;vertical-align:middle;margin-left:6px}.sign img.sq{height:44px}.sign .gap{height:46px}.sign b{font-size:11px}
-${divine ? DIVINE_BOS_CSS : ""}</style></head><body><table class="frame"><thead><tr><td></td></tr></thead><tbody><tr><td><div class="page">
-${(() => {
+${divine ? DIVINE_BOS_CSS : ""}</style></head><body>${(() => {
     const billNo = esc(civil ? d.no.replace(/^AGS\//i, "") : d.no);
     const toBlock = `<div class="to">To,<div class="nm">${esc(d.client)}</div>${mobile ? `<div class="st"><b>Mobile:</b> ${esc(mobile)}</div>` : ""}${address ? `<div class="st"><b>Address:</b> ${addrLines(address)}</div>` : ""}${d.siteName ? `<div class="st"><b>Site:</b> ${esc(d.siteName)}</div>` : ""}</div>`;
-    return divine
-      ? `${divineHeaderHtml(co, d.workType, "Bill of Supply", { logoHtml: logoImg, gstin: false })}<div class="qrow">${toBlock}<div class="qmeta"><div><b>Bill No.:</b> ${billNo}</div><div><b>Date:</b> ${esc(dmy(d.date))}</div></div></div>`
-      : `<table class="hd"><tr><td class="addr"><div class="caddr">${esc(co.shop)}, ${esc(co.address)}</div>Phone: ${esc(co.phone)}<br>${esc(co.email)}</td><td style="width:170px">${logoImg}</td></tr></table>
-<div class="ttl">BILL OF SUPPLY</div>
-${toBlock}
-<div class="meta">Bill No.:- <b>${billNo}</b><br>Date:- <b>${esc(dmy(d.date))}</b></div>`;
+    const meta = metaBlock([["Bill No.:", billNo], ["Date:", esc(dmy(d.date))]]);
+    const header = divine
+      ? divineHeaderHtml(co, d.workType, "Bill of Supply", { logoHtml: logoImg, gstin: false })
+      : `<table class="hd"><tr><td class="addr"><div class="caddr">${esc(co.shop)}, ${esc(co.address)}</div>Phone: ${esc(co.phone)}<br>${esc(co.email)}</td><td style="width:170px">${logoImg}</td></tr></table><div class="ttl">BILL OF SUPPLY</div>`;
+    return `${frameStart(header)}<div class="page"><div class="qrow">${toBlock}${meta}</div>`;
   })()}
 ${itemsTable}
 <table class="bot"><tr><td class="acc" style="width:${fees ? 62 : 69}%"><div class="aw"><b>In Words:</b> ${esc(amountInWords(total))}</div><div style="display:flex;gap:8px;align-items:center">${qrUrl ? `<div style="flex:none;text-align:center;font-size:9px;line-height:1.25"><img src="${qrUrl}" alt="UPI payment QR" style="display:block;width:70px;height:70px;object-fit:contain;margin:0 auto 1px">Scan to pay<br><b>${inr(bal)}</b></div>` : ""}<div>${account}</div></div></td><td><table class="tot">${totals}</table></td></tr></table>
 <div class="sign"><b>For</b> ${logoImg}<div class="gap"></div><b>Authorised Signatory</b></div>
-</div></td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`;
+</div>${FRAME_END}</body></html>`;
   return { html, title: (d.client ? d.client + " " : "") + d.no, opts: { widthMm: 210, fit: PIN_PAGE } as PrintOptions };
 }
 
@@ -695,19 +722,22 @@ export function printLedger(party: PrintParty, rows: LedgerPrintRow[]) {
   const partyHtml = `<div class="pn">${esc(party.name)}</div>${party.phone ? `<div>Mobile: ${esc(party.phone)}</div>` : ""}${party.address ? `<div>Address: ${esc(party.address)}</div>` : ""}`;
   const header = divine
     ? `${divineHeaderHtml(COMPANY.enterprises, null, "Party Ledger")}<div class="qrow"><div class="party">${partyHtml}</div><div class="qmeta"><b>Date:</b> ${today}</div></div>`
-    : `<table class="hd"><tr><td><img class="logo" width="300" height="138" src="${logoUrl()}"></td><td class="ttl"><h1>PARTY LEDGER</h1><div><b>Date:</b> ${today}</div></td></tr></table>
-<div class="party">${partyHtml}</div>`;
+    : `<div class="party">${partyHtml}</div>`;
+  // Printed at the top of every page.
+  const letterhead = divine
+    ? ""
+    : `<table class="hd"><tr><td><img class="logo" width="300" height="138" src="${logoUrl()}"></td><td class="ttl"><h1>PARTY LEDGER</h1><div><b>Date:</b> ${today}</div></td></tr></table>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(party.name)} Ledger</title><style>
 ${divine ? divineHeaderCss() : ""}@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:${FONT};font-size:12px;color:#111}
-.frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}
-.hd{width:100%;border-collapse:collapse}.hd td{padding:0;border:0;vertical-align:top}.logo{width:150px;height:auto;display:block}.ttl{text-align:right}.ttl h1{margin:2mm 0 8px;font-size:20px;text-decoration:underline;letter-spacing:.3px}.ttl div{margin-top:3px;font-size:12px}
-.party{margin-top:14px;line-height:1.55}.party .pn{font-size:15px;font-weight:bold}
+.frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}${PAGE_HEAD_CSS}
+.hd{width:100%;border-collapse:collapse;border-bottom:1px solid #999}.hd td{padding:0 0 3mm;border:0;vertical-align:top}.logo{width:150px;height:auto;display:block}.ttl{text-align:right}.ttl h1{margin:2mm 0 8px;font-size:20px;text-decoration:underline;letter-spacing:.3px}.ttl div{margin-top:3px;font-size:12px}
+.party{margin-top:1mm;line-height:1.55}.party .pn{font-size:15px;font-weight:bold}
 table.led{width:100%;border-collapse:collapse;margin-top:14px;font-size:11px}table.led th,table.led td{border:1px solid #555;padding:5px 6px;vertical-align:middle;text-align:center}table.led th{background:#eee}table.led .n,table.led th.n{text-align:center;white-space:nowrap}
 table.led thead{display:table-header-group}table.led tr{break-inside:avoid;page-break-inside:avoid}table.led tr.tot td{font-weight:bold;background:#f5f5f5}
 ${divine ? `body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}.qrow .party{margin-top:2mm}.party .pn{color:var(--ac2)}.qmeta{font-size:11px;line-height:1.7;white-space:nowrap}.qmeta b{display:inline-block;min-width:12mm}table.led th{background:var(--ac);color:#fff;border-color:var(--ac)}table.led tr.tot td{background:var(--ac);color:#fff;border-color:var(--ac)}table.led{margin-top:10px}` : ""}
-</style></head><body><table class="frame"><thead><tr><td></td></tr></thead><tbody><tr><td>
+</style></head><body>${frameStart(letterhead)}
 ${header}
 <table class="led"><thead><tr><th style="width:12%">Date</th><th class="d">Particulars</th><th class="n" style="width:16%">Debit</th><th class="n" style="width:16%">Credit</th><th class="n" style="width:17%">Balance</th></tr></thead><tbody>${body}<tr class="tot"><td colspan="2">Total / Closing Balance</td><td class="n">${f(td)}</td><td class="n">${f(tc)}</td><td class="n">${f(run)}</td></tr></tbody></table>
-</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`;
+${FRAME_END}</body></html>`;
   printHtmlInFrame(html, { title: `${party.name} Ledger`, widthMm: 210 });
 }

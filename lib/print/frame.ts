@@ -25,6 +25,8 @@ export type FitOptions = {
   usableMm: number;
   /** Element repeated at the top of every continuation page (e.g. a table header); its height is reserved per extra page. */
   repeat?: string;
+  /** Letterhead repeated at the top of EVERY page (inside the frame's <thead>); its height comes off each page. */
+  header?: string;
   /** Page width the document is laid out for; fitting is skipped if the frame is not actually that wide. */
   widthMm?: number;
   /** Table (e.g. ".it.fit") whose text is kept on one line per cell; its font is shrunk until it fits the page width. */
@@ -92,7 +94,8 @@ export function fitPages(d: Document, o: FitOptions) {
   content.style.minHeight = "0px";
   spacer.style.flex = "0 0 auto";
   spacer.style.height = "0px";
-  const usable = (o.usableMm * 96) / 25.4;
+  const head = o.header ? (d.querySelector(o.header) as HTMLElement | null)?.getBoundingClientRect().height ?? 0 : 0;
+  const usable = (o.usableMm * 96) / 25.4 - head;
   if (o.shrink) shrinkToFit(d, o.shrink);
   if (o.repeat) keepRowsWhole(d, content, o.repeat, usable);
   const natural = content.getBoundingClientRect().height;
