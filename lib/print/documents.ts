@@ -272,9 +272,14 @@ function chargesTable(d: PrintDoc) {
   };
 }
 
-/** Address with every comma-separated part on its own line. */
+/**
+ * Address on one line, then the city (the last comma-separated part) on its own line:
+ * "Shahapur Banjar (Wadachi Wadi), Tq. Gangapur,<br>Dist. Ch. Sambhajinagar".
+ */
 function addrLines(a: string) {
-  return String(a || "").split(",").map((x) => x.trim()).filter(Boolean).map((x, i, arr) => esc(x) + (i < arr.length - 1 ? "," : "")).join("<br>");
+  const parts = String(a || "").split(",").map((x) => x.trim()).filter(Boolean).map(esc);
+  if (parts.length < 2) return parts.join("");
+  return parts.slice(0, -1).join(", ") + ",<br>" + parts[parts.length - 1];
 }
 
 /** Party block: name, then mobile / address / site exactly as saved - each only when it was entered. */
@@ -822,7 +827,7 @@ export function printLedger(party: PrintParty, rows: LedgerPrintRow[]) {
   // Divine layout is for the Tax Invoice only for now. To bring it back here, restore the next line and delete the one after it.
   // const divine = getPrintTheme().invoiceLayout === "divine";
   const divine = false;
-  const partyHtml = `<div class="pn">${esc(party.name)}</div>${party.phone ? `<div>Mobile: ${esc(party.phone)}</div>` : ""}${party.address ? `<div>Address: ${esc(party.address)}</div>` : ""}`;
+  const partyHtml = `<div class="pn">${esc(party.name)}</div>${party.phone ? `<div>Mobile: ${esc(party.phone)}</div>` : ""}${party.address ? `<div>Address: ${addrLines(party.address)}</div>` : ""}`;
   const header = divine
     ? `${divineHeaderHtml(COMPANY.enterprises, null, "Party Ledger")}<div class="qrow"><div class="party">${partyHtml}</div><div class="qmeta"><b>Date:</b> ${today}</div></div>`
     : `<div class="qrow"><div class="party">${partyHtml}</div>${docHead("PARTY LEDGER", [["Date:", today]])}</div>`;

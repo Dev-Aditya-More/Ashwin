@@ -64,22 +64,37 @@ export function alignTotals(d: Document) {
   const px = w + "px";
 
   const charges = d.querySelector("table.charges") as HTMLElement | null;
+  const bot = d.querySelector("table.bot td.acc") as HTMLElement | null;
+  const tt = d.querySelector("table.tt, table.totals") as HTMLElement | null;
   if (charges) {
     charges.style.width = px;
     charges.style.flex = `0 0 ${px}`;
-    return;
-  }
-  const bot = d.querySelector("table.bot td.acc") as HTMLElement | null;
-  if (bot) {
+  } else if (bot) {
     bot.style.width = Math.max(0, Math.round(ir.width - w)) + "px";
-    return;
+  } else if (tt) {
+    // The grid that holds the totals (as a column, or inside a column): its right column becomes exactly w wide.
+    let el: HTMLElement | null = tt;
+    while (el && el.parentElement && d.defaultView?.getComputedStyle(el.parentElement).display !== "grid") el = el.parentElement;
+    const grid = el?.parentElement;
+    if (grid && grid !== d.body) grid.style.gridTemplateColumns = `minmax(0,1fr) ${px}`;
   }
-  const tt = d.querySelector("table.tt, table.totals") as HTMLElement | null;
-  // The grid that holds the totals (as a column, or inside a column): its right column becomes exactly w wide.
-  let el: HTMLElement | null = tt;
-  while (el && el.parentElement && d.defaultView?.getComputedStyle(el.parentElement).display !== "grid") el = el.parentElement;
-  const grid = el?.parentElement;
-  if (tt && grid && grid !== d.body) grid.style.gridTemplateColumns = `minmax(0,1fr) ${px}`;
+
+  // The line between label and amount continues the items table's line in front of the Rate column
+  // (or the Amount column when there is no Rate), so the totals read as the table carried on below.
+  const totals = (charges || d.querySelector("table.bot table.tot") || tt) as HTMLTableElement | null;
+  const ths = Array.from(items.querySelectorAll("thead th"));
+  const split = ths.find((th) => /^rate/i.test((th.textContent || "").trim())) || ths[ths.length - 1];
+  if (!totals || !split) return;
+  const tr = totals.getBoundingClientRect();
+  const labelW = Math.round(split.getBoundingClientRect().left - tr.left);
+  if (labelW < 40 || labelW > tr.width - 60) return; // the amounts would not fit: keep the default split
+  totals.querySelector("colgroup")?.remove();
+  const cg = d.createElement("colgroup");
+  cg.innerHTML = `<col style="width:${labelW}px"><col>`;
+  totals.insertBefore(cg, totals.firstChild);
+  totals.style.tableLayout = "fixed";
+  // Cell widths set in the stylesheet (e.g. "last cell 50%") would fight the columns: let the columns decide.
+  for (const row of Array.from(totals.rows)) for (const c of Array.from(row.cells)) c.style.width = "auto";
 }
 
 /**
