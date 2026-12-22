@@ -49,6 +49,40 @@ export function shrinkToFit(d: Document, selector: string) {
 }
 
 /**
+ * Lines the totals block (Subtotal … Balance) up under the items table's Qty → Amount columns: its left edge
+ * sits on the Qty column's left line and its right edge on the table's right line. Works for every layout
+ * (estimate / detail sheet `.charges`, tax invoice `.tt` / `.totals`, bill of supply `.bot`). Documents
+ * without a Qty column (fee-only bills) keep their default width.
+ */
+export function alignTotals(d: Document) {
+  const items = d.querySelector("table.items") as HTMLTableElement | null;
+  const qty = items ? Array.from(items.querySelectorAll("thead th")).find((th) => /^qty$/i.test((th.textContent || "").trim())) : null;
+  if (!items || !qty) return;
+  const ir = items.getBoundingClientRect();
+  const left = qty.getBoundingClientRect().left;
+  const w = Math.max(170, Math.round(ir.right - left)); // never too narrow for "GST @ 18.0%  ₹1,00,000.00"
+  const px = w + "px";
+
+  const charges = d.querySelector("table.charges") as HTMLElement | null;
+  if (charges) {
+    charges.style.width = px;
+    charges.style.flex = `0 0 ${px}`;
+    return;
+  }
+  const bot = d.querySelector("table.bot td.acc") as HTMLElement | null;
+  if (bot) {
+    bot.style.width = Math.max(0, Math.round(ir.width - w)) + "px";
+    return;
+  }
+  const tt = d.querySelector("table.tt, table.totals") as HTMLElement | null;
+  // The grid that holds the totals (as a column, or inside a column): its right column becomes exactly w wide.
+  let el: HTMLElement | null = tt;
+  while (el && el.parentElement && d.defaultView?.getComputedStyle(el.parentElement).display !== "grid") el = el.parentElement;
+  const grid = el?.parentElement;
+  if (tt && grid && grid !== d.body) grid.style.gridTemplateColumns = `minmax(0,1fr) ${px}`;
+}
+
+/**
  * Some browsers (iOS Safari, a few mobile Chromes) slice a table row in half at a page break whatever the CSS says.
  * Walk the rows of the table that owns `repeat` (its header, repeated on every page) and, wherever a row would
  * straddle a page boundary, insert an empty row that pushes it onto the next page whole.
@@ -100,6 +134,7 @@ export function fitPages(d: Document, o: FitOptions) {
   const foot = o.footer && d.querySelector(o.footer.selector) ? (o.footer.mm * 96) / 25.4 : 0;
   const usable = (o.usableMm * 96) / 25.4 - head - foot;
   if (o.shrink) shrinkToFit(d, o.shrink);
+  alignTotals(d);
   if (o.repeat) keepRowsWhole(d, content, o.repeat, usable);
   const natural = content.getBoundingClientRect().height;
   // The small allowance covers rows that jump to the next page instead of splitting.

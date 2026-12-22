@@ -141,16 +141,23 @@ const FRAME_END = `</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>`;
 function metaBlock(pairs: [string, string][]) {
   return `<div class="qmeta">${pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join("")}</div>`;
 }
-const META_CSS = `.qmeta{display:grid;grid-template-columns:auto auto;column-gap:5mm;row-gap:1.2mm;justify-content:end;align-content:start;line-height:1.35;white-space:nowrap}.qmeta span{text-align:right}`;
+const META_CSS = `.qmeta{display:grid;grid-template-columns:auto auto;column-gap:1.5mm;row-gap:1.2mm;justify-content:end;align-content:start;line-height:1.35;white-space:nowrap}.qmeta b{text-align:right}.qmeta span{text-align:left}`;
 
 /**
- * The plain "Simple" letterhead (the Detail Sheet look): logo on the left; document title with No. / Date on the
- * right; a rule underneath. The issuer's address, phone, e-mail and GSTIN go in the page footer instead.
+ * The plain "Simple" letterhead (the Detail Sheet look): logo on the left and a rule underneath. The document
+ * title with No. / Date sits on the page beside the party block (`docHead`), and the issuer's address, phone,
+ * e-mail and GSTIN go in the page footer.
  */
-function simpleHeader(logo: string, title: string, meta: [string, string][]) {
-  return `<div class="sh"><div class="sl">${logo}</div><div class="sr"><h2>${esc(title)}</h2>${metaBlock(meta)}</div></div>`;
+function simpleHeader(logo: string) {
+  return `<div class="sh"><div class="sl">${logo}</div></div>`;
 }
-const SIMPLE_HEAD_CSS = `.sh{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:3mm;border-bottom:1.5px solid #333}.sh .sl img{display:block;width:150px;height:auto;max-height:68px;object-fit:contain;margin:0}.sh .sl img.sq{width:auto;height:76px;max-height:76px}.sh .sr{text-align:right}.sh h2{margin:0 0 2mm;font-size:18px;font-weight:bold;letter-spacing:.6px;color:#000;text-decoration:none}.sh .qmeta{font-size:10px}`;
+/** Document title with No. / Date under it, placed on the right, level with the party name and address. */
+function docHead(title: string, meta: [string, string][]) {
+  return `<div class="dh"><h2>${esc(title)}</h2>${metaBlock(meta)}</div>`;
+}
+const SIMPLE_HEAD_CSS = `.sh{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:3mm;border-bottom:1.5px solid #333}.sh .sl img{display:block;width:150px;height:auto;max-height:68px;object-fit:contain;margin:0}.sh .sl img.sq{width:auto;height:76px;max-height:76px}
+.dh{flex:none;text-align:right}.dh h2{margin:0 0 2mm;font-size:18px;line-height:1.1;font-weight:bold;letter-spacing:.6px;color:#000;text-decoration:none;text-align:right}.dh .qmeta{font-size:10px}
+.qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm;margin:1mm 0 5mm}.qrow>.to,.qrow>.cl{margin:0;flex:1;min-width:0}`;
 
 /** Height the company footer takes at the bottom of every page (block + gap above it). */
 const FOOT_MM = 14;
@@ -376,11 +383,13 @@ ${divine ? DIVINE_QUOTE_CSS : ""}${simple ? `${SIMPLE_HEAD_CSS}${FOOT_CSS}.isq .
     divine
       ? divineHeaderHtml(co, d.workType, quote ? "Quotation" : "Estimate")
       : simple
-      ? simpleHeader(brandLogo(d.workType, "lg"), docName, [[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])
+      ? simpleHeader(brandLogo(d.workType, "lg"))
       : classicHead
   )}<div class="page">${
     divine
       ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${metaBlock([[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
+      : simple
+      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${docHead(docName, [[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
       : `<div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>`
   }${quote ? `<p class="intro">With reference to your requirement, we are pleased to submit our quotation for the proposed work at the above-mentioned site. This quotation includes supply and installation with all necessary materials as per the agreed terms.</p>` : ""}${itemsTable}${estimateBottom}</div>${FRAME_END}${quote ? `<div class="bottom"><div class="quoteFooterTerms">${quoteTerms(d.terms)}${sign}</div><div class="quoteSignatures"><div class="receiver">Receiver’s Signature: __________________________</div></div><div class="thankyou">Thank you for your business. We look forward to working with you.</div>${footer}</div>` : ""}${simple ? pageFooter(co) : ""}</body></html>`;
   // Quotation: its fixed footer takes 68 mm of every page; estimate: the footer is part of the page flow.
@@ -420,11 +429,11 @@ h2{font-size:18px;margin:0 0 2mm;color:var(--c-title);text-align:right}.cl{line-
 .address{text-align:center;border-top:1px solid #aaa;padding-top:5px;margin-top:8px;line-height:1.4}${PAY_CSS}${SIMPLE_HEAD_CSS}${FOOT_CSS}${divine ? DIVINE_QUOTE_CSS : ""}</style></head><body class="${divine ? "ise dvq" : ""}">${frameStart(
     divine
       ? divineHeaderHtml(companyFor(d.workType), d.workType, "Detail Sheet")
-      : simpleHeader(brandLogo(d.workType, "lg"), "DETAIL SHEET", [["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])
+      : simpleHeader(brandLogo(d.workType, "lg"))
   )}<div class="page">${
     divine
       ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>${metaBlock([["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
-      : `<div class="cl">${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>`
+      : `<div class="qrow"><div class="cl">${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>${docHead("DETAIL SHEET", [["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
   }${table}<div class="tail"><div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}${payBlock(d.workType, charges.balance, "Detail Sheet " + d.no)}</div>${charges.html}</div></div></div>${frameEnd(companyFor(d.workType))}</body></html>`;
   printHtmlInFrame(html, {
     title,
@@ -488,8 +497,6 @@ function divineHeaderHtml(
 function divineInvoiceHtml(c: DivineCtx) {
   const { d, co } = c;
   const tg = getPrintTheme().invoice;
-  const site = String(d.siteName || "").trim();
-  const work = String(d.workType || "").trim();
   const row = (a: string, b: string, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${a}</td><td>${b}</td></tr>`;
   const totals =
     row("Sub Total", money(d.subtotal)) +
@@ -508,7 +515,7 @@ ${FRAME_CSS}${PAGE_HEAD_CSS}
 .page{display:flex;flex-direction:column;min-height:260mm;width:100%}.spacer{flex:1 1 auto;min-height:0}
 ${divineHeaderCss()}
 ${META_CSS}
-.info{display:grid;grid-template-columns:1.3fr 1fr auto;column-gap:8mm;margin:1mm 0 5mm}.info h4{margin:0 0 1.5mm;font-size:12px;font-weight:400;color:var(--ac)}.info .bt{line-height:1.5;font-size:9.5px}.info .qmeta{font-size:9.5px}
+.info{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8mm;margin:1mm 0 5mm}.info h4{margin:0 0 1.5mm;font-size:12px;font-weight:400;color:var(--ac)}.info .bt{line-height:1.5;font-size:9.5px}.info .qmeta{font-size:9.5px}
 .items{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px}
 .items th{background:var(--ac);color:#fff;font-size:9px;padding:5px 3px;border:1px solid var(--ac);font-weight:bold}
 .items td{border:1px solid #888;border-top:0;padding:4px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;line-height:1.3}.items tbody tr:first-child td{border-top:1px solid #888}
@@ -525,7 +532,7 @@ ${META_CSS}
 .thx{margin-top:5mm;text-align:center;font-weight:bold;font-size:9px;border-top:2px solid var(--ac);padding-top:3px;color:var(--ac2)}
 .rs{margin-top:4mm}.rs span{display:block;width:60%;border-top:1px solid #777;padding-top:2px;font-size:8.5px}`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(docTitle(d.client, d.no))}</title><style>${css}</style></head><body>${frameStart(divineHeaderHtml(co, d.workType, "Tax Invoice", { brand: "enterprises" }))}<div class="page">
-<div class="info"><div><h4>Bill To:</h4><div class="bt">${c.billTo}</div></div><div><h4>${site || work ? "Site Details:" : ""}</h4><div class="bt">${site ? `<b>Site:</b> ${esc(site)}<br>` : ""}${work ? `<b>Work:</b> ${esc(work)}` : ""}</div></div>
+<div class="info"><div><h4>Bill To:</h4><div class="bt">${c.billTo}</div></div>
 ${metaBlock([["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))], ["Place of Supply:", "27-Maharashtra"]])}</div>
 <table class="items"><thead>${c.itemsHead}</thead><tbody>${c.rowsHtml}${c.filler}${c.itemsTotal}</tbody>${closeRow(c.fees ? 4 : 8)}</table>
 <div class="low"><div>
@@ -548,8 +555,6 @@ ${tg.thanks ? `<div class="thx">THANK YOU FOR DOING BUSINESS WITH US!</div>` : "
 function simpleInvoiceHtml(c: DivineCtx) {
   const { d } = c;
   const tg = getPrintTheme().invoice;
-  const site = String(d.siteName || "").trim();
-  const work = String(d.workType || "").trim();
   const row = (a: string, b: string, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${a}</td><td>${b}</td></tr>`;
   const totals =
     row("Sub Total", money(d.subtotal)) +
@@ -567,7 +572,7 @@ body{font:var(--fs) ${FONT};color:#222;print-color-adjust:exact;-webkit-print-co
 ${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${SIMPLE_HEAD_CSS}${FOOT_CSS}${ITEMS_CSS}
 .page{display:flex;flex-direction:column;min-height:240mm;width:100%}.spacer{flex:1 1 auto;min-height:0}
 h4{margin:0 0 1.5mm;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.5px;color:#666}
-.info{display:grid;grid-template-columns:1.3fr 1fr;column-gap:10mm;margin:1mm 0 5mm}.info .bt{line-height:1.5}.info>div:first-child .bt>b:first-child{font-size:13px;color:#1B2A6B}
+.info{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10mm;align-items:start;margin:1mm 0 5mm}.info .bt{line-height:1.5}.info>div:first-child .bt>b:first-child{font-size:13px;color:#1B2A6B}
 .it td.d{padding-left:5px}.it tbody td:last-child{font-weight:bold}
 .low{display:grid;grid-template-columns:1fr 38%;column-gap:8mm;margin-top:5mm;break-inside:avoid;align-items:stretch}.low>div{display:flex;flex-direction:column}.low>div:last-child .sg,.low>div:first-child .rs{margin-top:auto}
 .blk{margin-bottom:3.5mm;line-height:1.5;font-size:9px}
@@ -577,13 +582,15 @@ h4{margin:0 0 1.5mm;font-size:9px;font-weight:bold;text-transform:uppercase;lett
 .sg{margin-top:5mm;text-align:right;font-size:9px;break-inside:avoid}.sg b{font-size:10px}.sg .gap{height:9mm}.sg img{height:8mm;width:auto;vertical-align:middle;margin-left:3px}
 .thx{margin-top:5mm;text-align:center;font-weight:bold;font-size:9px}
 .rs{margin-top:4mm}.rs span{display:block;width:60%;border-top:1px solid #777;padding-top:2px;font-size:8.5px}`;
-  const header = simpleHeader(brandLogo(d.workType, "lg", "enterprises"), "TAX INVOICE", [
+  const header = simpleHeader(brandLogo(d.workType, "lg", "enterprises"));
+  const head = docHead("TAX INVOICE", [
     ["No.:", esc(d.no)],
     ["Date:", esc(fmtDate(d.date))],
     ["Place of Supply:", "27-Maharashtra"],
   ]);
+  // The site is already a line of Bill To, so there is no separate Site Details column.
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(docTitle(d.client, d.no))}</title><style>${css}</style></head><body>${frameStart(header)}<div class="page">
-<div class="info"><div><h4>Bill To</h4><div class="bt">${c.billTo}</div></div>${site || work ? `<div><h4>Site Details</h4><div class="bt">${site ? `<b>Site:</b> ${esc(site)}<br>` : ""}${work ? `<b>Work:</b> ${esc(work)}` : ""}</div></div>` : ""}</div>
+<div class="info"><div><h4>Bill To</h4><div class="bt">${c.billTo}</div></div>${head}</div>
 <table class="it items"><thead>${c.itemsHead}</thead><tbody>${c.rowsHtml}${c.filler}${c.itemsTotal}</tbody>${closeRow(c.fees ? 4 : 8)}</table>
 <div class="low"><div>
 ${tg.hsn ? `<table class="tax"><tr><th>HSN</th><th>Taxable (₹)</th><th>GST %</th><th>GST (₹)</th></tr>${c.hsnRows}<tr><th>Total</th><th>${hsnMoney(c.taxable)}</th><th></th><th>${hsnMoney(c.tax)}</th></tr></table>` : ""}
@@ -771,8 +778,8 @@ ${divine ? DIVINE_BOS_CSS : ""}</style></head><body>${(() => {
     const meta: [string, string][] = [["Bill No.:", billNo], ["Date:", esc(dmy(d.date))]];
     const header = divine
       ? divineHeaderHtml(co, d.workType, "Bill of Supply", { logoHtml: logoImg, gstin: false })
-      : simpleHeader(logoImg, "BILL OF SUPPLY", meta);
-    return `${frameStart(header)}<div class="page"><div class="qrow">${toBlock}${divine ? metaBlock(meta) : ""}</div>`;
+      : simpleHeader(logoImg);
+    return `${frameStart(header)}<div class="page"><div class="qrow">${toBlock}${divine ? metaBlock(meta) : docHead("BILL OF SUPPLY", meta)}</div>`;
   })()}
 ${itemsTable}
 <table class="bot"><tr><td class="acc" style="width:${fees ? 62 : 69}%"><div class="aw"><b>In Words:</b> ${esc(amountInWords(total))}</div><div style="display:flex;gap:8px;align-items:center">${qrUrl ? `<div style="flex:none;text-align:center;font-size:9px;line-height:1.25"><img src="${qrUrl}" alt="UPI payment QR" style="display:block;width:70px;height:70px;object-fit:contain;margin:0 auto 1px">Scan to pay<br><b>${inr(bal)}</b></div>` : ""}<div>${account}</div></div></td><td><table class="tot">${totals}</table></td></tr></table>
@@ -818,11 +825,11 @@ export function printLedger(party: PrintParty, rows: LedgerPrintRow[]) {
   const partyHtml = `<div class="pn">${esc(party.name)}</div>${party.phone ? `<div>Mobile: ${esc(party.phone)}</div>` : ""}${party.address ? `<div>Address: ${esc(party.address)}</div>` : ""}`;
   const header = divine
     ? `${divineHeaderHtml(COMPANY.enterprises, null, "Party Ledger")}<div class="qrow"><div class="party">${partyHtml}</div><div class="qmeta"><b>Date:</b> ${today}</div></div>`
-    : `<div class="party">${partyHtml}</div>`;
+    : `<div class="qrow"><div class="party">${partyHtml}</div>${docHead("PARTY LEDGER", [["Date:", today]])}</div>`;
   // Printed at the top of every page.
   const letterhead = divine
     ? ""
-    : simpleHeader(`<img width="300" height="138" src="${logoUrl()}">`, "PARTY LEDGER", [["Date:", today]]);
+    : simpleHeader(`<img width="300" height="138" src="${logoUrl()}">`);
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(party.name)} Ledger</title><style>
 ${divine ? divineHeaderCss() : ""}@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:${FONT};font-size:12px;color:#111}
 .frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}${PAGE_HEAD_CSS}${META_CSS}${SIMPLE_HEAD_CSS}${FOOT_CSS}.logo{width:150px;height:auto;display:block}.ttl{text-align:right}.ttl h1{margin:2mm 0 8px;font-size:20px;text-decoration:underline;letter-spacing:.3px}.ttl div{margin-top:3px;font-size:12px}

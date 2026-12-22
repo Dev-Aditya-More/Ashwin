@@ -1,7 +1,7 @@
 // Turns any print template into a real PDF file in the browser (no server, no print dialog),
 // so documents can be shared straight to WhatsApp / e-mail as a PDF attachment.
 
-import { captureDocument, prepareHtml, shrinkToFit, type CapturedDocument } from "@/lib/print/frame";
+import { alignTotals, captureDocument, prepareHtml, shrinkToFit, type CapturedDocument } from "@/lib/print/frame";
 
 const PX_PER_MM = 96 / 25.4;
 const MARGIN_MM = 12.7; // same 0.5 inch margin the printed documents use
@@ -74,6 +74,7 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
     }
     await waitForImages(d);
     if (opts.fit?.shrink) shrinkToFit(d, opts.fit.shrink);
+    alignTotals(d);
 
     const marginCss = MARGIN_MM * PX_PER_MM;
     // The letterhead (the frame's <thead>) and the items table's column headings print at the top of every page;
