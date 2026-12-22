@@ -49,52 +49,79 @@ export function shrinkToFit(d: Document, selector: string) {
 }
 
 /**
- * Lines the totals block (Subtotal … Balance) up under the items table's Qty → Amount columns: its left edge
- * sits on the Qty column's left line and its right edge on the table's right line. Works for every layout
- * (estimate / detail sheet `.charges`, tax invoice `.tt` / `.totals`, bill of supply `.bot`). Documents
- * without a Qty column (fee-only bills) keep their default width.
+ * Lines the totals block (Subtotal … Balance) up under the items table's last two columns, as if the table
+ * carried on below: the labels sit under Rate, the amounts under Amount, and every vertical line of the totals
+ * continues a line of the table above. When a label or amount would not fit, the Rate / Amount column is widened
+ * first. Works for every layout (estimate / detail sheet `.charges`, tax invoice `.tt` / `.totals`, bill of
+ * supply `.bot`). Documents without a Rate column (fee-only bills) keep their default layout.
  */
 export function alignTotals(d: Document) {
   const items = d.querySelector("table.items") as HTMLTableElement | null;
-  const qty = items ? Array.from(items.querySelectorAll("thead th")).find((th) => /^qty$/i.test((th.textContent || "").trim())) : null;
-  if (!items || !qty) return;
-  const ir = items.getBoundingClientRect();
-  const left = qty.getBoundingClientRect().left;
-  const w = Math.max(170, Math.round(ir.right - left)); // never too narrow for "GST @ 18.0%  ₹1,00,000.00"
-  const px = w + "px";
+  if (!items) return;
+  const ths = Array.from(items.querySelectorAll("thead th")) as HTMLElement[];
+  const rate = ths.find((th) => /^rate/i.test((th.textContent || "").trim()));
+  const amount = ths[ths.length - 1];
+  if (!rate || !amount || rate === amount) return;
 
-  const charges = d.querySelector("table.charges") as HTMLElement | null;
-  const bot = d.querySelector("table.bot td.acc") as HTMLElement | null;
-  const tt = d.querySelector("table.tt, table.totals") as HTMLElement | null;
+  const charges = d.querySelector("table.charges") as HTMLTableElement | null;
+  const acc = d.querySelector("table.bot td.acc") as HTMLElement | null;
+  const tt = d.querySelector("table.tt, table.totals") as HTMLTableElement | null;
+  const totals = charges || (acc ? (d.querySelector("table.bot table.tot") as HTMLTableElement | null) : null) || tt;
+  if (!totals) return;
+
+  // What the labels and the amounts need, measured at their natural width.
+  const cells = Array.from(totals.rows).map((r) => Array.from(r.cells) as HTMLElement[]);
+  for (const row of cells) for (const c of row) c.style.width = "auto";
+  totals.style.tableLayout = "auto";
+  const keep = { width: totals.style.width, flex: totals.style.flex };
+  totals.style.width = "max-content";
+  if (charges) totals.style.flex = "0 0 auto";
+  let needLabel = 0, needValue = 0;
+  for (const row of cells) {
+    if (row.length < 2) continue;
+    needLabel = Math.max(needLabel, Math.ceil(row[0].getBoundingClientRect().width));
+    needValue = Math.max(needValue, Math.ceil(row[row.length - 1].getBoundingClientRect().width));
+  }
+  totals.style.width = keep.width;
+  totals.style.flex = keep.flex;
+
+  // Widen Rate / Amount when they are narrower than the totals need (column widths win over cell widths).
+  const cols = Array.from(items.querySelectorAll(":scope > colgroup > col")) as HTMLElement[];
+  const widen = (th: HTMLElement, need: number) => {
+    if (th.getBoundingClientRect().width >= need) return;
+    const col = cols.length === ths.length ? cols[ths.indexOf(th)] : null;
+    if (col) col.style.width = need + "px";
+    th.style.width = need + "px";
+    th.style.minWidth = need + "px";
+  };
+  widen(rate, needLabel);
+  widen(amount, needValue);
+  if (items.classList.contains("fit")) shrinkToFit(d, "table.items.fit");
+
+  const ir = items.getBoundingClientRect();
+  const left = rate.getBoundingClientRect().left;
+  const labelW = Math.round(amount.getBoundingClientRect().left - left);
+  const w = Math.round(ir.right - left);
+  const px = w + "px";
   if (charges) {
     charges.style.width = px;
     charges.style.flex = `0 0 ${px}`;
-  } else if (bot) {
-    bot.style.width = Math.max(0, Math.round(ir.width - w)) + "px";
-  } else if (tt) {
+  } else if (acc) {
+    acc.style.width = Math.max(0, Math.round(left - ir.left)) + "px";
+  } else {
     // The grid that holds the totals (as a column, or inside a column): its right column becomes exactly w wide.
-    let el: HTMLElement | null = tt;
+    let el: HTMLElement | null = totals;
     while (el && el.parentElement && d.defaultView?.getComputedStyle(el.parentElement).display !== "grid") el = el.parentElement;
     const grid = el?.parentElement;
     if (grid && grid !== d.body) grid.style.gridTemplateColumns = `minmax(0,1fr) ${px}`;
   }
 
-  // The line between label and amount continues the items table's line in front of the Rate column
-  // (or the Amount column when there is no Rate), so the totals read as the table carried on below.
-  const totals = (charges || d.querySelector("table.bot table.tot") || tt) as HTMLTableElement | null;
-  const ths = Array.from(items.querySelectorAll("thead th"));
-  const split = ths.find((th) => /^rate/i.test((th.textContent || "").trim())) || ths[ths.length - 1];
-  if (!totals || !split) return;
-  const tr = totals.getBoundingClientRect();
-  const labelW = Math.round(split.getBoundingClientRect().left - tr.left);
-  if (labelW < 40 || labelW > tr.width - 60) return; // the amounts would not fit: keep the default split
+  // Label column = the Rate column, amount column = the Amount column.
   totals.querySelector("colgroup")?.remove();
   const cg = d.createElement("colgroup");
   cg.innerHTML = `<col style="width:${labelW}px"><col>`;
   totals.insertBefore(cg, totals.firstChild);
   totals.style.tableLayout = "fixed";
-  // Cell widths set in the stylesheet (e.g. "last cell 50%") would fight the columns: let the columns decide.
-  for (const row of Array.from(totals.rows)) for (const c of Array.from(row.cells)) c.style.width = "auto";
 }
 
 /**

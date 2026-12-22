@@ -89,9 +89,9 @@ const companyFor = (workType: unknown) => (isFeeWork(workType) ? COMPANY.ashwin 
 
 /** Bank account each issuer is paid into (same accounts as on the Tax Invoice / Bill of Supply). */
 const BANK = {
-  enterprises: "Account Name: ASHWIN ENTERPRISES<br>Bank: Shri Rajarshi Shahu Co-op Bank Ltd., Beed Bypass Road, Ch. Sambhajinagar<br>Account No.: 013002100000673<br>IFSC: CRUB0000014",
-  arnav: "Account Name: ARNAV GLASS SERVICES<br>Bank: HDFC Bank Ltd., Beed Bypass Road, Chh. Sambhajinagar<br>Account No.: 50200061793113<br>IFSC: HDFC0009426",
-  ashwin: "Account Name: Vikas Karbhrai Thokal<br>Bank: SBI, Satara Parisar Branch, Beed Bypass Road, Chh. Sambhajinagar<br>Account No.: 30705278225<br>IFSC: SBIN0021138",
+  enterprises: "Account Name: ASHWIN ENTERPRISES<br>Bank: Shri Rajarshi Shahu Co-op Bank Ltd., Beed Bypass Road,<br>Ch. Sambhajinagar<br>Account No.: 013002100000673<br>IFSC: CRUB0000014",
+  arnav: "Account Name: ARNAV GLASS SERVICES<br>Bank: HDFC Bank Ltd., Beed Bypass Road,<br>Chh. Sambhajinagar<br>Account No.: 50200061793113<br>IFSC: HDFC0009426",
+  ashwin: "Account Name: Vikas Karbhrai Thokal<br>Bank: SBI, Satara Parisar Branch, Beed Bypass Road,<br>Chh. Sambhajinagar<br>Account No.: 30705278225<br>IFSC: SBIN0021138",
 };
 const bankFor = (workType: unknown) => (isFeeWork(workType) ? BANK.ashwin : BANK.enterprises);
 
@@ -141,7 +141,7 @@ const FRAME_END = `</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>`;
 function metaBlock(pairs: [string, string][]) {
   return `<div class="qmeta">${pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join("")}</div>`;
 }
-const META_CSS = `.qmeta{display:grid;grid-template-columns:auto auto;column-gap:1.5mm;row-gap:1.2mm;justify-content:end;align-content:start;line-height:1.35;white-space:nowrap}.qmeta b{text-align:right}.qmeta span{text-align:left}`;
+const META_CSS = `.qmeta{display:grid;grid-template-columns:auto auto;column-gap:1.5mm;row-gap:1.2mm;justify-content:end;align-content:start;line-height:1.35;white-space:nowrap}.qmeta b{text-align:right}.qmeta span{text-align:right}`;
 
 /**
  * The plain "Simple" letterhead (the Detail Sheet look): logo on the left and a rule underneath. The document
@@ -164,7 +164,7 @@ const FOOT_MM = 14;
 const FOOT_FIT = { selector: ".pfoot", mm: FOOT_MM };
 /** The issuer's name, address, phone, e-mail and (when it has one) GSTIN, printed at the bottom of every page. */
 function pageFooter(co: Company) {
-  return `<div class="pfoot"><b>${esc(co.name)}</b> · ${esc(co.shop)}, ${esc(co.address)}<br>Phone: ${esc(co.phone)} · Email: ${esc(co.email)}${co.gstin ? ` · GSTIN: ${esc(co.gstin)}` : ""}</div>`;
+  return `<div class="pfoot">${esc(co.shop)}, ${esc(co.address)}<br>Phone: ${esc(co.phone)} · Email: ${esc(co.email)}${co.gstin ? ` · GSTIN: ${esc(co.gstin)}` : ""}</div>`;
 }
 /** Fixed elements print on every page; the frame's <tfoot> keeps the page content clear of it. */
 const FOOT_CSS = `.pfoot{position:fixed;left:12.7mm;right:12.7mm;bottom:12.7mm;height:${FOOT_MM - 3}mm;border-top:1px solid #999;padding-top:1.5mm;text-align:center;font-size:8.5px;line-height:1.45;color:#333;background:#fff}.pfoot b{color:#000}.frame>tfoot>tr>td{height:${12.7 + FOOT_MM}mm!important}`;
@@ -205,7 +205,12 @@ const blank = (v: unknown) => /^\s*(n\/?a|-+|—|none)?\s*$/i.test(String(v ?? "
  * when every line leaves them blank or "N/A", so the space goes to the columns that carry information.
  * The Total row adds up Qty, the billed quantity per unit (Sq.Ft., Rft., … — never added across units) and Amount.
  */
-function measuredTable(lines: EstimateLine[], size: { head: string; cell: (l: EstimateLine) => string; raw: (l: EstimateLine) => string }) {
+function measuredTable(
+  lines: EstimateLine[],
+  size: { head: string; cell: (l: EstimateLine) => string; raw: (l: EstimateLine) => string },
+  /** Columns never printed on this document (the estimate leaves out Material, Glass Type and Shade). */
+  omit: string[] = []
+) {
   type Col = { head: string; cls?: string; cell: (l: EstimateLine, i: number) => string; optional?: (l: EstimateLine) => unknown };
   const all: Col[] = [
     { head: "Sr.", cls: "c", cell: (_l, i) => String(i + 1) },
@@ -220,7 +225,7 @@ function measuredTable(lines: EstimateLine[], size: { head: string; cell: (l: Es
     { head: "Rate (₹)", cls: "num", cell: (l) => fmt(l.rate) },
     { head: "Amount (₹)", cls: "num", cell: (l) => fmt(l.amount) },
   ];
-  const cols = all.filter((c) => !c.optional || lines.some((l) => !blank(c.optional!(l))));
+  const cols = all.filter((c) => !omit.includes(c.head) && (!c.optional || lines.some((l) => !blank(c.optional!(l)))));
   const td = (c: Col, v: string) => `<td${c.cls ? ` class="${c.cls}"` : ""}>${v}</td>`;
   const head = cols.map((c) => `<th${c.cls ? ` class="${c.cls}"` : ""}>${c.head}</th>`).join("");
   const rows = lines.map((l, i) => `<tr>${cols.map((c) => td(c, c.cell(l, i))).join("")}</tr>`).join("");
@@ -346,7 +351,7 @@ export function printQuotationOrEstimate(
     : "";
   const fit = !quote && !fees; // measured estimate: columns size to their content, one line each
   const itemsTable = fit
-    ? measuredTable(lines as EstimateLine[], { head: "Size (ft)", cell: (l) => esc(sizeInFeet(l)), raw: (l) => sizeInFeet(l) })
+    ? measuredTable(lines as EstimateLine[], { head: "Size (ft)", cell: (l) => esc(sizeInFeet(l)), raw: (l) => sizeInFeet(l) }, ["Material", "Glass Type", "Shade"])
     : `<table class="it items"><colgroup>${colgroup}</colgroup><thead><tr>${head}</tr></thead><tbody>${rows}${fillerRow(cols)}</tbody>${closeRow(cols)}</table>`;
 
   const charges = quote ? null : chargesTable(d);
@@ -449,6 +454,8 @@ h2{font-size:18px;margin:0 0 2mm;color:var(--c-title);text-align:right}.cl{line-
 
 // ------------------------------------------------------------ GST tax invoice
 const hsnMoney = (n: number) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Half the GST rate, for the CGST / SGST headings: 18 → "9", 5 → "2.5". */
+const hsnHalf = (rate: number) => String(Math.round((Number(rate) || 0) * 50) / 100);
 type DivineCtx = {
   d: PrintDoc;
   co: { shop: string; address: string; phone: string; email: string };
@@ -541,8 +548,8 @@ ${META_CSS}
 ${metaBlock([["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))], ["Place of Supply:", "27-Maharashtra"]])}</div>
 <table class="items"><thead>${c.itemsHead}</thead><tbody>${c.rowsHtml}${c.filler}${c.itemsTotal}</tbody>${closeRow(c.fees ? 4 : 8)}</table>
 <div class="low"><div>
-${tg.hsn ? `<table class="tax"><tr><th>HSN</th><th>Taxable (₹)</th><th>GST %</th><th>GST (₹)</th></tr>${c.hsnRows}<tr><th>Total</th><th>${hsnMoney(c.taxable)}</th><th></th><th>${hsnMoney(c.tax)}</th></tr></table>` : ""}
-${tg.bank || tg.qr ? `<div class="blk"><h4>Pay To:</h4><div class="pay">${tg.qr && c.qr ? `<div class="qrw"><img src="${c.qr}" alt="UPI payment QR"><div>Scan to pay<br><b>${money(c.balance)}</b></div></div>` : ""}${tg.bank ? `<div>Bank: Shri Rajarshi Shahu Co-op Bank Ltd., Beed Bypass Road, Ch. Sambhajinagar<br>Account No.: 013002100000673<br>IFSC: CRUB0000014<br>Account Name: ASHWIN ENTERPRISES</div>` : ""}</div></div>` : ""}
+${tg.hsn ? `<table class="tax"><tr><th>HSN</th><th>Taxable (₹)</th><th>CGST @ ${hsnHalf(c.rate)}% (₹)</th><th>SGST @ ${hsnHalf(c.rate)}% (₹)</th><th>Total GST (₹)</th></tr>${c.hsnRows}<tr><th>Total</th><th>${hsnMoney(c.taxable)}</th><th>${hsnMoney(c.half)}</th><th>${hsnMoney(c.tax - c.half)}</th><th>${hsnMoney(c.tax)}</th></tr></table>` : ""}
+${tg.bank || tg.qr ? `<div class="blk"><h4>Pay To:</h4><div class="pay">${tg.qr && c.qr ? `<div class="qrw"><img src="${c.qr}" alt="UPI payment QR"><div>Scan to pay<br><b>${money(c.balance)}</b></div></div>` : ""}${tg.bank ? `<div>Bank: Shri Rajarshi Shahu Co-op Bank Ltd., Beed Bypass Road,<br>Ch. Sambhajinagar<br>Account No.: 013002100000673<br>IFSC: CRUB0000014<br>Account Name: ASHWIN ENTERPRISES</div>` : ""}</div></div>` : ""}
 ${tg.words ? `<div class="blk"><h4>In Words</h4>${amountInWords(c.total)}</div>` : ""}
 ${tg.terms ? `<div class="blk"><h4>Terms And Conditions</h4>Please pay within 3 days of the bill date.</div>` : ""}
 ${tg.signature ? `<div class="rs"><span>Receiver’s Signature</span></div>` : ""}
@@ -571,14 +578,14 @@ function simpleInvoiceHtml(c: DivineCtx) {
     (c.roundOff ? row("Round off", money(c.roundOff)) : "") +
     row("Total", money(c.total), "grand") +
     row("Advance", money(c.received)) +
-    row("Balance", money(c.balance), "grand");
+    row("Balance", money(c.balance));
   const css = `@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}:root{--fs:10px}
 body{font:var(--fs) ${FONT};color:#222;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 ${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${SIMPLE_HEAD_CSS}${FOOT_CSS}${ITEMS_CSS}
 .page{display:flex;flex-direction:column;min-height:240mm;width:100%}.spacer{flex:1 1 auto;min-height:0}
-h4{margin:0 0 1.5mm;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.5px;color:#666}
+h4{margin:0 0 1.5mm;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.5px;color:#222}
 .info{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10mm;align-items:start;margin:1mm 0 5mm}.info .bt{line-height:1.5}.info>div:first-child .bt>b:first-child{font-size:13px;color:#1B2A6B}
-.it td.d{padding-left:5px}.it tbody td:last-child{font-weight:bold}
+.it td.d{padding-left:5px}
 .low{display:grid;grid-template-columns:1fr 38%;column-gap:8mm;margin-top:5mm;break-inside:avoid;align-items:stretch}.low>div{display:flex;flex-direction:column}.low>div:last-child .sg,.low>div:first-child .rs{margin-top:auto}
 .blk{margin-bottom:3.5mm;line-height:1.5;font-size:9px}
 .pay{display:flex;gap:3mm;align-items:flex-start}.pay .qrw{flex:none;text-align:center;font-size:8px;line-height:1.25}.pay img{display:block;width:22mm;height:22mm;object-fit:contain;margin:0 auto 1px}.pay div{line-height:1.5}
@@ -586,20 +593,20 @@ h4{margin:0 0 1.5mm;font-size:9px;font-weight:bold;text-transform:uppercase;lett
 .tax{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 4.5mm}.tax th,.tax td{border:1px solid #777;font-size:8.5px;text-align:center;padding:3px 4px;line-height:1.2;white-space:nowrap}.tax th{background:#f3f4f7}
 .sg{margin-top:5mm;text-align:right;font-size:9px;break-inside:avoid}.sg b{font-size:10px}.sg .gap{height:9mm}.sg img{height:8mm;width:auto;vertical-align:middle;margin-left:3px}
 .thx{margin-top:5mm;text-align:center;font-weight:bold;font-size:9px}
-.rs{margin-top:4mm}.rs span{display:block;width:60%;border-top:1px solid #777;padding-top:2px;font-size:8.5px}`;
+.rs{margin-top:4mm;position:relative;top:5mm}.rs span{display:block;width:60%;border-top:1px solid #777;padding-top:2px;font-size:8.5px}.thx{margin-top:10mm}
+.tax tr:last-child th{font-weight:normal}`;
   const header = simpleHeader(brandLogo(d.workType, "lg", "enterprises"));
   const head = docHead("TAX INVOICE", [
     ["No.:", esc(d.no)],
     ["Date:", esc(fmtDate(d.date))],
-    ["Place of Supply:", "27-Maharashtra"],
   ]);
   // The site is already a line of Bill To, so there is no separate Site Details column.
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(docTitle(d.client, d.no))}</title><style>${css}</style></head><body>${frameStart(header)}<div class="page">
 <div class="info"><div><h4>Bill To</h4><div class="bt">${c.billTo}</div></div>${head}</div>
 <table class="it items"><thead>${c.itemsHead}</thead><tbody>${c.rowsHtml}${c.filler}${c.itemsTotal}</tbody>${closeRow(c.fees ? 4 : 8)}</table>
 <div class="low"><div>
-${tg.hsn ? `<table class="tax"><tr><th>HSN</th><th>Taxable (₹)</th><th>GST %</th><th>GST (₹)</th></tr>${c.hsnRows}<tr><th>Total</th><th>${hsnMoney(c.taxable)}</th><th></th><th>${hsnMoney(c.tax)}</th></tr></table>` : ""}
-${tg.bank || tg.qr ? `<div class="blk"><h4>Pay To</h4><div class="pay">${tg.qr && c.qr ? `<div class="qrw"><img src="${c.qr}" alt="UPI payment QR"><div>Scan to pay<br><b>${money(c.balance)}</b></div></div>` : ""}${tg.bank ? `<div>${BANK.enterprises}</div>` : ""}</div></div>` : ""}
+${tg.hsn ? `<table class="tax"><tr><th>HSN</th><th>Taxable (₹)</th><th>CGST @ ${hsnHalf(c.rate)}% (₹)</th><th>SGST @ ${hsnHalf(c.rate)}% (₹)</th><th>Total GST (₹)</th></tr>${c.hsnRows}<tr><th>Total</th><th>${hsnMoney(c.taxable)}</th><th>${hsnMoney(c.half)}</th><th>${hsnMoney(c.tax - c.half)}</th><th>${hsnMoney(c.tax)}</th></tr></table>` : ""}
+${tg.bank || tg.qr ? `<div class="blk"><h4>Pay To</h4><div class="pay">${tg.qr && c.qr ? `<div class="qrw"><img src="${c.qr}" alt="UPI payment QR"><div>Scan to pay<br>${money(c.balance)}</div></div>` : ""}${tg.bank ? `<div>${BANK.enterprises}</div>` : ""}</div></div>` : ""}
 ${tg.words ? `<div class="blk"><h4>In Words</h4>${amountInWords(c.total)}</div>` : ""}
 ${tg.terms ? `<div class="blk"><h4>Terms &amp; Conditions</h4>Please pay within 3 days of the bill date.</div>` : ""}
 ${tg.signature ? `<div class="rs"><span>Receiver’s Signature</span></div>` : ""}
@@ -675,7 +682,8 @@ export function buildTaxInvoice(d: PrintDoc, saved: EstimateLine[], party: Print
       const g = last ? r2(leftTax) : r2(tax * share);
       leftTaxable -= t;
       leftTax -= g;
-      return `<tr><td>${esc(code)}</td><td>${inr(t)}</td><td>${rate.toFixed(1)}%</td><td>${inr(g)}</td></tr>`;
+      const cg = r2(g / 2);
+      return `<tr><td>${esc(code)}</td><td>${inr(t)}</td><td>${inr(cg)}</td><td>${inr(r2(g - cg))}</td><td>${inr(g)}</td></tr>`;
     })
     .join("");
 
@@ -693,7 +701,7 @@ export function buildTaxInvoice(d: PrintDoc, saved: EstimateLine[], party: Print
     return { html, title: docTitle(d.client, d.no), opts: { widthMm: 210, fit: PIN_PAGE } as PrintOptions };
   }
 
-  const html = `<!doctype html><html><head><title>${esc(docTitle(d.client, d.no))}</title><style>@page{size:A4 portrait;margin:0}.frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}${PAGE_HEAD_CSS}*{box-sizing:border-box}body{font:10px ${FONT};color:#222;margin:0}.page{display:flex;flex-direction:column;min-height:260mm}.spacer{flex:1 1 auto;min-height:0}.page{width:100%;margin:auto}.title{text-align:center;font-weight:bold;font-size:15px;border:1px solid #444;padding:4px;margin-bottom:5px}.head,.bill,.items,.taxbox,.terms{width:100%;border-collapse:collapse}.head td,.bill td,.items td,.items th,.taxbox td,.taxbox th,.terms td{border:1px solid #555;padding:4px;vertical-align:middle;text-align:center}.head td,.bill td{text-align:left}.head td.meta{text-align:center;vertical-align:middle}.metab{display:inline-block;text-align:left}.head td[style*="center"]{text-align:center}.terms td:first-child{text-align:left}.head .logo{width:135px;height:auto;max-height:75px;object-fit:contain}.head .logo.sq{width:auto;height:80px;max-height:80px}.company{line-height:1.5;padding:4px 12px}.company .caddr{width:80%;min-width:230px;margin-bottom:2px}.head td.co{padding:6px 8px}.meta{line-height:1.7}.bill{margin-top:0}.billtitle{font-weight:bold}.items{margin-top:5mm;table-layout:fixed}.items th{background:#f1f3f8;font-size:9px}.items .c{text-align:center}.items td{padding:3px 3px;overflow-wrap:anywhere}.items .r{text-align:center}.items{border:1px solid #555}.items tbody td{border-top:0;border-bottom:0}.items tr.fill td{padding:0;border-top:0;border-bottom:0}.items tbody tr.tot td{border-top:1px solid #555;border-bottom:1px solid #555}.items thead{display:table-header-group}.items tr{break-inside:avoid}.items tr.fill{break-inside:auto}.num{text-align:center;white-space:nowrap}.summary{margin-top:12px;display:grid;grid-template-columns:1fr 38%;column-gap:14px;align-items:start}.taxbox{margin-top:14px}.taxbox th{background:#f1f3f8}.taxbox td,.taxbox th{font-size:8.5px;text-align:center;vertical-align:middle;padding:3px 4px;line-height:1.2;white-space:nowrap}.taxbox{table-layout:fixed}.totals{width:100%;border-collapse:collapse;table-layout:fixed}.totals td:last-child{width:50%}.totals td{border:1px solid #555;padding:5px 6px}.totals td:last-child{text-align:right;white-space:nowrap}.grand{font-size:13px;font-weight:bold;border-top:2px solid #333!important}.words{font-size:9px;font-weight:bold}.terms{margin-top:3px}.terms td{line-height:1.2;padding:5px}.preterms{margin-top:auto;padding-top:5px}.preterms .words{margin:3px 0 5px;line-height:1.35}.signspace{height:25px;line-height:12px}.bottom{display:grid;grid-template-columns:1fr 1fr;page-break-inside:avoid;gap:8px;margin-top:5px}.bank,.sign{border:0;border-top:1px solid #777;padding:5px 2px;min-height:74px}.bank{line-height:1.5}.bankrow{display:flex;gap:6px;align-items:center}.bankrow div{font-size:8px;line-height:1.35}.qr{width:64px;height:64px;object-fit:contain}.sign{display:flex;flex-direction:column;justify-content:space-between;font-weight:normal;min-width:0}.auth{text-align:right;margin-top:0;font-weight:normal;font-size:9px}.thanks{text-align:center;font-weight:bold;border-top:1px solid #555;padding:5px;margin-top:0}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.page{break-inside:avoid}.bottom,.terms,.summary,.sign{break-inside:avoid}}</style></head><body>${frameStart(`<div class="title">TAX INVOICE</div><table class="head"><tr><td style="width:24%;text-align:center">${brandLogo(d.workType, "logo", "enterprises")}</td><td class="co" style="width:46%"><div class="company"><div class="caddr">${esc(co.shop)}, ${esc(co.address)}</div>Phone: ${esc(co.phone)}<br>Email: ${esc(co.email)}<br><b>GSTIN: ${GSTIN}</b></div></td><td class="meta"><div class="metab"><b>No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}<br><b>Place of Supply:</b> 27-Maharashtra</div></td></tr></table>`)}<div class="page"><table class="bill"><tr><td><div class="billtitle">Bill To:</div>${billTo}</td></tr></table><table class="items"><thead>${itemsHead}</thead><tbody>${rowsHtml}${filler}${itemsTotal}</tbody>${closeRow(cols)}</table><div class="summary">${tg.hsn ? `<table class="taxbox"><tr><th>HSN Code</th><th>Taxable (₹)</th><th>GST %</th><th>GST (₹)</th></tr>${hsnRows}<tr><th>Total</th><th>${hsnMoney(taxable)}</th><th></th><th>${hsnMoney(tax)}</th></tr></table>` : "<div></div>"}<table class="totals"><tr><td>Sub Total</td><td>${money(d.subtotal)}</td></tr>${Number(d.discount || 0) ? `<tr><td>Discount</td><td>− ${money(d.discount)}</td></tr>` : ""}${Number(d.hamali || 0) ? `<tr><td>Hamali</td><td>${money(d.hamali)}</td></tr>` : ""}${Number(d.transport || 0) ? `<tr><td>Transport</td><td>${money(d.transport)}</td></tr>` : ""}<tr><td>Taxable</td><td>${money(taxable)}</td></tr><tr><td>GST @ ${rate.toFixed(1)}%</td><td>${money(tax)}</td></tr>${roundOff ? `<tr><td>Round Off</td><td>${money(roundOff)}</td></tr>` : ""}<tr class="grand"><td>Total</td><td>${money(total)}</td></tr><tr><td>Advance Received</td><td>${money(received)}</td></tr><tr><td><b>Balance</b></td><td><b>${money(balance)}</b></td></tr></table></div><div class="preterms">${tg.words ? `<div class="words"><b>In Words:</b><br>${amountInWords(total)}</div>` : ""}${tg.terms || tg.signature ? `<table class="terms"><tr>${tg.terms ? `<td style="width:58%"><b>Terms & Conditions:</b><br>Please pay within 3 days of the bill date.</td>` : ""}${tg.signature ? `<td style="width:42%;vertical-align:middle;text-align:center"><b>Receiver’s Signature:</b><br><br>____________________________</td>` : ""}</tr></table>` : ""}</div><div class="bottom">${tg.bank || tg.qr ? `<div class="bank"><b>Pay To:</b><div class="bankrow">${tg.qr && qr ? `<img class="qr" src="${qr}" alt="UPI payment QR">` : ""}<div>${tg.bank ? `Bank: Shri Rajarshi Shahu Co-op Bank Ltd., Beed Bypass Road, Ch. Sambhajinagar<br>Account No.: 013002100000673<br>IFSC: CRUB0000014<br>Account Name: ASHWIN ENTERPRISES<br>` : ""}${tg.qr && qr ? `<b>Scan to pay balance: ${money(balance)}</b>` : ""}</div></div></div>` : "<div></div>"}${tg.signature ? `<div class="sign"><div style="text-align:right;margin-top:auto"><div style="font-weight:bold">For ASHWIN ENTERPRISES</div><div class="signspace">&nbsp;<br>&nbsp;</div><div class="auth">Authorised Signatory</div></div></div>` : "<div></div>"}</div>${tg.thanks ? `<div class="thanks">THANK YOU FOR DOING BUSINESS WITH US!</div>` : ""}</div>${FRAME_END}</body></html>`;
+  const html = `<!doctype html><html><head><title>${esc(docTitle(d.client, d.no))}</title><style>@page{size:A4 portrait;margin:0}.frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}${PAGE_HEAD_CSS}*{box-sizing:border-box}body{font:10px ${FONT};color:#222;margin:0}.page{display:flex;flex-direction:column;min-height:260mm}.spacer{flex:1 1 auto;min-height:0}.page{width:100%;margin:auto}.title{text-align:center;font-weight:bold;font-size:15px;border:1px solid #444;padding:4px;margin-bottom:5px}.head,.bill,.items,.taxbox,.terms{width:100%;border-collapse:collapse}.head td,.bill td,.items td,.items th,.taxbox td,.taxbox th,.terms td{border:1px solid #555;padding:4px;vertical-align:middle;text-align:center}.head td,.bill td{text-align:left}.head td.meta{text-align:center;vertical-align:middle}.metab{display:inline-block;text-align:left}.head td[style*="center"]{text-align:center}.terms td:first-child{text-align:left}.head .logo{width:135px;height:auto;max-height:75px;object-fit:contain}.head .logo.sq{width:auto;height:80px;max-height:80px}.company{line-height:1.5;padding:4px 12px}.company .caddr{width:80%;min-width:230px;margin-bottom:2px}.head td.co{padding:6px 8px}.meta{line-height:1.7}.bill{margin-top:0}.billtitle{font-weight:bold}.items{margin-top:5mm;table-layout:fixed}.items th{background:#f1f3f8;font-size:9px}.items .c{text-align:center}.items td{padding:3px 3px;overflow-wrap:anywhere}.items .r{text-align:center}.items{border:1px solid #555}.items tbody td{border-top:0;border-bottom:0}.items tr.fill td{padding:0;border-top:0;border-bottom:0}.items tbody tr.tot td{border-top:1px solid #555;border-bottom:1px solid #555}.items thead{display:table-header-group}.items tr{break-inside:avoid}.items tr.fill{break-inside:auto}.num{text-align:center;white-space:nowrap}.summary{margin-top:12px;display:grid;grid-template-columns:1fr 38%;column-gap:14px;align-items:start}.taxbox{margin-top:14px}.taxbox th{background:#f1f3f8}.taxbox td,.taxbox th{font-size:8.5px;text-align:center;vertical-align:middle;padding:3px 4px;line-height:1.2;white-space:nowrap}.taxbox{table-layout:fixed}.totals{width:100%;border-collapse:collapse;table-layout:fixed}.totals td:last-child{width:50%}.totals td{border:1px solid #555;padding:5px 6px}.totals td:last-child{text-align:right;white-space:nowrap}.grand{font-size:13px;font-weight:bold;border-top:2px solid #333!important}.words{font-size:9px;font-weight:bold}.terms{margin-top:3px}.terms td{line-height:1.2;padding:5px}.preterms{margin-top:auto;padding-top:5px}.preterms .words{margin:3px 0 5px;line-height:1.35}.signspace{height:25px;line-height:12px}.bottom{display:grid;grid-template-columns:1fr 1fr;page-break-inside:avoid;gap:8px;margin-top:5px}.bank,.sign{border:0;border-top:1px solid #777;padding:5px 2px;min-height:74px}.bank{line-height:1.5}.bankrow{display:flex;gap:6px;align-items:center}.bankrow div{font-size:8px;line-height:1.35}.qr{width:64px;height:64px;object-fit:contain}.sign{display:flex;flex-direction:column;justify-content:space-between;font-weight:normal;min-width:0}.auth{text-align:right;margin-top:0;font-weight:normal;font-size:9px}.thanks{text-align:center;font-weight:bold;border-top:1px solid #555;padding:5px;margin-top:0}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.page{break-inside:avoid}.bottom,.terms,.summary,.sign{break-inside:avoid}}</style></head><body>${frameStart(`<div class="title">TAX INVOICE</div><table class="head"><tr><td style="width:24%;text-align:center">${brandLogo(d.workType, "logo", "enterprises")}</td><td class="co" style="width:46%"><div class="company"><div class="caddr">${esc(co.shop)}, ${esc(co.address)}</div>Phone: ${esc(co.phone)}<br>Email: ${esc(co.email)}<br><b>GSTIN: ${GSTIN}</b></div></td><td class="meta"><div class="metab"><b>No.:</b> ${esc(d.no)}<br><b>Date:</b> ${esc(fmtDate(d.date))}<br><b>Place of Supply:</b> 27-Maharashtra</div></td></tr></table>`)}<div class="page"><table class="bill"><tr><td><div class="billtitle">Bill To:</div>${billTo}</td></tr></table><table class="items"><thead>${itemsHead}</thead><tbody>${rowsHtml}${filler}${itemsTotal}</tbody>${closeRow(cols)}</table><div class="summary">${tg.hsn ? `<table class="taxbox"><tr><th>HSN Code</th><th>Taxable (₹)</th><th>CGST @ ${hsnHalf(rate)}% (₹)</th><th>SGST @ ${hsnHalf(rate)}% (₹)</th><th>Total GST (₹)</th></tr>${hsnRows}<tr><th>Total</th><th>${hsnMoney(taxable)}</th><th>${hsnMoney(half)}</th><th>${hsnMoney(tax - half)}</th><th>${hsnMoney(tax)}</th></tr></table>` : "<div></div>"}<table class="totals"><tr><td>Sub Total</td><td>${money(d.subtotal)}</td></tr>${Number(d.discount || 0) ? `<tr><td>Discount</td><td>− ${money(d.discount)}</td></tr>` : ""}${Number(d.hamali || 0) ? `<tr><td>Hamali</td><td>${money(d.hamali)}</td></tr>` : ""}${Number(d.transport || 0) ? `<tr><td>Transport</td><td>${money(d.transport)}</td></tr>` : ""}<tr><td>Taxable</td><td>${money(taxable)}</td></tr><tr><td>GST @ ${rate.toFixed(1)}%</td><td>${money(tax)}</td></tr>${roundOff ? `<tr><td>Round Off</td><td>${money(roundOff)}</td></tr>` : ""}<tr class="grand"><td>Total</td><td>${money(total)}</td></tr><tr><td>Advance Received</td><td>${money(received)}</td></tr><tr><td><b>Balance</b></td><td><b>${money(balance)}</b></td></tr></table></div><div class="preterms">${tg.words ? `<div class="words"><b>In Words:</b><br>${amountInWords(total)}</div>` : ""}${tg.terms || tg.signature ? `<table class="terms"><tr>${tg.terms ? `<td style="width:58%"><b>Terms & Conditions:</b><br>Please pay within 3 days of the bill date.</td>` : ""}${tg.signature ? `<td style="width:42%;vertical-align:middle;text-align:center"><b>Receiver’s Signature:</b><br><br>____________________________</td>` : ""}</tr></table>` : ""}</div><div class="bottom">${tg.bank || tg.qr ? `<div class="bank"><b>Pay To:</b><div class="bankrow">${tg.qr && qr ? `<img class="qr" src="${qr}" alt="UPI payment QR">` : ""}<div>${tg.bank ? `Bank: Shri Rajarshi Shahu Co-op Bank Ltd., Beed Bypass Road,<br>Ch. Sambhajinagar<br>Account No.: 013002100000673<br>IFSC: CRUB0000014<br>Account Name: ASHWIN ENTERPRISES<br>` : ""}${tg.qr && qr ? `<b>Scan to pay balance: ${money(balance)}</b>` : ""}</div></div></div>` : "<div></div>"}${tg.signature ? `<div class="sign"><div style="text-align:right;margin-top:auto"><div style="font-weight:bold">For ASHWIN ENTERPRISES</div><div class="signspace">&nbsp;<br>&nbsp;</div><div class="auth">Authorised Signatory</div></div></div>` : "<div></div>"}</div>${tg.thanks ? `<div class="thanks">THANK YOU FOR DOING BUSINESS WITH US!</div>` : ""}</div>${FRAME_END}</body></html>`;
   return { html, title: docTitle(d.client, d.no), opts: { widthMm: 210, fit: PIN_PAGE } as PrintOptions };
 }
 
@@ -754,8 +762,8 @@ export function buildBillOfSupply(d: PrintDoc, saved: EstimateLine[], party?: Pr
     ? `<img class="sq" width="480" height="267" src="${civilLogoUrl()}">`
     : `<img width="491" height="164" src="${arnavLogoUrl()}">`;
   const account = civil
-    ? "Account Name:- Vikas Karbhrai Thokal<br>Bank Name:- SBI, Satara Parisar Branch, Beed Bypass Road, Chh. Sambhajinagar.<br>Account No.:- 30705278225<br>IFSC Code:- SBIN0021138"
-    : "Account Name:- ARNAV GLASS SERVICES<br>Bank Name:- HDFC Bank Ltd., Beed Bypass Road, Chh. Sambhajinagar.<br>Account No.:- 50200061793113<br>IFSC Code:- HDFC0009426";
+    ? "Account Name:- Vikas Karbhrai Thokal<br>Bank Name:- SBI, Satara Parisar Branch, Beed Bypass Road,<br>Chh. Sambhajinagar.<br>Account No.:- 30705278225<br>IFSC Code:- SBIN0021138"
+    : "Account Name:- ARNAV GLASS SERVICES<br>Bank Name:- HDFC Bank Ltd., Beed Bypass Road,<br>Chh. Sambhajinagar.<br>Account No.:- 50200061793113<br>IFSC Code:- HDFC0009426";
   const qrUrl = balanceQr(civil ? UPI.ashwin : UPI.arnav, bal, "Bill " + d.no);
   const mobile = String(d.clientMobile || party?.phone || "").trim();
   const address = String(d.clientAddress || party?.address || "").trim();
