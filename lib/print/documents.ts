@@ -316,6 +316,9 @@ const DIVINE_QUOTE_CSS = `.dvq .qrow{display:flex;justify-content:space-between;
 .ise .charges td,.ise .summary .words{border-color:#888}.ise .charges .grand td{background:var(--ac);color:#fff}.ise .address{margin-top:6px}
 .ise .dvg{font-size:9px}.ise .dvo{font-size:9px}`;
 
+/** Height of the quotation's pinned footer (terms, signatures, thank-you), room for a real signature included. */
+const QUOTE_FOOT_MM = 77;
+
 export function printQuotationOrEstimate(
   kind: "quotation" | "estimate",
   d: PrintDoc,
@@ -376,7 +379,7 @@ export function printQuotationOrEstimate(
   const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:10px;--ink:#333;--c-title:#000;--c-client:#1B2A6B;--c-co:#000}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
 .page{min-height:264mm;display:flex;flex-direction:column}.isq .page{min-height:0}.ise .page{min-height:264mm}.ise .top{margin:0 0 6px}
 .hd2{width:100%;border-collapse:collapse;margin-bottom:6px}.hd2 td{border:1px solid #555;padding:4px 8px;vertical-align:middle}.hd2 .lg{width:20%;text-align:center}.hd2 .co{line-height:1.45}.hd2 .co .fn{font-size:1.3em;font-weight:bold;color:var(--c-title)}.hd2 .mt{width:24%;line-height:1.7;white-space:nowrap}.dtitle{font-weight:bold;font-size:1.6em;letter-spacing:.5px;text-decoration:underline;margin-bottom:2px;color:var(--c-title)}.hlogo{width:120px;height:auto;max-height:60px;object-fit:contain}.hlogo.sq{width:auto;height:66px;max-height:66px}
-.ise .to{line-height:1.45}.ise .signgap{height:30px}
+.ise .to{line-height:1.45}.ise .signgap{height:30px}.isq .signgap{height:56px}
 ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0 8px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;margin:3mm 0 12px}.logo{width:140px;height:auto;object-fit:contain;margin-top:5mm}.logo.sq{width:auto;height:96px;margin-top:2mm}
 .meta{text-align:right;line-height:1.7}.isq .meta h2{font-size:16px}.isq .meta b{min-width:30px}.meta b{display:inline-block;min-width:66px;text-align:left}.meta h2{font-size:21px;margin:0 0 5px;text-decoration:underline;color:var(--c-title)}
@@ -386,10 +389,10 @@ ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0
 .esign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px}.receiver{white-space:nowrap}
 .forco{text-align:right;line-height:13px}.forco b{color:var(--c-co)}.forlogo{height:28px;width:auto;vertical-align:middle;margin-left:3px}.forlogo.sq{height:40px}.signgap{height:40px}
 .address{text-align:center;border-top:1px solid #777;padding-top:5px;margin-top:8px;line-height:1.4}
-.bottom{display:flex;flex-direction:column}.isq .frame>tfoot>tr>td{height:68mm}.isq .bottom{position:fixed;left:12.7mm;right:12.7mm;bottom:12.7mm;background:#fff}
+.bottom{display:flex;flex-direction:column}.isq .frame>tfoot>tr>td{height:${QUOTE_FOOT_MM}mm}.isq .bottom{position:fixed;left:12.7mm;right:12.7mm;bottom:12.7mm;background:#fff}
 .quoteFooterTerms{position:relative}.quoteFooterTerms .forco{position:absolute;right:0;top:0}.terms-heading{display:inline-block;padding-bottom:2px;border-bottom:1px solid #888;margin:0 0 5px;font-size:13px}.terms{font-size:10px;line-height:1.35}
-.quoteSignatures{margin-top:6px;min-height:30px;display:flex;align-items:flex-end}.thankyou{text-align:center;margin:6px 0 7px;font-weight:600}
-${divine ? DIVINE_QUOTE_CSS : ""}${simple ? `${SIMPLE_HEAD_CSS}${FOOT_CSS}.isq .bottom{bottom:${12.7 + FOOT_MM}mm}.isq .frame>tfoot>tr>td{height:${68 + FOOT_MM}mm!important}` : ""}@media print{.tail,.bottom,.summary{break-inside:avoid}}</style></head><body class="${quote ? "isq" : "ise"}${divine ? " dvq" : ""}">${frameStart(
+.quoteSignatures{margin-top:6px;min-height:62px;display:flex;align-items:flex-end}.thankyou{text-align:center;margin:6px 0 7px;font-weight:600}
+${divine ? DIVINE_QUOTE_CSS : ""}${simple ? `${SIMPLE_HEAD_CSS}${FOOT_CSS}.isq .bottom{bottom:${12.7 + FOOT_MM}mm}.isq .frame>tfoot>tr>td{height:${QUOTE_FOOT_MM + FOOT_MM}mm!important}` : ""}@media print{.tail,.bottom,.summary{break-inside:avoid}}</style></head><body class="${quote ? "isq" : "ise"}${divine ? " dvq" : ""}">${frameStart(
     divine
       ? divineHeaderHtml(co, d.workType, quote ? "Quotation" : "Estimate")
       : simple
@@ -402,11 +405,11 @@ ${divine ? DIVINE_QUOTE_CSS : ""}${simple ? `${SIMPLE_HEAD_CSS}${FOOT_CSS}.isq .
       ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${docHead(docName, [[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
       : `<div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>`
   }${quote ? `<p class="intro">With reference to your requirement, we are pleased to submit our quotation for the proposed work at the above-mentioned site. This quotation includes supply and installation with all necessary materials as per the agreed terms.</p>` : ""}${itemsTable}${estimateBottom}</div>${FRAME_END}${quote ? `<div class="bottom"><div class="quoteFooterTerms">${quoteTerms(d.terms)}${sign}</div><div class="quoteSignatures"><div class="receiver">Receiver’s Signature: __________________________</div></div><div class="thankyou">Thank you for your business. We look forward to working with you.</div>${footer}</div>` : ""}${simple ? pageFooter(co) : ""}</body></html>`;
-  // Quotation: its fixed footer takes 68 mm of every page; estimate: the footer is part of the page flow.
+  // Quotation: its fixed footer takes QUOTE_FOOT_MM of every page; estimate: the footer is part of the page flow.
   printHtmlInFrame(html, {
     title,
     widthMm: 210,
-    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - 68 : 297 - 25.4, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210, shrink: quote ? undefined : ".it.fit" },
+    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - QUOTE_FOOT_MM : 297 - 25.4, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210, shrink: quote ? undefined : ".it.fit" },
   });
 }
 

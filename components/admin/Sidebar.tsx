@@ -135,7 +135,7 @@ export default function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="hidden md:flex md:flex-col w-64 shrink-0 border-r border-[var(--border)] bg-white h-screen sticky top-0">
+    <aside className="admin-sidebar hidden md:flex md:flex-col w-64 shrink-0 border-r border-[var(--border)] bg-white h-screen sticky top-0">
       <div className="h-16 flex items-center px-5 border-b border-[var(--border)]">
         <Link href="/admin" className="flex items-center">
           <Logo className="h-12 w-auto" />

@@ -26,6 +26,12 @@ export default async function DashboardLayout({
 
   return (
     <div className="flex min-h-screen">
+      {/* Before paint: restore the hidden sidebar so the page does not jump (see SidebarToggle). */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `try{if(localStorage.getItem("admin-sidebar")==="collapsed")document.documentElement.dataset.sidebar="collapsed"}catch(e){}`,
+        }}
+      />
       <PrintThemeProvider theme={printTheme} />
       <Suspense fallback={null}>
         <NavProgress />
@@ -36,7 +42,7 @@ export default async function DashboardLayout({
           fyLabel={activeFy?.label ?? "No financial year set"}
           userEmail={data.session?.user.email ?? "Admin"}
         />
-        <main className="flex-1 p-4 md:p-6 max-w-[1400px] w-full mx-auto">{children}</main>
+        <main className="admin-main flex-1 p-4 md:p-6 max-w-[1400px] w-full mx-auto">{children}</main>
       </div>
     </div>
   );

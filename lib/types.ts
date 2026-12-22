@@ -81,6 +81,8 @@ export type ClientPayment = {
   note: string | null;
   payment_mode?: PaymentMode | null;
   is_refund?: boolean;
+  /** The bill (Work / Due entry) this payment was received against; null = general payment / advance. */
+  client_work_id?: string | null;
   created_at: string;
 };
 

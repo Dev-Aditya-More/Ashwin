@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { AmountWithBalance, PaymentModeSelect, ProjectSelect } from "@/components/admin/dialogs/shared";
+import { AmountWithBalance, BillLinkSelect, PaymentModeSelect, ProjectSelect, type BillOption } from "@/components/admin/dialogs/shared";
 import {
   createClientRecord,
   updateClientRecord,
@@ -210,11 +210,14 @@ export function AddClientPaymentDialog({
   clientId,
   projects,
   balance = 0,
+  bills = [],
 }: {
   clientId: string;
   projects: ProjectOption[];
   /** Work billed minus payments so far, shown in a popup on the amount field. */
   balance?: number;
+  /** The client's bills, to record the payment against one of them. */
+  bills?: BillOption[];
 }) {
   return (
     <FormDialog
@@ -234,6 +237,7 @@ export function AddClientPaymentDialog({
           <Input id="payment_date" name="payment_date" type="date" defaultValue={today()} max={endOfCurrentMonth()} />
         </div>
       </div>
+      <BillLinkSelect bills={bills} />
       <ProjectSelect projects={projects} />
       <PaymentModeSelect />
       <div className="space-y-1.5">
@@ -248,12 +252,14 @@ export function EditClientPaymentDialog({
   payment,
   clientId,
   projects,
+  bills = [],
   open,
   onOpenChange,
 }: {
   payment: ClientPayment;
   clientId: string;
   projects: ProjectOption[];
+  bills?: BillOption[];
   /** Open it from outside (e.g. a row's ⋮ menu) instead of its own pencil button. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -288,6 +294,7 @@ export function EditClientPaymentDialog({
           <Input id="payment_date" name="payment_date" type="date" defaultValue={payment.payment_date} max={endOfCurrentMonth()} />
         </div>
       </div>
+      <BillLinkSelect bills={bills} defaultValue={payment.client_work_id ?? ""} />
       <ProjectSelect projects={projects} defaultValue={payment.project_id ?? ""} />
       <PaymentModeSelect defaultValue={payment.payment_mode ?? ""} />
       <div className="space-y-1.5">

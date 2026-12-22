@@ -85,6 +85,8 @@ create table if not exists client_payments (
   created_at timestamptz not null default now(),
   created_by text
 );
+-- Optional: the bill (Work / Due entry) this payment was received against (migration 0015).
+alter table client_payments add column if not exists client_work_id uuid references client_work(id) on delete set null;
 
 -- ============================================================
 -- 5. LABOUR WORK & PAYMENTS

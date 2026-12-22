@@ -1,6 +1,7 @@
 import { CalendarDays, LogOut } from "lucide-react";
 import Link from "next/link";
 import MobileSidebar from "./MobileSidebar";
+import { SidebarToggle } from "./SidebarToggle";
 import { GlobalSearch } from "./GlobalSearch";
 import { MobileSearch } from "./MobileSearch";
 import {
@@ -31,6 +32,7 @@ export default function Topbar({
   return (
     <header className="relative sticky top-0 z-20 h-16 border-b border-[var(--border)] bg-white/90 backdrop-blur-sm flex items-center gap-3 px-4 md:px-6">
       <MobileSidebar />
+      <SidebarToggle />
 
       <div className="hidden sm:flex items-center gap-2 flex-1 min-w-0 max-w-md">
         <GlobalSearch />

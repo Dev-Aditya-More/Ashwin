@@ -80,6 +80,29 @@ export function hsnFor(l: Pick<EstimateLine, "hsn" | "productType" | "materialTy
 
 export type QuoteLine = { name: string; unit: string; rate: number };
 
+/**
+ * Values typed over the worked-out ones on an item (the estimate form's Height / Length in feet, Size,
+ * Billed quantity and Amount). Anything left out is calculated as usual.
+ */
+export type ManualFields = { heightFt?: number; lengthFt?: number; size?: string; sqft?: number; amount?: number };
+export const MANUAL_KEYS = ["heightFt", "lengthFt", "size", "sqft", "amount"] as const;
+export type ManualKey = (typeof MANUAL_KEYS)[number];
+/** The same overrides while being typed in the form: a key that is present but empty means "being retyped". */
+export type ManualInput = { [K in ManualKey]?: string | number };
+
+/** Only the overrides that hold a usable value (numbers ≥ 0, non-empty size); undefined when there are none. */
+export function cleanManual(m: ManualInput | undefined | null): ManualFields | undefined {
+  if (!m || typeof m !== "object") return undefined;
+  const out: ManualFields = {};
+  for (const k of ["heightFt", "lengthFt", "sqft", "amount"] as const) {
+    const v = m[k];
+    if (v !== undefined && v !== null && String(v) !== "" && Number.isFinite(Number(v)) && Number(v) >= 0) out[k] = Number(v);
+  }
+  const size = String(m.size ?? "").trim();
+  if (size) out.size = size;
+  return Object.keys(out).length ? out : undefined;
+}
+
 export type EstimateLine = {
   productType: string;
   sheetType: string;
@@ -107,6 +130,10 @@ export type EstimateLine = {
   lumpSum?: boolean;
   /** Optional remark for a Glass & Aluminium item (e.g. "with mosquito net"); printed under its description. */
   note?: string;
+  /** Values typed over the calculated ones (see ManualFields); kept so the item reopens exactly as entered. */
+  manual?: ManualFields;
+  /** Size typed by hand (manual.size), printed instead of `height × length`. */
+  sizeText?: string;
 };
 
 /** Raw line as typed in the form (dimensions are free text such as "45 1/8"). */
@@ -126,6 +153,8 @@ export type EstimateLineInput = {
   lumpSum?: boolean;
   /** Optional remark for this item. */
   note?: string;
+  /** Values typed over the calculated Height / Length (ft), Size, Billed quantity and Amount. */
+  manual?: ManualInput;
 };
 
 /**
@@ -180,12 +209,15 @@ export function calcEstimateLine(l: EstimateLineInput): EstimateLine {
       qty: qty || 1, unit: l.unit || "LS", sqft: 0, rate, amount: rate * (qty || 1), lumpSum: true,
     };
   }
-  const h = halfFoot(l.height);
-  const len = halfFoot(l.length);
-  const sqft = billedQty(l.unit, { h, len, hIn: parseInches(l.height), lIn: parseInches(l.length), qty });
+  const manual = cleanManual(l.manual);
+  const h = manual?.heightFt ?? halfFoot(l.height);
+  const len = manual?.lengthFt ?? halfFoot(l.length);
+  const sqft = manual?.sqft ?? billedQty(l.unit, { h, len, hIn: parseInches(l.height), lIn: parseInches(l.length), qty });
   const note = String(l.note ?? "").trim().replace(/\s+/g, " ");
   return {
     ...(note ? { note } : {}),
+    ...(manual ? { manual } : {}),
+    ...(manual?.size ? { sizeText: manual.size } : {}),
     productType: l.productType ?? "",
     sheetType: l.sheetType ?? "",
     materialType: l.materialType ?? "",
@@ -202,7 +234,7 @@ export function calcEstimateLine(l: EstimateLineInput): EstimateLine {
     unit: l.unit || "Sq.Ft.",
     sqft,
     rate,
-    amount: round2(sqft * rate),
+    amount: manual?.amount ?? round2(sqft * rate),
   };
 }
 
@@ -241,12 +273,25 @@ export type EstimateTotals = {
 
 export function calcEstimate(
   inputs: EstimateLineInput[],
-  opts: { discountPct?: number; transport?: number; hamali?: number; gstRate?: number }
+  opts: {
+    discountPct?: number;
+    /** Discount as a rupee amount instead of a percentage (wins over discountPct when given). */
+    discountAmount?: number | null;
+    transport?: number;
+    hamali?: number;
+    gstRate?: number;
+  }
 ): EstimateTotals {
   const lines = inputs.map(calcEstimateLine);
   const subtotal = lines.reduce((a, l) => a + l.amount, 0);
-  const discountPct = Math.min(100, Math.max(0, num(opts.discountPct)));
-  const discount = (subtotal * discountPct) / 100;
+  const byAmount = opts.discountAmount != null && Number.isFinite(Number(opts.discountAmount));
+  const discount = byAmount
+    ? Math.min(subtotal, Math.max(0, num(opts.discountAmount)))
+    : (subtotal * Math.min(100, Math.max(0, num(opts.discountPct)))) / 100;
+  // A rupee discount is also kept as the percentage it comes to (2 decimals), for the % shown beside it.
+  const discountPct = byAmount
+    ? subtotal > 0 ? Math.round((discount / subtotal) * 10000) / 100 : 0
+    : Math.min(100, Math.max(0, num(opts.discountPct)));
   const afterDiscount = Math.max(0, subtotal - discount);
   const transport = Math.max(0, num(opts.transport));
   const hamali = Math.max(0, num(opts.hamali));
@@ -333,7 +378,8 @@ function dimAsWritten(text: string | undefined, inches: number | undefined): str
 }
 
 /** Size column for documents: `45 3/8″ × 62½″` exactly as typed - no conversion to decimals or feet. */
-export function sizeAsWritten(l: Pick<EstimateLine, "heightText" | "lengthText" | "heightIn" | "lengthIn">): string {
+export function sizeAsWritten(l: Pick<EstimateLine, "heightText" | "lengthText" | "heightIn" | "lengthIn"> & { sizeText?: string }): string {
+  if (l.sizeText?.trim()) return l.sizeText.trim();
   const h = dimAsWritten(l.heightText, l.heightIn);
   const w = dimAsWritten(l.lengthText, l.lengthIn);
   if (!h && !w) return "";
@@ -342,8 +388,13 @@ export function sizeAsWritten(l: Pick<EstimateLine, "heightText" | "lengthText" 
   return `${h}″ × ${w}″`;
 }
 
-/** Same product, finish, size and rate → the same line (sizes compared by value, so 45 3/8 = 45.375). */
+let manualSeq = 0;
+/**
+ * Same product, finish, size and rate → the same line (sizes compared by value, so 45 3/8 = 45.375).
+ * An item with values typed over the calculated ones is never folded into another (its amount would not add up).
+ */
 export function sameItemKey(l: EstimateLineInput): string {
+  if (cleanManual(l.manual)) return `manual|${++manualSeq}`;
   const dim = (v: string) => (String(v ?? "").trim() ? String(parseInches(v)) : "");
   return [
     l.lumpSum ? "fee" : "item",
@@ -385,6 +436,7 @@ export function lineToInput(l: EstimateLine): EstimateLineInput {
     rate: Number(l.rate) || 0,
     lumpSum: l.lumpSum,
     note: l.note ?? "",
+    ...(l.manual ? { manual: { ...l.manual } } : {}),
   };
 }
 

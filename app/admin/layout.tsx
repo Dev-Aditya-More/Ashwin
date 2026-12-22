@@ -22,7 +22,7 @@ export default function AdminRootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className={`${sans.variable} font-sans bg-[var(--bg-2)] antialiased`}>
         {children}
         <Toaster position="top-right" richColors />

@@ -94,15 +94,19 @@ export function ClientLedgerTable({
   clientId,
   projects,
   bills = [],
+  billOptions = [],
 }: {
   work: ClientWork[];
   payments: ClientPayment[];
   clientId: string;
   projects: ProjectOption[];
+  /** The client's bills with what is due on each: the "Against Bill" picker, and the paid / due note on each bill. */
+  billOptions?: { id: string; label: string; due: number }[];
   /** Bills already issued for this client: a Detail Sheet that was billed is struck off and the bill shown instead. */
   bills?: { no: string; doc_date: string; estimate_no: string | null; invoice_type: string; total: number }[];
 }) {
-  type Row = Base & { billNo: string; particulars: string; mode: string; debit: number; credit: number; struck?: boolean };
+  type Row = Base & { billNo: string; particulars: string; mode: string; debit: number; credit: number; struck?: boolean; note?: string };
+  const billById = new Map(billOptions.map((b) => [b.id, b]));
   const billedFor = new Map(bills.filter((b) => b.estimate_no).map((b) => [b.estimate_no as string, b]));
 
   const rows = withRunning<Omit<Row, "balance">>(
@@ -118,6 +122,12 @@ export function ClientLedgerTable({
         debit: Number(w.amount),
         credit: 0,
         struck: !!(w.bill_no && billedFor.has(w.bill_no)),
+        // Bills with payments recorded against them show what was received and what is still due.
+        note: (() => {
+          const b = billById.get(w.id);
+          if (!b || !payments.some((p) => p.client_work_id === w.id)) return undefined;
+          return b.due > 0 ? `Received ${formatMoney(Number(w.amount) - b.due)} · Due ${formatMoney(b.due)}` : "✓ Fully paid";
+        })(),
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditClientWorkDialog work={w} clientId={clientId} projects={projects} open={open} onOpenChange={onOpenChange} />
         ),
@@ -130,11 +140,12 @@ export function ClientLedgerTable({
         type: p.is_refund ? "Refund" : "Payment",
         billNo: "",
         particulars: p.note ?? (p.is_refund ? "Refund" : "Payment received"),
+        note: p.client_work_id ? `Against ${billById.get(p.client_work_id)?.label.replace(/ \(.*\)$/, "") ?? "a bill"}` : undefined,
         mode: p.payment_mode ?? "",
         debit: p.is_refund ? Number(p.amount) : 0,
         credit: p.is_refund ? 0 : Number(p.amount),
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
-          <EditClientPaymentDialog payment={p} clientId={clientId} projects={projects} open={open} onOpenChange={onOpenChange} />
+          <EditClientPaymentDialog payment={p} clientId={clientId} projects={projects} bills={billOptions} open={open} onOpenChange={onOpenChange} />
         ),
         del: { what: "payment", action: deleteClientPayment.bind(null, p.id, clientId) },
       })),
@@ -168,6 +179,7 @@ export function ClientLedgerTable({
         <>
           {strike(r, r.particulars)}
           {r.struck && <span className="ml-2 text-[11px] text-emerald-700">✓ Billed</span>}
+          {r.note && <span className="block text-[11px] text-[var(--text-muted)]">{r.note}</span>}
         </>
       ),
     },

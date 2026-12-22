@@ -35,6 +35,7 @@ import {
   UNITS,
   calcEstimate,
   calcEstimateLine,
+  cleanManual,
   measureLabel,
   measureText,
   unitKind,
@@ -46,6 +47,7 @@ import {
   sizeInFeet,
   type CatalogKey,
   type EstimateLineInput,
+  type ManualKey,
 } from "@/lib/doc-calc";
 import type { CatalogMap, DocClient, Estimate, Quotation } from "@/lib/doc-types";
 import { printDetailSheet, printQuotationOrEstimate, type PrintDoc } from "@/lib/print/documents";
@@ -53,6 +55,7 @@ import { fmt, money } from "@/lib/print/frame";
 import { formatDate } from "@/lib/format";
 
 const today = () => todayIST();
+type DiscountMode = "pct" | "amount";
 const CUSTOM = "__custom__";
 
 const FIELD_OF: Record<CatalogKey, keyof EstimateLineInput> = {
@@ -131,6 +134,11 @@ function formFrom(e: Estimate) {
     note: e.note ?? "",
     gstRate: Number(e.gst_rate) || 0,
     discountPct: Number(e.discount_pct) || 0,
+    // Saved as a rupee amount when the stored discount is not just subtotal × % (a % discount always is).
+    discountMode: (Math.abs((Number(e.discount) || 0) - Math.round((Number(e.subtotal) || 0) * (Number(e.discount_pct) || 0)) / 100) > 0.01
+      ? "amount"
+      : "pct") as DiscountMode,
+    discountAmount: Number(e.discount) || 0,
     transport: Number(e.transport) || 0,
     hamali: Number(e.hamali) || 0,
     lines: isFees ? [] : inputs,
@@ -170,6 +178,9 @@ export function EstimateManager({
   const [note, setNote] = useState(init?.note ?? "");
   const [gstRate, setGstRate] = useState(init?.gstRate ?? 18);
   const [discountPct, setDiscountPct] = useState(init?.discountPct ?? 0);
+  // Discount as a percentage of the subtotal, or as a fixed rupee amount.
+  const [discountMode, setDiscountMode] = useState<DiscountMode>(init?.discountMode ?? "pct");
+  const [discountAmount, setDiscountAmount] = useState(init?.discountAmount ?? 0);
   // Transport and Hamali are entered for Glass & Aluminium only; Civil / Interior fee estimates never carry them.
   const [transportInput, setTransport] = useState(init?.transport ?? 0);
   const [hamaliInput, setHamali] = useState(init?.hamali ?? 0);
@@ -206,8 +217,15 @@ export function EstimateManager({
     [byFees, workType, fees, lines]
   );
   const totals = useMemo(
-    () => calcEstimate(docLines, { discountPct, transport, hamali, gstRate }),
-    [docLines, discountPct, transport, hamali, gstRate]
+    () =>
+      calcEstimate(docLines, {
+        discountPct,
+        discountAmount: discountMode === "amount" ? discountAmount : null,
+        transport,
+        hamali,
+        gstRate,
+      }),
+    [docLines, discountPct, discountMode, discountAmount, transport, hamali, gstRate]
   );
   const patchDraft = (p: Partial<EstimateLineInput>) => setDraft((cur) => ({ ...cur, ...p }));
   const patchRow = (p: Partial<EstimateLineInput>) => setRowDraft((cur) => (cur ? { ...cur, ...p } : cur));
@@ -333,7 +351,11 @@ export function EstimateManager({
       if (draftFilled && !window.confirm("The item filled in under “Add Item” hasn't been added. Save the estimate without it?")) return;
     }
     startTransition(async () => {
-      const header = { no, date, clientId, siteName: site, workType, note, discountPct, transport, hamali, gstRate };
+      const header = {
+        no, date, clientId, siteName: site, workType, note, transport, hamali, gstRate,
+        discountPct: discountMode === "pct" ? discountPct : 0,
+        discountAmount: discountMode === "amount" ? discountAmount : null,
+      };
       const res = editingId
         ? await updateEstimate(editingId, header, docLines)
         : await saveEstimate({ ...header, sourceQuoteId }, docLines);
@@ -357,6 +379,8 @@ export function EstimateManager({
     setNote("");
     setSourceQuoteId("");
     setDiscountPct(0);
+    setDiscountMode("pct");
+    setDiscountAmount(0);
     setTransport(0);
     setHamali(0);
     setEditingId(null);
@@ -379,6 +403,8 @@ export function EstimateManager({
     setNote(f.note);
     setGstRate(f.gstRate);
     setDiscountPct(f.discountPct);
+    setDiscountMode(f.discountMode);
+    setDiscountAmount(f.discountAmount);
     setTransport(f.transport);
     setHamali(f.hamali);
     setLines(f.lines);
@@ -662,8 +688,34 @@ export function EstimateManager({
                 ))}
               </select>
             </Field>
-            <Field label="Discount (%)">
-              <Input type="number" min="0" max="100" step="0.01" placeholder="0" value={discountPct || ""} onChange={(e) => setDiscountPct(Number(e.target.value))} />
+            <Field label={discountMode === "pct" ? "Discount (%)" : "Discount ₹"}>
+              <div className="flex gap-2">
+                <div role="group" aria-label="Discount in" className="inline-flex shrink-0 rounded-md border border-[var(--border)] p-0.5 bg-[var(--bg-2)]">
+                  {(["pct", "amount"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={discountMode === m}
+                      title={m === "pct" ? "Discount as a percentage of the subtotal" : "Discount as a fixed rupee amount"}
+                      onClick={() => {
+                        if (m === discountMode) return;
+                        // Carry the current discount across so switching never changes the total by itself.
+                        if (m === "amount") setDiscountAmount(totals.discount);
+                        else setDiscountPct(totals.discountPct);
+                        setDiscountMode(m);
+                      }}
+                      className={`px-2.5 h-7 rounded text-sm font-medium ${discountMode === m ? "bg-white shadow-sm text-[var(--text-primary)]" : "text-[var(--text-muted)]"}`}
+                    >
+                      {m === "pct" ? "%" : "₹"}
+                    </button>
+                  ))}
+                </div>
+                {discountMode === "pct" ? (
+                  <Input type="number" min="0" max="100" step="0.01" placeholder="0" value={discountPct || ""} onChange={(e) => setDiscountPct(Number(e.target.value))} />
+                ) : (
+                  <Input type="number" min="0" step="0.01" placeholder="0" value={discountAmount || ""} onChange={(e) => setDiscountAmount(Number(e.target.value))} />
+                )}
+              </div>
             </Field>
             {!byFees && (
               <>
@@ -679,7 +731,12 @@ export function EstimateManager({
 
           <div className="rounded-lg bg-[var(--bg-2)] p-4 text-sm space-y-1">
             <Row label="Subtotal" value={money(totals.subtotal)} />
-            {totals.discount > 0 && <Row label={`Discount (${totals.discountPct}%)`} value={`− ${money(totals.discount)}`} />}
+            {totals.discount > 0 && (
+              <Row
+                label={discountMode === "pct" ? `Discount (${totals.discountPct}%)` : `Discount (≈ ${totals.discountPct}%)`}
+                value={`− ${money(totals.discount)}`}
+              />
+            )}
             {totals.transport > 0 && <Row label="Transport" value={money(totals.transport)} />}
             {totals.hamali > 0 && <Row label="Hamali" value={money(totals.hamali)} />}
             <Row label="Taxable Amount" value={money(totals.taxable)} />
@@ -770,13 +827,31 @@ export function EstimateManager({
 function lineError(l: EstimateLineInput): string | null {
   const c = calcEstimateLine(l);
   const kind = unitKind(l.unit);
-  if ((kind === "sqft" || kind === "sqm") && (!c.heightIn || !c.lengthIn)) return "Enter Height and Length in inches (e.g. 45 3/8).";
-  if (kind === "rft" && !c.heightIn && !c.lengthIn) return "Enter the Length in inches (e.g. 62½) for a running-feet item.";
+  // A Billed quantity or Amount typed by hand stands in for the measurements.
+  const m = cleanManual(l.manual);
+  const typedTotal = m?.sqft !== undefined || m?.amount !== undefined;
+  if (!typedTotal && (kind === "sqft" || kind === "sqm") && (!c.heightIn || !c.lengthIn)) return "Enter Height and Length in inches (e.g. 45 3/8).";
+  if (!typedTotal && kind === "rft" && !c.heightIn && !c.lengthIn) return "Enter the Length in inches (e.g. 62½) for a running-feet item.";
   if (!(c.qty > 0)) return "Qty must be at least 1.";
   return null;
 }
 
 const readOnlyCls = "bg-[var(--bg-2)] text-[var(--text-secondary)]";
+
+/**
+ * Typed values over the calculated ones that a change makes out of date: e.g. a new Height in inches throws
+ * away a Height (Ft), Size, Billed quantity and Amount that were typed by hand, so they are worked out again.
+ */
+const STALE: Partial<Record<keyof EstimateLineInput | ManualKey, ManualKey[]>> = {
+  height: ["heightFt", "size", "sqft", "amount"],
+  length: ["lengthFt", "size", "sqft", "amount"],
+  unit: ["heightFt", "lengthFt", "size", "sqft", "amount"],
+  heightFt: ["sqft", "amount"],
+  lengthFt: ["sqft", "amount"],
+  qty: ["sqft", "amount"],
+  sqft: ["amount"],
+  rate: ["amount"],
+};
 
 /**
  * Every field of one item. Used by the "add item" panel and by the editor that opens under a row in the
@@ -795,6 +870,46 @@ function ItemFields({
   catalog: CatalogMap;
 }) {
   const d = calcEstimateLine(line);
+  // What the line works out to without any typed values: shown in a field until something is typed over it.
+  const auto = calcEstimateLine({ ...line, manual: undefined });
+  const manual = line.manual ?? {};
+  const edited = (k: ManualKey) => k in manual;
+  /** A field changed: patch it and drop the typed values it makes out of date. */
+  const change = (p: Partial<EstimateLineInput>) => {
+    const stale = Object.keys(p).flatMap((k) => STALE[k as keyof EstimateLineInput] ?? []);
+    if (!stale.length || !line.manual) return onPatch(p);
+    const next = { ...line.manual };
+    for (const k of stale) delete next[k];
+    onPatch({ ...p, manual: Object.keys(next).length ? next : undefined });
+  };
+  /** Type over a calculated value (empty while retyping); fields that depend on it are worked out again. */
+  const setManual = (k: ManualKey, v: string) => {
+    const next = { ...manual, [k]: v };
+    for (const s of STALE[k] ?? []) delete next[s];
+    onPatch({ manual: next });
+  };
+  const resetManual = (k: ManualKey) => {
+    const next = { ...manual };
+    delete next[k];
+    onPatch({ manual: Object.keys(next).length ? next : undefined });
+  };
+  /** Label of a calculated field, with "edited · reset" once a value was typed over it. */
+  const calcLabel = (text: string, k: ManualKey) =>
+    edited(k) ? (
+      <span className="flex items-center gap-1.5">
+        {text}
+        <span className="text-[11px] font-normal text-amber-700">edited</span>
+        <button type="button" onClick={() => resetManual(k)} className="text-[11px] font-normal text-[var(--brand-2)] hover:underline" title="Go back to the calculated value">
+          ↺ reset
+        </button>
+      </span>
+    ) : (
+      text
+    );
+  const shown = (k: ManualKey, calculated: string) => (edited(k) ? String(manual[k] ?? "") : calculated);
+  const editedCls = (k: ManualKey) => (edited(k) ? "border-amber-400 bg-amber-50/40" : "");
+  const kind = unitKind(line.unit);
+  const fixed = kind === "sqft" || kind === "sqm" || kind === "rft";
   const cat = (key: CatalogKey) => {
     const v = line[FIELD_OF[key]] as string;
     return (
@@ -818,7 +933,7 @@ function ItemFields({
         <select
           className={selectCls}
           value={line.unit}
-          onChange={(e) => onPatch(unitNeedsSize(e.target.value) ? { unit: e.target.value } : { unit: e.target.value, height: "", length: "" })}
+          onChange={(e) => change(unitNeedsSize(e.target.value) ? { unit: e.target.value } : { unit: e.target.value, height: "", length: "" })}
         >
           {UNITS.map((u) => (
             <option key={u}>{u}</option>
@@ -828,35 +943,49 @@ function ItemFields({
       {unitNeedsSize(line.unit) && (
         <>
           <Field label={unitKind(line.unit) !== "rft" ? "Height (Inch)" : "Height (Inch, optional)"}>
-            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 45 3/8" value={line.height} onChange={(e) => onPatch({ height: e.target.value })} />
+            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 45 3/8" value={line.height} onChange={(e) => change({ height: e.target.value })} />
             <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.height)}</p>
           </Field>
           <Field label="Length (Inch)">
-            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 62½" value={line.length} onChange={(e) => onPatch({ length: e.target.value })} />
+            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 62½" value={line.length} onChange={(e) => change({ length: e.target.value })} />
             <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.length)}</p>
           </Field>
-          <Field label="Height (Ft)">
-            <Input value={d.heightIn ? d.heightFt : ""} readOnly tabIndex={-1} className={readOnlyCls} />
+          <Field label={calcLabel("Height (Ft)", "heightFt")}>
+            <Input type="number" min="0" step="0.5" value={shown("heightFt", auto.heightIn ? String(auto.heightFt) : "")} onChange={(e) => setManual("heightFt", e.target.value)} className={editedCls("heightFt")} />
           </Field>
-          <Field label="Length (Ft)">
-            <Input value={d.lengthIn ? d.lengthFt : ""} readOnly tabIndex={-1} className={readOnlyCls} />
+          <Field label={calcLabel("Length (Ft)", "lengthFt")}>
+            <Input type="number" min="0" step="0.5" value={shown("lengthFt", auto.lengthIn ? String(auto.lengthFt) : "")} onChange={(e) => setManual("lengthFt", e.target.value)} className={editedCls("lengthFt")} />
           </Field>
-          <Field label="Size">
-            <Input value={sizeAsWritten(d)} readOnly tabIndex={-1} className={readOnlyCls} />
+          <Field label={calcLabel("Size", "size")}>
+            <Input value={shown("size", sizeAsWritten(auto))} placeholder="e.g. 132″ × 60″" onChange={(e) => setManual("size", e.target.value)} className={editedCls("size")} />
           </Field>
         </>
       )}
       <Field label="Qty">
-        <Input type="number" min="1" value={line.qty || ""} placeholder="1" onChange={(e) => onPatch({ qty: Number(e.target.value) })} />
+        <Input type="number" min="1" value={line.qty || ""} placeholder="1" onChange={(e) => change({ qty: Number(e.target.value) })} />
       </Field>
-      <Field label={`Billed ${measureLabel(line.unit)}`}>
-        <Input value={d.sqft ? measureText(d) : ""} readOnly tabIndex={-1} className={readOnlyCls} />
+      <Field label={calcLabel(`Billed ${measureLabel(line.unit)}`, "sqft")}>
+        <Input
+          type="number"
+          min="0"
+          step={fixed ? "0.01" : "1"}
+          value={shown("sqft", d.sqft || edited("heightFt") || edited("lengthFt") ? (fixed ? Number(d.sqft).toFixed(2) : String(d.sqft)) : "")}
+          onChange={(e) => setManual("sqft", e.target.value)}
+          className={editedCls("sqft")}
+        />
       </Field>
       <Field label="Rate ₹">
-        <Input type="number" min="0" step="0.01" placeholder="0" value={line.rate || ""} onChange={(e) => onPatch({ rate: Number(e.target.value) })} />
+        <Input type="number" min="0" step="0.01" placeholder="0" value={line.rate || ""} onChange={(e) => change({ rate: Number(e.target.value) })} />
       </Field>
-      <Field label="Amount ₹">
-        <Input value={d.amount ? fmt(d.amount) : ""} readOnly tabIndex={-1} className={`${readOnlyCls} font-semibold`} />
+      <Field label={calcLabel("Amount ₹", "amount")}>
+        <Input
+          type="number"
+          min="0"
+          step="0.01"
+          value={shown("amount", d.amount ? d.amount.toFixed(2) : "")}
+          onChange={(e) => setManual("amount", e.target.value)}
+          className={`font-semibold ${editedCls("amount")}`}
+        />
       </Field>
       <Field label="Notes (optional)" className="sm:col-span-2 lg:col-span-3 xl:col-span-4">
         <Input

@@ -216,8 +216,9 @@ export async function listQuotations(): Promise<{ rows: Quotation[]; setup: bool
  */
 async function withPaid(supabase: Awaited<ReturnType<typeof createClient>>, rows: Estimate[]): Promise<Estimate[]> {
   const ids = [...new Set(rows.map((r) => r.client_id))];
-  const [net, { data: work }] = await Promise.all([
+  const [net, linked, { data: work }] = await Promise.all([
     netPaidByClient(supabase, ids),
+    linkedPaidByWork(supabase, ids),
     ids.length
       ? supabase.from("client_work").select("id, client_id, amount").in("client_id", ids)
       : Promise.resolve({ data: [] as { id: string; client_id: string; amount: number }[] }),
@@ -229,10 +230,32 @@ async function withPaid(supabase: Awaited<ReturnType<typeof createClient>>, rows
     workById.set(w.id, Number(w.amount));
   }
   return rows.map((r) => {
+    // Payments recorded against this Detail Sheet's bill are exactly what was paid for it.
+    const against = r.client_work_id ? linked.get(r.client_work_id) : undefined;
+    if (against !== undefined) return { ...r, paid: Math.min(Math.max(0, Math.round(against * 100) / 100), Number(r.total) || Infinity) };
     const own = r.client_work_id ? workById.get(r.client_work_id) ?? 0 : 0;
     const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own);
     return { ...r, paid: Math.min(Math.max(0, Math.round(credit * 100) / 100), Number(r.total) || Infinity) };
   });
+}
+
+/**
+ * Net money received against each bill (Work / Due entry) - payments recorded "Against Bill". Empty when
+ * migration 0015 is not applied yet, so documents fall back to the client's unused credit.
+ */
+async function linkedPaidByWork(supabase: Awaited<ReturnType<typeof createClient>>, clientIds: string[]) {
+  const out = new Map<string, number>();
+  if (!clientIds.length) return out;
+  const { data, error } = await supabase
+    .from("client_payments")
+    .select("client_work_id, amount, is_refund")
+    .in("client_id", clientIds)
+    .not("client_work_id", "is", null);
+  if (error) return out;
+  for (const p of (data ?? []) as { client_work_id: string; amount: number; is_refund?: boolean | null }[]) {
+    out.set(p.client_work_id, (out.get(p.client_work_id) ?? 0) + (p.is_refund ? -1 : 1) * Number(p.amount));
+  }
+  return out;
 }
 
 /** Net payments per client (refunds subtracted), the source of every document's "Advance Received". */
@@ -292,8 +315,9 @@ export async function listInvoices(): Promise<{ rows: GstInvoice[]; setup: boole
   const invoices = ((data ?? []) as Joined<Omit<GstInvoice, "client">>[]).map(flat) as unknown as GstInvoice[];
   const ids = [...new Set(invoices.map((r) => r.client_id))];
   const estIds = [...new Set(invoices.map((r) => r.estimate_id).filter(Boolean))] as string[];
-  const [net, { data: work }, { data: ests }] = await Promise.all([
+  const [net, linked, { data: work }, { data: ests }] = await Promise.all([
     netPaidByClient(supabase, ids),
+    linkedPaidByWork(supabase, ids),
     ids.length
       ? supabase.from("client_work").select("id, client_id, amount").in("client_id", ids)
       : Promise.resolve({ data: [] as { id: string; client_id: string; amount: number }[] }),
@@ -315,7 +339,9 @@ export async function listInvoices(): Promise<{ rows: GstInvoice[]; setup: boole
       const wid = r.estimate_id ? ownWork.get(r.estimate_id) : null;
       const own = wid ? workById.get(wid) ?? 0 : 0;
       const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own);
-      const advance = typed > 0 ? typed : Math.max(0, credit);
+      // Typed on the bill > payments recorded against this bill > the client's unused credit.
+      const against = wid ? linked.get(wid) : undefined;
+      const advance = typed > 0 ? typed : against !== undefined ? Math.max(0, against) : Math.max(0, credit);
       return { ...r, received: Math.min(Math.round(advance * 100) / 100, Number(r.total) || advance) };
     }),
     setup: false,
@@ -429,6 +455,7 @@ export async function saveEstimate(
   h: Header & {
     sourceQuoteId?: string;
     discountPct: number;
+    discountAmount?: number | null;
     transport: number;
     hamali: number;
     gstRate: number;
@@ -487,7 +514,7 @@ export async function saveEstimate(
  */
 export async function updateEstimate(
   id: string,
-  h: Header & { discountPct: number; transport: number; hamali: number; gstRate: number },
+  h: Header & { discountPct: number; discountAmount?: number | null; transport: number; hamali: number; gstRate: number },
   lines: EstimateLineInput[]
 ): Promise<ActionResult> {
   const supabase = await createClient();

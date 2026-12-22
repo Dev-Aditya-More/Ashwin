@@ -73,6 +73,35 @@ export function ProjectSelect({
   );
 }
 
+/** A client's bill (Work / Due entry) a payment can be recorded against. */
+export type BillOption = { id: string; label: string; due: number };
+
+/**
+ * "Against Bill" picker for a client payment (like Vyapar's payment-in → invoice link). Each bill shows what is
+ * still due on it; leaving it on "Not linked" keeps the payment a general advance / on-account payment.
+ */
+export function BillLinkSelect({ bills, defaultValue = "" }: { bills: BillOption[]; defaultValue?: string }) {
+  if (bills.length === 0) return null;
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="client_work_id">Against Bill</Label>
+      <select
+        id="client_work_id"
+        name="client_work_id"
+        defaultValue={defaultValue}
+        className="w-full h-9 rounded-md border border-[var(--border)] bg-background px-3 text-sm"
+      >
+        <option value="">Not linked (general payment / advance)</option>
+        {bills.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.label} · {b.due > 0 ? `Due ${formatMoney(b.due)}` : "Paid"}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 /**
  * Amount field for a payment dialog. While it is focused, a popup under it shows the party's outstanding
  * balance (with one tap to fill it in) and what will be left after the amount being typed.

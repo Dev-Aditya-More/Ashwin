@@ -13,7 +13,7 @@ import { PrintLedgerButton } from "@/components/admin/PrintLedgerButton";
 import { DetailSheets } from "@/components/admin/DetailSheets";
 import { ClientBills } from "@/components/admin/ClientBills";
 import { getQuoteConversions, listClientEstimates, listInvoices, listQuotations } from "@/lib/actions/documents";
-import { clientLedgerRows, clientSinceSettlement } from "@/lib/ledger-rows";
+import { clientBillOptions, clientLedgerRows, clientSinceSettlement } from "@/lib/ledger-rows";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { ClientLedgerTable } from "@/components/admin/EntityLedger";
@@ -49,6 +49,9 @@ export default async function ClientDetailPage({
   const quotes = allQuotes.filter((q) => q.client_id === id && converted[q.id]);
   const bills = allBills.filter((b) => b.client_id === id);
   const ledgerBills = current.cutoff ? bills.filter((b) => String(b.doc_date) > current.cutoff!.slice(0, 10)) : bills;
+  // Bills a payment can be recorded against (all payments count toward what is still due on each).
+  const invoiceNoFor = (billNo: string) => bills.find((b) => b.estimate_no === billNo)?.no;
+  const billOptions = clientBillOptions(work, data.payments, invoiceNoFor);
 
   return (
     <div className="space-y-6">
@@ -101,12 +104,12 @@ export default async function ClientDetailPage({
       {/* One place for everything: add entries here, then edit / delete any row from its ⋮ menu in the ledger. */}
       <div className="flex flex-wrap items-center gap-2">
         <AddClientWorkDialog clientId={id} projects={projects} />
-        <AddClientPaymentDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} />
+        <AddClientPaymentDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={billOptions} />
         <AddRefundDialog kind="client" id={id} />
       </div>
 
       <div className="space-y-4">
-        <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} bills={ledgerBills} />
+        <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} bills={ledgerBills} billOptions={billOptions} />
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
           <DetailSheets estimates={sheets} quotations={quotes} converted={converted} />
           <ClientBills bills={bills} />

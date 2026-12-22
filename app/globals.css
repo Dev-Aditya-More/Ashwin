@@ -169,3 +169,13 @@ section {
 .gold-rule {
   background: linear-gradient(90deg, transparent, var(--gold), transparent);
 }
+
+/* Desktop sidebar hidden with the topbar toggle (SidebarToggle): the page takes the full width. */
+@media (min-width: 768px) {
+  html[data-sidebar="collapsed"] .admin-sidebar {
+    display: none;
+  }
+  html[data-sidebar="collapsed"] .admin-main {
+    max-width: none;
+  }
+}

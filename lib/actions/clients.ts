@@ -206,6 +206,7 @@ export async function updateClientPayment(id: string, clientId: string, formData
   const note = String(formData.get("note") ?? "").trim() || null;
   const payment_mode = String(formData.get("payment_mode") ?? "").trim() || null;
   const project_id = String(formData.get("project_id") ?? "") || null;
+  const client_work_id = String(formData.get("client_work_id") ?? "") || null;
   if (!amount) return;
 
   const supabase = await createClient();
@@ -214,8 +215,10 @@ export async function updateClientPayment(id: string, clientId: string, formData
     "client_payments",
     id,
     { amount, payment_date, note, project_id },
-    { payment_mode }
+    { payment_mode, client_work_id }
   );
+  revalidatePath("/admin/estimates");
+  revalidatePath("/admin/invoices");
   revalidatePath(`/admin/clients/${clientId}`);
   revalidatePath("/admin");
 }
@@ -231,6 +234,7 @@ export async function addClientPayment(
   const payment_mode = String(formData.get("payment_mode") ?? "").trim() || null;
   const project_id = String(formData.get("project_id") ?? "") || null;
   const is_refund = formData.get("is_refund") === "1";
+  const client_work_id = String(formData.get("client_work_id") ?? "") || null;
   const confirmed = formData.get("confirm") === "1";
   if (!amount) return;
   if (isAfterCurrentMonth(payment_date)) return { warning: FUTURE_MONTH_WARNING };
@@ -266,8 +270,12 @@ export async function addClientPayment(
       financial_year_id: fy.data?.id ?? null,
     },
     actorEmail,
-    { payment_mode, ...(is_refund ? { is_refund: true } : {}) }
+    { payment_mode, ...(is_refund ? { is_refund: true } : {}), ...(client_work_id ? { client_work_id } : {}) }
   );
+  if (client_work_id) {
+    revalidatePath("/admin/estimates");
+    revalidatePath("/admin/invoices");
+  }
   revalidatePath(`/admin/clients/${clientId}`);
   revalidatePath("/admin");
   return { id: data?.[0]?.id };

@@ -24,7 +24,7 @@ export function Field({
   children,
   className = "",
 }: {
-  label: string;
+  label: React.ReactNode;
   children: React.ReactNode;
   className?: string;
 }) {
