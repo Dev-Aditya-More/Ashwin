@@ -487,7 +487,6 @@ export function sizeInFeet(l: Pick<EstimateLine, "heightFt" | "lengthFt" | "lump
 
 /** Default quotation Terms & Conditions, one per line. A quotation can replace these with its own text. */
 export const DEFAULT_QUOTE_TERMS = [
-  "Payment: 75% advance payment required. Remaining 25% payable upon completion of work.",
   "Work Commencement: Work will commence within 1 day after receipt of advance payment.",
   "Completion Period: 15 working days from the date of work order.",
   "Taxes & Charges: GST @18% and transportation charges shall be extra as applicable.",

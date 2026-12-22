@@ -182,7 +182,11 @@ const closeRow = (cols: number) => `<tfoot class="close"><tr><td colspan="${cols
 
 /** Terms & Conditions block: one bullet per non-empty line of `terms` (the default text when none is given). */
 function quoteTerms(terms?: string | null) {
-  const items = String(terms ?? "").split(/\r?\n/).map((t) => t.replace(/^\s*[•\-*]\s*/, "").trim()).filter(Boolean);
+  // The payment-schedule line ("Payment: 50% advance …") is no longer printed on quotations.
+  const items = String(terms ?? "")
+    .split(/\r?\n/)
+    .map((t) => t.replace(/^\s*[•\-*]\s*/, "").trim())
+    .filter((t) => t && !/^payment\s*:/i.test(t));
   const list = items.length ? items : DEFAULT_QUOTE_TERMS.split("\n");
   return `<h3 class="terms-heading">Terms & Conditions</h3><div class="terms">${list.map((t) => `<div>• ${esc(t)}</div>`).join("")}</div>`;
 }
@@ -304,7 +308,7 @@ function partyBlock(d: PrintDoc, party?: PrintParty, extra: string[] = []) {
 }
 
 /** Item tables: fixed column widths, and every value wraps inside its cell instead of spilling past it. */
-const ITEMS_CSS = `.it tr.tot td{border-top:1px solid #777;background:#f3f4f7;break-inside:avoid}.it{border:1px solid #777}.it tbody td{border-top:0;border-bottom:0}.it tbody tr.tot td{border-top:1px solid #777;border-bottom:1px solid #777}table{font-size:var(--fs)}.it{width:100%;border-collapse:collapse;table-layout:fixed}.it th,.it td{border:1px solid #777;padding:4px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;line-height:1.3}.it th{background:#f3f4f7;font-weight:bold}.it .r{text-align:center}.it .c{text-align:center}.it .num{text-align:center;white-space:nowrap}.it tr.fill td{padding:0;border-top:0}.it tr{break-inside:avoid}.it tr.fill{break-inside:auto}.it.fit{table-layout:auto}.it.fit th,.it.fit td{white-space:nowrap;overflow-wrap:normal}.it thead{display:table-header-group}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
+const ITEMS_CSS = `.it tr.tot td{border-top:1px solid #777;background:#f3f4f7;break-inside:avoid}.it{border:1px solid #777}.it tbody td{border-top:0;border-bottom:0}.it tbody tr.tot td{border-top:1px solid #777;border-bottom:1px solid #777}table{font-size:var(--fs)}.it{width:100%;border-collapse:collapse;table-layout:fixed}.it th,.it td{border:1px solid #777;padding:4px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;line-height:1.3}.it th{background:#f3f4f7;font-weight:bold}.it .r{text-align:center}.it .c{text-align:center}.it .num{text-align:center;white-space:nowrap}.it tbody td:first-child{vertical-align:top}.it tr.fill td{padding:0;border-top:0}.it tr{break-inside:avoid}.it tr.fill{break-inside:auto}.it.fit{table-layout:auto}.it.fit th,.it.fit td{white-space:nowrap;overflow-wrap:normal}.it thead{display:table-header-group}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
 
 /** Quotation overrides for the Divine look: accent table header, accent headings, accent footer line. */
 const DIVINE_QUOTE_CSS = `.dvq .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm;margin:1mm 0 5mm}.dvq .qrow .to{margin:0;flex:1}.dvq .qmeta{font-size:10px}
@@ -405,11 +409,11 @@ ${divine ? DIVINE_QUOTE_CSS : ""}${simple ? `${SIMPLE_HEAD_CSS}${FOOT_CSS}.isq .
       ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${docHead(docName, [[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
       : `<div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>`
   }${quote ? `<p class="intro">With reference to your requirement, we are pleased to submit our quotation for the proposed work at the above-mentioned site. This quotation includes supply and installation with all necessary materials as per the agreed terms.</p>` : ""}${itemsTable}${estimateBottom}</div>${FRAME_END}${quote ? `<div class="bottom"><div class="quoteFooterTerms">${quoteTerms(d.terms)}${sign}</div><div class="quoteSignatures"><div class="receiver">Receiver’s Signature: __________________________</div></div><div class="thankyou">Thank you for your business. We look forward to working with you.</div>${footer}</div>` : ""}${simple ? pageFooter(co) : ""}</body></html>`;
-  // Quotation: its fixed footer takes QUOTE_FOOT_MM of every page; estimate: the footer is part of the page flow.
+  // Quotation: its fixed footer is measured (pin) and reserved on every page; estimate: the footer is part of the page flow.
   printHtmlInFrame(html, {
     title,
     widthMm: 210,
-    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 - QUOTE_FOOT_MM : 297 - 25.4, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210, shrink: quote ? undefined : ".it.fit" },
+    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 : 297 - 25.4, pin: quote ? ".isq .bottom" : undefined, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210, shrink: quote ? undefined : ".it.fit" },
   });
 }
 
