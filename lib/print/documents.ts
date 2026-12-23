@@ -1,7 +1,7 @@
 // Print templates ported 1:1 from the ASHWIN starter (A4 with 12.7 mm margins, pinned
 // quotation footer, detail sheet, GST tax invoice with UPI QR, party ledger).
 
-import { DEFAULT_QUOTE_TERMS, amountInWords, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet, unitKind } from "@/lib/doc-calc";
+import { DEFAULT_QUOTE_TERMS, QUOTE_PAYMENT_TERM, amountInWords, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet, unitKind } from "@/lib/doc-calc";
 import type { EstimateLine, QuoteLine } from "@/lib/doc-calc";
 import { arnavLogoUrl, civilLogoUrl, esc, fmt, fmtDate, logoUrl, money, printHtmlInFrame } from "@/lib/print/frame";
 import type { PrintOptions } from "@/lib/print/frame";
@@ -182,11 +182,12 @@ const closeRow = (cols: number) => `<tfoot class="close"><tr><td colspan="${cols
 
 /** Terms & Conditions block: one bullet per non-empty line of `terms` (the default text when none is given). */
 function quoteTerms(terms?: string | null) {
-  // The payment-schedule line ("Payment: 50% advance …") is no longer printed on quotations.
+  // An older payment-schedule line ("Payment: 50% advance payment, …") prints in the current wording.
   const items = String(terms ?? "")
     .split(/\r?\n/)
     .map((t) => t.replace(/^\s*[•\-*]\s*/, "").trim())
-    .filter((t) => t && !/^payment\s*:/i.test(t));
+    .filter(Boolean)
+    .map((t) => (/^payment\s*:/i.test(t) ? QUOTE_PAYMENT_TERM : t));
   const list = items.length ? items : DEFAULT_QUOTE_TERMS.split("\n");
   return `<h3 class="terms-heading">Terms & Conditions</h3><div class="terms">${list.map((t) => `<div>• ${esc(t)}</div>`).join("")}</div>`;
 }

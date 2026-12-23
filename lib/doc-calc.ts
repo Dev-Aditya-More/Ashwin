@@ -485,8 +485,12 @@ export function sizeInFeet(l: Pick<EstimateLine, "heightFt" | "lengthFt" | "lump
   return `${Number(l.heightFt)}′ × ${Number(l.lengthFt)}′`;
 }
 
+/** First line of every quotation's terms: the payment schedule. */
+export const QUOTE_PAYMENT_TERM = "50% advance, 30% upon delivery of materials at site, 20% upon completion of installation work.";
+
 /** Default quotation Terms & Conditions, one per line. A quotation can replace these with its own text. */
 export const DEFAULT_QUOTE_TERMS = [
+  QUOTE_PAYMENT_TERM,
   "Work Commencement: Work will commence within 1 day after receipt of advance payment.",
   "Completion Period: 15 working days from the date of work order.",
   "Taxes & Charges: GST @18% and transportation charges shall be extra as applicable.",
