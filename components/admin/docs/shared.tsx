@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Plus, TriangleAlert, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -97,6 +97,20 @@ export function DocCardList({ empty, children }: { empty: string | false; childr
 }
 
 export const WORK_TYPES =["Civil", "Interior", "Civil & Interior", "Glass & Aluminium"];
+
+/**
+ * The client list for a document screen: always the server's current list (so a client deleted from the records
+ * drops out as soon as the page refreshes), plus any client just added here with "+ Add New Client".
+ */
+export function useDocClients(initial: DocClient[]) {
+  const [added, setAdded] = useState<DocClient[]>([]);
+  const clients = useMemo(() => {
+    const known = new Set(initial.map((c) => c.id));
+    return [...initial, ...added.filter((c) => !known.has(c.id))].sort((a, b) => a.name.localeCompare(b.name));
+  }, [initial, added]);
+  const addClient = (c: DocClient) => setAdded((cs) => [...cs, c]);
+  return { clients, addClient };
+}
 
 /** Client dropdown with the "+ Add New Client" shortcut (name, optional mobile, address, GSTIN). */
 export function ClientPicker({

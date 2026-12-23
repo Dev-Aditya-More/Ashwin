@@ -123,8 +123,12 @@ export async function updateClientRecord(id: string, formData: FormData) {
 
 export async function deleteClientRecord(id: string) {
   const supabase = await createClient();
-  await supabase.from("clients").delete().eq("id", id);
-  revalidatePath("/admin/clients");
+  // Ask for the deleted row back: a delete blocked by the database (permissions, a linked record) returns no
+  // row, and the client must not look deleted when it is still in every client dropdown.
+  const { data, error } = await supabase.from("clients").delete().eq("id", id).select("id");
+  if (error || !data?.length) throw new Error(error?.message || "The client could not be deleted.");
+  // Every screen that lists clients (quotations, estimates, invoices, quick add …) reloads its list.
+  revalidatePath("/admin", "layout");
   redirect("/admin/clients");
 }
 

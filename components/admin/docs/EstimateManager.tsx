@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { ClientPicker, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
+import { ClientPicker, useDocClients, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
 import {
   addCatalogItem,
   convertToDetailSheet,
@@ -168,7 +168,7 @@ export function EstimateManager({
   const init = editing ? formFrom(editing) : null;
   const [editingId, setEditingId] = useState<string | null>(editing?.id ?? null);
   const [editingConfirmed, setEditingConfirmed] = useState(!!editing?.confirmed_at);
-  const [clients, setClients] = useState(initialClients);
+  const { clients, addClient } = useDocClients(initialClients);
   const [catalog, setCatalog] = useState(initialCatalog);
   const [no, setNo] = useState(init?.no ?? initialNo);
   const [date, setDate] = useState(init?.date ?? today());
@@ -465,7 +465,7 @@ export function EstimateManager({
               clients={clients}
               value={clientId}
               onChange={setClientId}
-              onCreated={(c) => setClients((cs) => [...cs, c].sort((a, b) => a.name.localeCompare(b.name)))}
+              onCreated={addClient}
             />
           </Field>
           <Field label="Mobile Number">

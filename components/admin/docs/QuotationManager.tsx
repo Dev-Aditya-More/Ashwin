@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { ClientPicker, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
+import { ClientPicker, useDocClients, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import { deleteDocument, getNextDocNo, saveQuotation, updateQuotation } from "@/lib/actions/documents";
 import { DEFAULT_QUOTE_TERMS, UNITS, type QuoteLine } from "@/lib/doc-calc";
@@ -72,7 +72,7 @@ export function QuotationManager({
   /** Quotation id → number of the Detail Sheet it became (a Detail Sheet exists; the row is hidden from the list). */
   converted?: Record<string, string>;
 }) {
-  const [clients, setClients] = useState(initialClients);
+  const { clients, addClient } = useDocClients(initialClients);
   const [no, setNo] = useState(initialNo);
   const [date, setDate] = useState(today());
   const [clientId, setClientId] = useState("");
@@ -152,7 +152,7 @@ export function QuotationManager({
               clients={clients}
               value={clientId}
               onChange={setClientId}
-              onCreated={(c) => setClients((cs) => [...cs, c].sort((a, b) => a.name.localeCompare(b.name)))}
+              onCreated={addClient}
             />
           </Field>
           <Field label="Document Number">

@@ -486,7 +486,7 @@ export function sizeInFeet(l: Pick<EstimateLine, "heightFt" | "lengthFt" | "lump
 }
 
 /** First line of every quotation's terms: the payment schedule. */
-export const QUOTE_PAYMENT_TERM = "50% advance, 30% upon delivery of materials at site, 20% upon completion of installation work.";
+export const QUOTE_PAYMENT_TERM = "Payment: 50% advance, 30% upon delivery of materials at site, 20% upon completion of installation work.";
 
 /** Default quotation Terms & Conditions, one per line. A quotation can replace these with its own text. */
 export const DEFAULT_QUOTE_TERMS = [
