@@ -168,7 +168,7 @@ export function EstimateManager({
   const init = editing ? formFrom(editing) : null;
   const [editingId, setEditingId] = useState<string | null>(editing?.id ?? null);
   const [editingConfirmed, setEditingConfirmed] = useState(!!editing?.confirmed_at);
-  const { clients, addClient } = useDocClients(initialClients);
+  const { clients, addClient, removeClient } = useDocClients(initialClients);
   const [catalog, setCatalog] = useState(initialCatalog);
   const [no, setNo] = useState(init?.no ?? initialNo);
   const [date, setDate] = useState(init?.date ?? today());
@@ -466,6 +466,7 @@ export function EstimateManager({
               value={clientId}
               onChange={setClientId}
               onCreated={addClient}
+              onDeleted={removeClient}
             />
           </Field>
           <Field label="Mobile Number">

@@ -155,6 +155,18 @@ export async function createDocClient(input: {
   return { ok: true, client: toDocClient(data as Partial<DocClient>) };
 }
 
+/**
+ * Deletes a client from a document screen's client dropdown (no redirect, unlike the Clients page's Delete).
+ * The database removes the client's work, payments, quotations, estimates and invoices with it. Throws when
+ * nothing was deleted, so the screen reports the failure instead of hiding a client that is still there.
+ */
+export async function deleteDocClient(id: string): Promise<void> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("clients").delete().eq("id", id).select("id");
+  if (error || !data?.length) throw new Error(error?.message || "The client could not be deleted.");
+  revalidatePath("/admin", "layout");
+}
+
 // ---------------------------------------------------------------- catalog
 export async function getItemCatalog(): Promise<CatalogMap> {
   const supabase = await createClient();

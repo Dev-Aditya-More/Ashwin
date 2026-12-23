@@ -72,7 +72,7 @@ export function QuotationManager({
   /** Quotation id → number of the Detail Sheet it became (a Detail Sheet exists; the row is hidden from the list). */
   converted?: Record<string, string>;
 }) {
-  const { clients, addClient } = useDocClients(initialClients);
+  const { clients, addClient, removeClient } = useDocClients(initialClients);
   const [no, setNo] = useState(initialNo);
   const [date, setDate] = useState(today());
   const [clientId, setClientId] = useState("");
@@ -153,6 +153,7 @@ export function QuotationManager({
               value={clientId}
               onChange={setClientId}
               onCreated={addClient}
+              onDeleted={removeClient}
             />
           </Field>
           <Field label="Document Number">

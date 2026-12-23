@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Plus, TriangleAlert, Loader2 } from "lucide-react";
+import { Plus, TriangleAlert, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -13,7 +13,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createDocClient } from "@/lib/actions/documents";
+import { createDocClient, deleteDocClient } from "@/lib/actions/documents";
+import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import type { DocClient } from "@/lib/doc-types";
 
 export const selectCls =
@@ -104,12 +105,16 @@ export const WORK_TYPES =["Civil", "Interior", "Civil & Interior", "Glass & Alum
  */
 export function useDocClients(initial: DocClient[]) {
   const [added, setAdded] = useState<DocClient[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
   const clients = useMemo(() => {
     const known = new Set(initial.map((c) => c.id));
-    return [...initial, ...added.filter((c) => !known.has(c.id))].sort((a, b) => a.name.localeCompare(b.name));
-  }, [initial, added]);
+    return [...initial, ...added.filter((c) => !known.has(c.id))]
+      .filter((c) => !removed.includes(c.id))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [initial, added, removed]);
   const addClient = (c: DocClient) => setAdded((cs) => [...cs, c]);
-  return { clients, addClient };
+  const removeClient = (id: string) => setRemoved((ids) => [...ids, id]);
+  return { clients, addClient, removeClient };
 }
 
 /** Client dropdown with the "+ Add New Client" shortcut (name, optional mobile, address, GSTIN). */
@@ -118,12 +123,16 @@ export function ClientPicker({
   value,
   onChange,
   onCreated,
+  onDeleted,
 }: {
   clients: DocClient[];
   value: string;
   onChange: (id: string) => void;
   onCreated: (c: DocClient) => void;
+  /** Shows a delete button for the selected client; called once it is deleted. */
+  onDeleted?: (id: string) => void;
 }) {
+  const selected = clients.find((c) => c.id === value);
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [form, setForm] = useState({ name: "", phone: "", address: "", gstin: "" });
@@ -158,6 +167,21 @@ export function ClientPicker({
             </option>
           ))}
         </select>
+        {selected && onDeleted && (
+          <DeleteRowButton
+            what={`client "${selected.name}" - this also deletes all their quotations, estimates, invoices, work entries and payments`}
+            action={async () => {
+              await deleteDocClient(selected.id);
+              onChange("");
+              onDeleted(selected.id);
+            }}
+            trigger={
+              <Button type="button" variant="outline" size="icon" className="shrink-0 text-destructive hover:text-destructive" title={`Delete client "${selected.name}"`}>
+                <Trash2 className="size-4" />
+              </Button>
+            }
+          />
+        )}
         <Button type="button" variant="outline" className="shrink-0" onClick={() => setOpen(true)}>
           <Plus className="size-4" /> Add New Client
         </Button>
