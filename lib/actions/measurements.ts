@@ -30,13 +30,14 @@ function failed(error: { code?: string; message?: string } | null | undefined, f
 }
 
 const SELECT =
-  "id, client_id, site_name, measurement_date, status, created_at, updated_at, clients(id, name), " +
+  "id, client_id, site_name, measurement_date, status, created_at, updated_at, clients(id, name, phone, address), " +
   "measurement_items(*, measurement_estimate_links(estimate_id, linked_at, estimates(no)))";
 
 type RawLink = { estimate_id: string; linked_at: string; estimates: { no: string } | { no: string }[] | null };
 type RawItem = Omit<MeasurementItem, "used"> & { measurement_estimate_links?: RawLink[] | null };
+type RawClient = { id: string; name: string; phone?: string | null; address?: string | null };
 type RawMeasurement = Omit<Measurement, "client" | "items"> & {
-  clients: { id: string; name: string } | { id: string; name: string }[] | null;
+  clients: RawClient | RawClient[] | null;
   measurement_items: RawItem[] | null;
 };
 

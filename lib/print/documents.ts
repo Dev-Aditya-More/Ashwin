@@ -1,11 +1,12 @@
 // Print templates ported 1:1 from the ASHWIN starter (A4 with 12.7 mm margins, pinned
 // quotation footer, detail sheet, GST tax invoice with UPI QR, party ledger).
 
-import { DEFAULT_QUOTE_TERMS, QUOTE_PAYMENT_TERM, amountInWords, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet, unitKind } from "@/lib/doc-calc";
+import { DEFAULT_QUOTE_TERMS, QUOTE_PAYMENT_TERM, amountInWords, inchesToFraction, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet, unitKind } from "@/lib/doc-calc";
 import type { EstimateLine, QuoteLine } from "@/lib/doc-calc";
 import { arnavLogoUrl, civilLogoUrl, esc, fmt, fmtDate, logoUrl, money, printHtmlInFrame } from "@/lib/print/frame";
 import type { PrintOptions } from "@/lib/print/frame";
 import { getPrintTheme } from "@/lib/print/theme";
+import { feetSizeOf, locationOf, serialText, sqftOf, type Measurement } from "@/lib/measure";
 
 export type PrintParty = { name: string; phone?: string | null; address?: string | null; gstin?: string | null };
 
@@ -895,4 +896,45 @@ ${header}
 <table class="led"><thead><tr><th style="width:12%">Date</th><th class="d">Particulars</th><th class="n" style="width:16%">Debit</th><th class="n" style="width:16%">Credit</th><th class="n" style="width:17%">Balance</th></tr></thead><tbody>${body}<tr class="tot"><td colspan="2">Total / Closing Balance</td><td class="n">${f(td)}</td><td class="n">${f(tc)}</td><td class="n">${f(run)}</td></tr></tbody>${closeRow(5)}</table>
 ${frameEnd(COMPANY.enterprises)}</body></html>`;
   printHtmlInFrame(html, { title: `${party.name} Ledger`, widthMm: 210 });
+}
+
+// ------------------------------------------------------------ Measurement Sheet (Measurement Book)
+
+/**
+ * Site measurements for one client: one table per site visit (Sr. No., Floor, Specify, sizes in inches as
+ * fractions, the rounded size in feet, Sq. Ft. worked out like the Estimate, and notes). No prices.
+ */
+export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]) {
+  const one = sessions.length === 1;
+  const latest = sessions.reduce((d, m) => (m.measurement_date > d ? m.measurement_date : d), "");
+  const head = `<tr><th class="c">Sr.</th><th>Floor</th><th class="d">Specify</th><th class="c">Height (in)</th><th class="c">Length (in)</th><th class="c">Size (ft)</th><th class="num">Sq.Ft.</th><th class="d">Notes</th></tr>`;
+  const cols = `<colgroup><col style="width:6%"><col style="width:11%"><col style="width:15%"><col style="width:11%"><col style="width:11%"><col style="width:12%"><col style="width:9%"><col></colgroup>`;
+  const section = (m: Measurement) => {
+    const rows = m.items
+      .map(
+        (i) =>
+          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td class="c">${esc(inchesToFraction(i.height_inches))}″</td><td class="c">${esc(inchesToFraction(i.length_inches))}″</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches))}</td><td class="num">${sqftOf(i.height_inches, i.length_inches).toFixed(2)}</td><td class="d">${esc(i.notes ?? "")}</td></tr>`
+      )
+      .join("");
+    const total = m.items.reduce((t, i) => t + sqftOf(i.height_inches, i.length_inches), 0);
+    const title = one ? "" : `<h3 class="ms">${esc(m.site_name || "Site")} <span>· ${esc(fmtDate(m.measurement_date))}</span></h3>`;
+    return `${title}<table class="it items">${cols}<thead>${head}</thead><tbody>${rows || '<tr><td colspan="8" class="c">No rows</td></tr>'}${one ? fillerRow(8) : ""}<tr class="tot"><td colspan="6" class="r"><b>Total (${m.items.length} rows)</b></td><td class="num"><b>${total.toFixed(2)}</b></td><td></td></tr></tbody>${closeRow(8)}</table>`;
+  };
+  const extra = one && sessions[0].site_name ? [`Site: ${esc(sessions[0].site_name)}`] : [];
+  const partyHtml = [`<b class="pn">${esc(party.name)}</b>`, party.phone ? `Mobile: ${esc(party.phone)}` : "", party.address ? `Address: ${addrLines(party.address)}` : "", ...extra]
+    .filter(Boolean)
+    .join("<br>");
+  const co = COMPANY.enterprises;
+  const title = `${party.name} Measurements`;
+  const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:10px;--c-client:#1B2A6B}body{font:var(--fs) ${FONT};color:#222;margin:0}
+.page{display:flex;flex-direction:column}.cl{line-height:1.6;color:var(--c-client);font-size:10px}.cl b.pn{font-size:14px;line-height:1.5}
+.it td.d,.it th.d{text-align:left}.ms{font-size:12px;margin:5mm 0 2mm}.ms span{font-weight:normal;color:#444}${SIMPLE_HEAD_CSS}${FOOT_CSS}</style></head><body>${frameStart(
+    simpleHeader(brandLogo("Glass & Aluminium", "lg"))
+  )}<div class="page"><div class="qrow"><div class="cl">${partyHtml}</div>${docHead("MEASUREMENT SHEET", [["Date:", esc(fmtDate(latest))]])}</div>${sessions.map(section).join("")}</div>${frameEnd(co)}</body></html>`;
+  printHtmlInFrame(html, {
+    title,
+    widthMm: 210,
+    // One site: the table runs down the page like the other documents. Several sites: the tables just follow each other.
+    fit: one ? { content: ".page", spacer: ".spacer", usableMm: 297 - 25.4, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210 } : undefined,
+  });
 }

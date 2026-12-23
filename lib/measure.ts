@@ -1,7 +1,7 @@
 // Measurement Book (Glass & Aluminium site measurements): shared types, dropdown lists and helpers.
 // Measurements are recorded in inches at the site; product details are chosen later, on the Estimate.
 
-import { parseInches } from "@/lib/doc-calc";
+import { feetText, halfFoot, parseInches } from "@/lib/doc-calc";
 
 export const CUSTOM = "Other / Custom";
 
@@ -31,7 +31,7 @@ export type Measurement = {
   status: MeasurementStatus;
   created_at: string;
   updated_at: string;
-  client?: { id: string; name: string } | null;
+  client?: { id: string; name: string; phone?: string | null; address?: string | null } | null;
   items: MeasurementItem[];
 };
 
@@ -70,9 +70,17 @@ export function locationOf(i: Pick<MeasurementItem, "specify" | "custom_location
   return i.specify === CUSTOM ? String(i.custom_location ?? "").trim() || CUSTOM : i.specify;
 }
 
-/** Sq. Ft. = (Height × Length) / 144, both in inches, to 2 decimals. */
+/**
+ * Sq. Ft. worked out the same way as on the Estimate: each side is rounded up to the next half foot, then
+ * Height × Length. E.g. 45 5/8″ × 78 7/8″ → 4′ × 7′ = 28 Sq. Ft.
+ */
 export function sqftOf(heightIn: number, lengthIn: number): number {
-  return Math.round(((Number(heightIn) || 0) * (Number(lengthIn) || 0) * 100) / 144) / 100;
+  return Math.round(halfFoot(heightIn) * halfFoot(lengthIn) * 100) / 100;
+}
+
+/** The rounded size in feet used for Sq. Ft., as fractions: "4′ × 7′", "3 1/2′ × 5′". */
+export function feetSizeOf(heightIn: number, lengthIn: number): string {
+  return `${feetText(halfFoot(heightIn))}′ × ${feetText(halfFoot(lengthIn))}′`;
 }
 
 /** Serial number as printed in the register: 01, 02 … 10, 11 … */

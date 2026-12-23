@@ -14,8 +14,8 @@ import { formatDate } from "@/lib/format";
 import { locationOf, serialText, sqftOf, type Measurement, type MeasurementItem } from "@/lib/measure";
 
 /** Product details chosen for the imported rows (the site only recorded where and how big). */
-const SPEC_KEYS: CatalogKey[] = ["product", "sheet", "material", "glass", "shade"];
-type Spec = { product: string; sheet: string; material: string; glass: string; shade: string; unit: string; rate: string };
+const SPEC_KEYS: CatalogKey[] = ["product", "material", "glass", "shade"];
+type Spec = { product: string; specify: string; material: string; glass: string; shade: string; unit: string; rate: string };
 
 const num = (n: number) => inchesToFraction(n);
 
@@ -24,7 +24,7 @@ function toLine(m: Measurement, i: MeasurementItem, s: Spec): EstimateLineInput 
   const place = locationOf(i);
   return {
     productType: s.product,
-    sheetType: s.sheet,
+    sheetType: "",
     materialType: s.material,
     glassType: s.glass,
     shadeType: s.shade,
@@ -34,7 +34,7 @@ function toLine(m: Measurement, i: MeasurementItem, s: Spec): EstimateLineInput 
     qty: 1,
     unit: s.unit,
     rate: Number(s.rate) || 0,
-    specify: place,
+    specify: s.specify.trim() || place,
     note: i.notes?.trim() ?? "",
     site: {
       itemId: i.id,
@@ -70,7 +70,7 @@ export function ImportMeasurements({
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [spec, setSpec] = useState<Spec>(() => ({
     product: catalog.product?.[0] ?? "",
-    sheet: catalog.sheet?.[0] ?? "",
+    specify: "",
     material: catalog.material?.[0] ?? "",
     glass: catalog.glass?.[0] ?? "",
     shade: catalog.shade?.[0] ?? "",
@@ -242,6 +242,9 @@ export function ImportMeasurements({
                       </select>
                     </Field>
                   ))}
+                  <Field label="Specify">
+                    <Input value={spec.specify} placeholder="Keep each row's own" onChange={(e) => setSpec((s) => ({ ...s, specify: e.target.value }))} />
+                  </Field>
                   <Field label="Unit">
                     <select className={selectCls} value={spec.unit} onChange={(e) => setSpec((s) => ({ ...s, unit: e.target.value }))}>
                       {UNITS.map((u) => (

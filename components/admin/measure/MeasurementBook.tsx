@@ -2,7 +2,9 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CheckCircle2, FolderOpen, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, FolderOpen, Loader2, Pencil, Plus, Printer, Share2, Trash2, X } from "lucide-react";
+import { printMeasurementSheet } from "@/lib/print/documents";
+import { sharePdf } from "@/components/admin/docs/SharePdfButton";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +30,7 @@ import {
   measurementError,
   serialText,
   sqftOf,
+  feetSizeOf,
   type Measurement,
   type MeasurementItem,
   type MeasurementItemInput,
@@ -370,10 +373,21 @@ export function MeasurementBook({
     { id: "specify", header: "Specify", value: (r) => locationOf(r) },
     { id: "h", header: "Height (in)", value: (r) => r.height_inches, cell: (r) => num(r.height_inches), filter: "range", align: "right" },
     { id: "l", header: "Length (in)", value: (r) => r.length_inches, cell: (r) => num(r.length_inches), filter: "range", align: "right" },
+    { id: "feet", header: "Size (ft)", value: (r) => feetSizeOf(r.height_inches, r.length_inches), filter: "none" },
     { id: "sqft", header: "Sq.Ft.", value: (r) => sqftOf(r.height_inches, r.length_inches), cell: (r) => sqftOf(r.height_inches, r.length_inches).toFixed(2), filter: "range", align: "right" },
     { id: "notes", header: "Notes", value: (r) => r.notes ?? "", filter: "text" },
     { id: "used", header: "Used in", value: (r) => usedText(r) || "Not used", cell: (r) => (r.used.length ? <span className="text-emerald-700">{usedText(r)}</span> : <span className="text-[var(--text-muted)]">Not used</span>) },
   ];
+
+  /** Print preview of a client's measurements (all their site visits, or just one). */
+  const printSheet = (sessions: Measurement[]) => {
+    const c = sessions[0]?.client;
+    printMeasurementSheet({ name: c?.name ?? "", phone: c?.phone, address: c?.address }, sessions);
+  };
+  const shareSheet = (sessions: Measurement[]) => {
+    const name = sessions[0]?.client?.name ?? "";
+    void sharePdf(() => printSheet(sessions), `${name} Measurements`);
+  };
 
   const statusBadge = (m: Measurement) =>
     m.status === "completed" ? (
@@ -560,11 +574,19 @@ export function MeasurementBook({
                 {current.sessions.length} measurement{current.sessions.length === 1 ? "" : "s"} · {current.rows} rows · {current.sqft.toFixed(2)} Sq.Ft.
               </p>
             </div>
-            {!showForm && (
-              <Button type="button" size="sm" onClick={() => newSession(current.clientId)}>
-                <Plus className="size-4" /> New Measurement
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => printSheet(current.sessions)}>
+                <Printer className="size-4" /> Print all
               </Button>
-            )}
+              <Button type="button" size="sm" variant="outline" onClick={() => shareSheet(current.sessions)}>
+                <Share2 className="size-4" /> Share PDF
+              </Button>
+              {!showForm && (
+                <Button type="button" size="sm" onClick={() => newSession(current.clientId)}>
+                  <Plus className="size-4" /> New Measurement
+                </Button>
+              )}
+            </div>
           </div>
           {current.sessions.map((m) => (
             <DataTable
@@ -581,6 +603,9 @@ export function MeasurementBook({
               searchPlaceholder="Search this site…"
               toolbar={
                 <div className="flex gap-1.5">
+                  <Button type="button" size="icon-sm" variant="ghost" title="Print this site" onClick={() => printSheet([m])}>
+                    <Printer className="size-4" />
+                  </Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => (m.status === "completed" ? reopen(m) : openSession(m))}>
                     <Pencil className="size-3.5" /> Add / edit rows
                   </Button>
@@ -609,6 +634,8 @@ export function MeasurementBook({
           }
           actions={(c) => [
             { label: "Open", icon: FolderOpen, onSelect: () => setCollection(c.clientId) },
+            { label: "Print", icon: Printer, onSelect: () => printSheet(c.sessions) },
+            { label: "Share PDF", icon: Share2, onSelect: () => shareSheet(c.sessions) },
             { label: "New measurement for this client", icon: Plus, onSelect: () => newSession(c.clientId) },
           ]}
         />
