@@ -48,6 +48,7 @@ import {
   type CatalogKey,
   type EstimateLineInput,
   type ManualKey,
+  tidyInches,
 } from "@/lib/doc-calc";
 import type { CatalogMap, DocClient, Estimate, Quotation } from "@/lib/doc-types";
 import { ImportMeasurements } from "@/components/admin/measure/ImportMeasurements";
@@ -973,11 +974,11 @@ function ItemFields({
       {unitNeedsSize(line.unit) && (
         <>
           <Field label={unitKind(line.unit) !== "rft" ? "Height (Inch)" : "Height (Inch, optional)"}>
-            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 45 3/8" value={line.height} onChange={(e) => change({ height: e.target.value })} />
+            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 45 3/8" value={line.height} onBlur={() => { const t = tidyInches(line.height); if (t !== line.height) change({ height: t }); }} onChange={(e) => change({ height: e.target.value })} />
             <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.height)}</p>
           </Field>
           <Field label="Length (Inch)">
-            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 62½" value={line.length} onChange={(e) => change({ length: e.target.value })} />
+            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 62½" value={line.length} onBlur={() => { const t = tidyInches(line.length); if (t !== line.length) change({ length: t }); }} onChange={(e) => change({ length: e.target.value })} />
             <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.length)}</p>
           </Field>
           <Field label={calcLabel("Height (Ft)", "heightFt")}>

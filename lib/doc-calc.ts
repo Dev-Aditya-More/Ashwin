@@ -396,9 +396,21 @@ export function inchesToFraction(n: number): string {
   return whole ? `${sign}${whole} ${num}/${den}` : `${sign}${num}/${den}`;
 }
 
-/** One dimension as the user wrote it; older saved lines (numbers only) are shown as fractions, never decimals. */
+/**
+ * An inch measurement written the shop's way: 45.625 → "45 5/8", 45-3/8 or 45½ → "45 3/8" / "45 1/2". Text that
+ * is not a measurement is left as it is.
+ */
+export function tidyInches(value: string): string {
+  const t = String(value ?? "").trim();
+  if (!t) return "";
+  const n = parseInches(t);
+  return n > 0 ? inchesToFraction(n) : value;
+}
+
+/** One dimension as the user wrote it, always as a fraction (decimals typed earlier are shown as fractions). */
 function dimAsWritten(text: string | undefined, inches: number | undefined): string {
   const t = String(text ?? "").trim().replace(/\s+/g, " ").replace(/[″"]+$/, "").trim();
+  if (t && /\d\.\d/.test(t)) return tidyInches(t);
   if (t) return t;
   return inches != null && Number(inches) ? inchesToFraction(Number(inches)) : "";
 }

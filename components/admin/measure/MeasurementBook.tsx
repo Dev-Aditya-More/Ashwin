@@ -33,6 +33,7 @@ import {
   type MeasurementItemInput,
 } from "@/lib/measure";
 import { todayIST } from "@/lib/today";
+import { inchesToFraction, tidyInches } from "@/lib/doc-calc";
 
 /** A row being typed: Floor / Specify are the dropdown choice, with the text typed for "Other / Custom". */
 type Draft = { floor: string; floorCustom: string; specify: string; customLocation: string; height: string; length: string; notes: string };
@@ -63,13 +64,21 @@ const fromItem = (i: MeasurementItem): Draft => {
     floorCustom: listed ? "" : i.floor,
     specify: LOCATIONS.includes(i.specify) ? i.specify : CUSTOM,
     customLocation: LOCATIONS.includes(i.specify) ? i.custom_location ?? "" : i.custom_location || i.specify,
-    height: String(i.height_inches),
-    length: String(i.length_inches),
+    height: inchesToFraction(i.height_inches),
+    length: inchesToFraction(i.length_inches),
     notes: i.notes ?? "",
   };
 };
 
-const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000));
+const num = (n: number) => inchesToFraction(n);
+
+/** Fractions offered as one-tap buttons for phones. */
+const FRACTIONS = ["1/8", "1/4", "3/8", "1/2", "5/8", "3/4", "7/8"];
+/** Puts a fraction after the whole inches already typed: "45" or "45 1/4" + "3/8" → "45 3/8". */
+const withFraction = (v: string, f: string) => {
+  const whole = String(v ?? "").trim().split(/[\s-]+/)[0].replace(/[^\d]/g, "");
+  return whole ? `${whole} ${f}` : f;
+};
 const cell = "h-8 text-sm";
 const sel = "h-8 w-full rounded-md border border-[var(--border)] bg-background px-1.5 text-sm";
 const usedText = (i: MeasurementItem) => (i.used.length ? i.used.map((u) => `E-${u.estimate_no}`).join(", ") : "");
@@ -80,11 +89,16 @@ function RowInputs({
   onChange,
   onEnter,
   heightRef,
+  lengthRef,
+  onFocusDim,
 }: {
   d: Draft;
   onChange: (p: Partial<Draft>) => void;
   onEnter: () => void;
   heightRef?: React.Ref<HTMLInputElement>;
+  lengthRef?: React.Ref<HTMLInputElement>;
+  /** Height or Length got the cursor (the fraction buttons fill that one). */
+  onFocusDim?: (k: "height" | "length") => void;
 }) {
   const enter = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -115,10 +129,10 @@ function RowInputs({
         )}
       </td>
       <td className="px-1.5 py-1.5 align-top">
-        <Input ref={heightRef} className={`${cell} text-right`} inputMode="decimal" placeholder="in" aria-label="Height (inches)" value={d.height} onChange={(e) => onChange({ height: e.target.value })} onKeyDown={enter} />
+        <Input ref={heightRef} type="text" inputMode="text" autoComplete="off" className={`${cell} text-right`} placeholder="45 3/8" aria-label="Height (inches)" value={d.height} onFocus={() => onFocusDim?.("height")} onBlur={() => onChange({ height: tidyInches(d.height) })} onChange={(e) => onChange({ height: e.target.value })} onKeyDown={enter} />
       </td>
       <td className="px-1.5 py-1.5 align-top">
-        <Input className={`${cell} text-right`} inputMode="decimal" placeholder="in" aria-label="Length (inches)" value={d.length} onChange={(e) => onChange({ length: e.target.value })} onKeyDown={enter} />
+        <Input ref={lengthRef} type="text" inputMode="text" autoComplete="off" className={`${cell} text-right`} placeholder="62 1/2" aria-label="Length (inches)" value={d.length} onFocus={() => onFocusDim?.("length")} onBlur={() => onChange({ length: tidyInches(d.length) })} onChange={(e) => onChange({ length: e.target.value })} onKeyDown={enter} />
       </td>
       <td className="px-1.5 py-1.5 align-top">
         <Input className={cell} placeholder="Optional" aria-label="Notes / Special Requirements" value={d.notes} onChange={(e) => onChange({ notes: e.target.value })} onKeyDown={enter} />
@@ -159,6 +173,13 @@ export function MeasurementBook({
   const [deletingSession, setDeletingSession] = useState<Measurement | null>(null);
   const [pending, startTransition] = useTransition();
   const heightRef = useRef<HTMLInputElement>(null);
+  const lengthRef = useRef<HTMLInputElement>(null);
+  const [dim, setDim] = useState<"height" | "length">("height");
+  /** A fraction button: add it to the entry row's Height or Length (whichever was last tapped). */
+  function addFraction(f: string) {
+    setEntry((c) => ({ ...c, [dim]: withFraction(c[dim], f) }));
+    (dim === "height" ? heightRef : lengthRef).current?.focus();
+  }
 
   // The open session always shows what the server has (saving a row refreshes the page data).
   const session = rows.find((r) => r.id === openId) ?? null;
@@ -467,7 +488,7 @@ export function MeasurementBook({
                 {/* Entry row: always the last row. */}
                 <tr className="border-t-2 border-[var(--brand-2)]/30 bg-[var(--bg-2)]/40">
                   <td className={`${srCell} bg-[#f7f8fb] text-[var(--brand-2)] font-semibold`}>{serialText(nextSerial)}</td>
-                  <RowInputs d={entry} onChange={(p) => setEntry((c) => ({ ...c, ...p }))} onEnter={addRow} heightRef={heightRef} />
+                  <RowInputs d={entry} onChange={(p) => setEntry((c) => ({ ...c, ...p }))} onEnter={addRow} heightRef={heightRef} lengthRef={lengthRef} onFocusDim={setDim} />
                   <td className="px-1.5 py-1.5 align-top">
                     <Button type="button" size="icon" title="Save this row and add the next one (Enter)" onClick={addRow} disabled={pending}>
                       {pending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-5" />}
@@ -476,6 +497,22 @@ export function MeasurementBook({
                 </tr>
               </tbody>
             </table>
+          </div>
+
+          {/* One-tap fractions, handy on a phone keyboard. */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-[var(--text-muted)] mr-1">Add to {dim === "height" ? "Height" : "Length"}:</span>
+            {FRACTIONS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => addFraction(f)}
+                className="h-8 min-w-11 rounded-md border border-[var(--border)] bg-white px-2 text-sm font-medium hover:bg-[var(--bg-2)] active:bg-[var(--bg-2)]"
+              >
+                {f}
+              </button>
+            ))}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -487,7 +524,7 @@ export function MeasurementBook({
               <CheckCircle2 className="size-4" /> Save / Finish
             </Button>
             <div className="text-xs text-[var(--text-muted)] basis-full space-y-1">
-              <p>Enter Height and Length in inches. You can type 45 3/8 or 45.375.</p>
+              <p>Enter Height and Length in inches, like 45 3/8. Type the whole inches, then tap a fraction button.</p>
               <p>Press + or Enter to save the row. The next row keeps the same Floor and Specify.</p>
               <p>You choose the product, glass and track later, in the Estimate.</p>
             </div>

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, selectCls } from "@/components/admin/docs/shared";
 import { listClientMeasurements } from "@/lib/actions/measurements";
-import { CATALOG_LABEL, UNITS, type CatalogKey, type EstimateLineInput } from "@/lib/doc-calc";
+import { CATALOG_LABEL, UNITS, inchesToFraction, type CatalogKey, type EstimateLineInput } from "@/lib/doc-calc";
 import type { CatalogMap } from "@/lib/doc-types";
 import { formatDate } from "@/lib/format";
 import { locationOf, serialText, sqftOf, type Measurement, type MeasurementItem } from "@/lib/measure";
@@ -17,7 +17,7 @@ import { locationOf, serialText, sqftOf, type Measurement, type MeasurementItem 
 const SPEC_KEYS: CatalogKey[] = ["product", "sheet", "material", "glass", "shade"];
 type Spec = { product: string; sheet: string; material: string; glass: string; shade: string; unit: string; rate: string };
 
-const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000));
+const num = (n: number) => inchesToFraction(n);
 
 /** One estimate item per measurement row, with a snapshot of the row (later edits there never change it). */
 function toLine(m: Measurement, i: MeasurementItem, s: Spec): EstimateLineInput {
