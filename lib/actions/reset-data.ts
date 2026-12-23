@@ -6,6 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 // Children first so foreign keys never block a delete. Financial years, the PIN lock,
 // the estimate dropdown catalog and user accounts are kept.
 const TABLES = [
+  "measurement_estimate_links",
+  "measurement_items",
+  "measurements",
   "gst_invoices",
   "estimates",
   "quotations",

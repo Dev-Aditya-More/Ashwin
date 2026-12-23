@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { currentUserEmail, insertWithActor } from "@/lib/actions/audit-helper";
+import { syncMeasurementLinks } from "@/lib/measure-links";
 import {
   calcEstimate,
   isFeeWork,
@@ -511,7 +512,10 @@ export async function saveEstimate(
       },
       actor
     );
+    // Measurement Book rows imported into this estimate are recorded as used.
+    if (data?.[0]?.id) await syncMeasurementLinks(supabase, data[0].id, t.lines);
     revalidatePath("/admin/estimates");
+    revalidatePath("/admin/measurements");
     return { ok: true, id: data?.[0]?.id };
   } catch (e) {
     return fail(e);
@@ -564,6 +568,7 @@ export async function updateEstimate(
       })
       .eq("id", id);
     if (error) throw error;
+    await syncMeasurementLinks(supabase, id, t.lines);
 
     // Ledger: the Detail Sheet's Due follows the estimate.
     if (est.client_work_id) {
@@ -612,6 +617,7 @@ export async function updateEstimate(
   }
   revalidatePath("/admin/estimates");
   revalidatePath("/admin/invoices");
+  revalidatePath("/admin/measurements");
   revalidatePath(`/admin/clients/${h.clientId}`);
   if (est.client_id !== h.clientId) revalidatePath(`/admin/clients/${est.client_id}`);
   revalidatePath("/admin");

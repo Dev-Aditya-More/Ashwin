@@ -113,9 +113,8 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
     const footFor = () => (m.foot ? m.foot.bottom - m.foot.top + footGap : 0);
     let slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
     // Growing the spacer can move a page break, so settle it in a few passes.
-    // Several pages: no padding (it could leave a page of empty column lines); the totals follow the last row.
-    // The quotation's pinned footer still needs its spacer.
-    const stretch = spacer && (slices.length === 1 || !!d.querySelector(".isq"));
+    // The table runs down to the totals on the last page too, however many pages there are.
+    const stretch = !!spacer;
     for (let pass = 0; stretch && spacer && pass < 5; pass++) {
       const last = slices[slices.length - 1];
       const room = pageHpx - (slices.length === 1 ? 0 : topFor(last[0])) - footFor();

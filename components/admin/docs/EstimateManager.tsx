@@ -50,6 +50,7 @@ import {
   type ManualKey,
 } from "@/lib/doc-calc";
 import type { CatalogMap, DocClient, Estimate, Quotation } from "@/lib/doc-types";
+import { ImportMeasurements } from "@/components/admin/measure/ImportMeasurements";
 import { printDetailSheet, printQuotationOrEstimate, type PrintDoc } from "@/lib/print/documents";
 import { fmt, money } from "@/lib/print/frame";
 import { formatDate } from "@/lib/format";
@@ -526,9 +527,21 @@ export function EstimateManager({
             <p className="font-semibold text-sm uppercase tracking-wide">
               Add {workType} Item
             </p>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setManageOpen(true)}>
-              <Settings2 className="size-4" /> Manage dropdown options
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <ImportMeasurements
+                clientId={clientId}
+                clientName={client?.name ?? ""}
+                site={site}
+                catalog={catalog}
+                onImport={(imported, siteName) => {
+                  setLines((ls) => [...ls, ...imported]);
+                  if (!site.trim() && siteName) setSite(siteName);
+                }}
+              />
+              <Button type="button" variant="ghost" size="sm" onClick={() => setManageOpen(true)}>
+                <Settings2 className="size-4" /> Manage dropdown options
+              </Button>
+            </div>
           </div>
 
           <ItemFields line={draft} onPatch={patchDraft} onPick={(k, v) => pickCatalog(k, v, patchDraft)} catalog={catalog} />
@@ -573,6 +586,11 @@ export function EstimateManager({
                     <TableCell>{i + 1}</TableCell>
                     <TableCell className="font-medium">
                       {l.productType}
+                      {l.site && (
+                        <span className="ml-1.5 rounded border border-[var(--border)] px-1 py-px text-[10px] font-normal text-[var(--text-muted)]" title={`Measurement Book row ${String(l.site.serial).padStart(2, "0")}: ${l.site.floor}, ${l.site.specify}, ${l.site.height} × ${l.site.length} in`}>
+                          Site #{String(l.site.serial).padStart(2, "0")}
+                        </span>
+                      )}
                       {l.note?.trim() && (
                         <span className="block text-xs font-normal italic text-[var(--text-muted)]">{l.note}</span>
                       )}

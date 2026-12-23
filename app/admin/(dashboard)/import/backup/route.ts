@@ -17,6 +17,9 @@ const TABLES = [
   "estimates",
   "gst_invoices",
   "item_catalog",
+  "measurements",
+  "measurement_items",
+  "measurement_estimate_links",
 ] as const;
 
 /** Full backup: every business table as one JSON file (download from Import & Backup). */

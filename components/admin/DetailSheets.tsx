@@ -52,6 +52,7 @@ export function DetailSheets({
       return [
         { label: "View Quotation", icon: Printer, onSelect: () => printQuotation(d.q) },
         { label: "Share Quotation", icon: Share2, onSelect: () => void sharePdf(() => printQuotation(d.q), `${d.q.client?.name ?? ""} Q-${d.no}`) },
+        { label: "Edit Quotation", icon: Pencil, onSelect: () => router.push(`/admin/quotations?edit=${d.q.id}`) },
       ];
     const e = d.e;
     const name = e.client?.name ?? "";

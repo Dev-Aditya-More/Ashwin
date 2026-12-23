@@ -135,13 +135,13 @@ function frameStart(header = "") {
 const FRAME_END = `</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>`;
 
 /**
- * No. / Date block: labels in one column, values in the next, the whole block flush with the right margin so
- * it lines up under the document title.
+ * No. / Date block: one line per field, each value right after its label, every line flush with the right margin
+ * so it lines up under the document title and the table's right edge (a short value never leaves a gap).
  */
 function metaBlock(pairs: [string, string][]) {
-  return `<div class="qmeta">${pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join("")}</div>`;
+  return `<div class="qmeta">${pairs.map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join("")}</div>`;
 }
-const META_CSS = `.qmeta{display:grid;grid-template-columns:auto auto;column-gap:1.5mm;row-gap:1.2mm;justify-content:end;align-content:start;line-height:1.35;white-space:nowrap}.qmeta b{text-align:right}.qmeta span{text-align:right}`;
+const META_CSS = `.qmeta{display:flex;flex-direction:column;align-items:flex-end;row-gap:1.2mm;line-height:1.35;white-space:nowrap}.qmeta>div{text-align:right}.qmeta b{display:inline!important;min-width:0!important;margin-right:1.5mm}`;
 
 /**
  * The plain "Simple" letterhead (the Detail Sheet look): logo on the left and a rule underneath. The document
@@ -155,7 +155,7 @@ function simpleHeader(logo: string) {
 function docHead(title: string, meta: [string, string][]) {
   return `<div class="dh"><h2>${esc(title)}</h2>${metaBlock(meta)}</div>`;
 }
-const SIMPLE_HEAD_CSS = `.sh{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:3mm;border-bottom:1.5px solid #333}.sh .sl img{display:block;width:150px;height:auto;max-height:68px;object-fit:contain;margin:0}.sh .sl img.sq{width:auto;height:76px;max-height:76px}
+const SIMPLE_HEAD_CSS = `.sh{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:6mm}.sh .sl img{display:block;width:150px;height:auto;max-height:68px;object-fit:contain;margin:0}.sh .sl img.sq{width:auto;height:76px;max-height:76px}
 .dh{flex:none;text-align:right}.dh h2{margin:0 0 2mm;font-size:18px;line-height:1.1;font-weight:bold;letter-spacing:.6px;color:#000;text-decoration:none;text-align:right}.dh .qmeta{font-size:10px}
 .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm;margin:1mm 0 5mm}.qrow>.to,.qrow>.cl{margin:0;flex:1;min-width:0}`;
 
@@ -384,14 +384,14 @@ export function printQuotationOrEstimate(
   const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:10px;--ink:#333;--c-title:#000;--c-client:#1B2A6B;--c-co:#000}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
 .page{min-height:264mm;display:flex;flex-direction:column}.isq .page{min-height:0}.ise .page{min-height:264mm}.ise .top{margin:0 0 6px}
 .hd2{width:100%;border-collapse:collapse;margin-bottom:6px}.hd2 td{border:1px solid #555;padding:4px 8px;vertical-align:middle}.hd2 .lg{width:20%;text-align:center}.hd2 .co{line-height:1.45}.hd2 .co .fn{font-size:1.3em;font-weight:bold;color:var(--c-title)}.hd2 .mt{width:24%;line-height:1.7;white-space:nowrap}.dtitle{font-weight:bold;font-size:1.6em;letter-spacing:.5px;text-decoration:underline;margin-bottom:2px;color:var(--c-title)}.hlogo{width:120px;height:auto;max-height:60px;object-fit:contain}.hlogo.sq{width:auto;height:66px;max-height:66px}
-.ise .to{line-height:1.45}.ise .signgap{height:30px}.isq .signgap{height:56px}
+.ise .to{line-height:1.45}.ise .signgap{height:44px}.isq .signgap{height:56px}
 ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0 8px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;margin:3mm 0 12px}.logo{width:140px;height:auto;object-fit:contain;margin-top:5mm}.logo.sq{width:auto;height:96px;margin-top:2mm}
 .meta{text-align:right;line-height:1.7}.isq .meta h2{font-size:16px}.isq .meta b{min-width:30px}.meta b{display:inline-block;min-width:66px;text-align:left}.meta h2{font-size:21px;margin:0 0 5px;text-decoration:underline;color:var(--c-title)}
 .to{line-height:1.6;margin:2mm 0 5mm;color:var(--c-client)}.to{font-size:10px}.to b.pn{font-size:14px;line-height:1.5}.intro{line-height:1.45;margin:0 0 10px}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px;align-items:stretch}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
 .charges{width:300px;border-collapse:collapse;flex:0 0 300px}.ise .charges{width:340px;flex-basis:340px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:right;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
-.esign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px}.receiver{white-space:nowrap}
+.esign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:8mm}.receiver{white-space:nowrap}
 .forco{text-align:right;line-height:13px}.forco b{color:var(--c-co)}.forlogo{height:28px;width:auto;vertical-align:middle;margin-left:3px}.forlogo.sq{height:40px}.signgap{height:40px}
 .address{text-align:center;border-top:1px solid #777;padding-top:5px;margin-top:8px;line-height:1.4}
 .bottom{display:flex;flex-direction:column}.isq .frame>tfoot>tr>td{height:${QUOTE_FOOT_MM}mm}.isq .bottom{position:fixed;left:12.7mm;right:12.7mm;bottom:12.7mm;background:#fff}
@@ -845,7 +845,7 @@ export function printLedger(party: PrintParty, rows: LedgerPrintRow[]) {
   const divine = false;
   const partyHtml = `<div class="pn">${esc(party.name)}</div>${party.phone ? `<div>Mobile: ${esc(party.phone)}</div>` : ""}${party.address ? `<div>Address: ${addrLines(party.address)}</div>` : ""}`;
   const header = divine
-    ? `${divineHeaderHtml(COMPANY.enterprises, null, "Party Ledger")}<div class="qrow"><div class="party">${partyHtml}</div><div class="qmeta"><b>Date:</b> ${today}</div></div>`
+    ? `${divineHeaderHtml(COMPANY.enterprises, null, "Party Ledger")}<div class="qrow"><div class="party">${partyHtml}</div>${metaBlock([["Date:", today]])}</div>`
     : `<div class="qrow"><div class="party">${partyHtml}</div>${docHead("PARTY LEDGER", [["Date:", today]])}</div>`;
   // Printed at the top of every page.
   const letterhead = divine

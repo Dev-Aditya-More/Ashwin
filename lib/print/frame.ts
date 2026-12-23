@@ -199,9 +199,9 @@ export function fitPages(d: Document, o: FitOptions) {
   const slack = 20 + natural * 0.025;
   let pages = Math.max(1, Math.ceil((natural + slack + 6) / usable));
   while (natural + (pages - 1) * rep + slack + 6 > pages * usable) pages++;
-  // Padding is only for a one-page document. On several pages an over-tall spacer can leave a page of empty
-  // column lines, so the totals just follow the last row.
-  spacer.style.height = pages > 1 ? "0px" : Math.max(0, usable - natural - slack) + "px";
+  // Stretch the table to the foot of its LAST page too: when the totals move on to a new page, the table carries
+  // on there (column headings repeated) down to them instead of stopping half way down the page before.
+  spacer.style.height = Math.max(0, pages * usable - (pages - 1) * rep - natural - slack) + "px";
 }
 
 const ZWSP = "\u200B";
@@ -257,7 +257,7 @@ export function prepareHtml(rawHtml: string, widthMm?: number): string {
         '<meta name="viewport" content="width=device-width, initial-scale=1">' +
         // Never let a logo, long word or wide table push past the page edge on any device.
         "<style>" + (widthMm ? `html,body{width:${widthMm}mm;min-width:${widthMm}mm}` : "") + "img{max-width:100%}table{max-width:100%}td.d,th.d{text-align:left!important}td,th{overflow-wrap:anywhere}" +
-        "@media print{html{-webkit-text-size-adjust:100%;text-size-adjust:100%}}</style>"
+        "html{-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>"
     );
 }
 

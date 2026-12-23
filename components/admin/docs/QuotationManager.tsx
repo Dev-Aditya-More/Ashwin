@@ -3,6 +3,7 @@
 import { todayIST } from "@/lib/today";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, Pencil, Plus, Printer, Share2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,7 @@ export function QuotationManager({
   rows,
   setup,
   converted = {},
+  editing = null,
 }: {
   initialClients: DocClient[];
   initialNo: string;
@@ -71,20 +73,24 @@ export function QuotationManager({
   setup: boolean;
   /** Quotation id → number of the Detail Sheet it became (a Detail Sheet exists; the row is hidden from the list). */
   converted?: Record<string, string>;
+  /** Opened from a client's page with ?edit=<id>: start with that quotation loaded. */
+  editing?: Quotation | null;
 }) {
+  const router = useRouter();
   const { clients, addClient, removeClient } = useDocClients(initialClients);
-  const [no, setNo] = useState(initialNo);
-  const [date, setDate] = useState(today());
-  const [clientId, setClientId] = useState("");
-  const [site, setSite] = useState("");
-  const [workType, setWorkType] = useState(WORK_TYPES[0]);
-  const [note, setNote] = useState("");
-  const [terms, setTerms] = useState(DEFAULT_QUOTE_TERMS);
-  const [lines, setLines] = useState<QuoteLine[]>([blank()]);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const e = editing;
+  const [no, setNo] = useState(e?.no ?? initialNo);
+  const [date, setDate] = useState(e?.doc_date ?? today());
+  const [clientId, setClientId] = useState(e?.client_id ?? "");
+  const [site, setSite] = useState(e?.site_name ?? "");
+  const [workType, setWorkType] = useState(e?.work_type ?? WORK_TYPES[0]);
+  const [note, setNote] = useState(e?.note ?? "");
+  const [terms, setTerms] = useState(e?.terms?.trim() ? e.terms : DEFAULT_QUOTE_TERMS);
+  const [lines, setLines] = useState<QuoteLine[]>(e?.lines?.length ? e.lines.map((l) => ({ ...l })) : [blank()]);
+  const [editingId, setEditingId] = useState<string | null>(e?.id ?? null);
   const [pending, startTransition] = useTransition();
   // The form stays folded away until New / Edit, so the page opens on the saved list.
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(!!e);
   const [deleting, setDeleting] = useState<Quotation | null>(null);
 
   const patch = (i: number, p: Partial<QuoteLine>) =>
@@ -92,6 +98,7 @@ export function QuotationManager({
 
   /** Clear the form for a brand-new quotation (also leaves edit mode). */
   async function startNew() {
+    if (editing) router.replace("/admin/quotations");
     setEditingId(null);
     setLines([blank()]);
     setSite("");

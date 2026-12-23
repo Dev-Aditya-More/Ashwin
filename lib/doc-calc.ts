@@ -103,7 +103,24 @@ export function cleanManual(m: ManualInput | undefined | null): ManualFields | u
   return Object.keys(out).length ? out : undefined;
 }
 
+/**
+ * Where an estimate item came from in the Measurement Book: a snapshot of the measurement row as it was when it
+ * was imported (later edits to the Measurement Book never change the estimate), plus the ids that link them.
+ */
+export type SiteRef = {
+  itemId: string;
+  measurementId: string;
+  serial: number;
+  floor: string;
+  specify: string;
+  height: string;
+  length: string;
+  notes?: string;
+};
+
 export type EstimateLine = {
+  /** Imported from the Measurement Book (see SiteRef). */
+  site?: SiteRef;
   productType: string;
   sheetType: string;
   materialType: string;
@@ -155,6 +172,8 @@ export type EstimateLineInput = {
   note?: string;
   /** Values typed over the calculated Height / Length (ft), Size, Billed quantity and Amount. */
   manual?: ManualInput;
+  /** Imported from the Measurement Book (see SiteRef). */
+  site?: SiteRef;
 };
 
 /**
@@ -215,6 +234,7 @@ export function calcEstimateLine(l: EstimateLineInput): EstimateLine {
   const sqft = manual?.sqft ?? billedQty(l.unit, { h, len, hIn: parseInches(l.height), lIn: parseInches(l.length), qty });
   const note = String(l.note ?? "").trim().replace(/\s+/g, " ");
   return {
+    ...(l.site?.itemId ? { site: { ...l.site } } : {}),
     ...(note ? { note } : {}),
     ...(manual ? { manual } : {}),
     ...(manual?.size ? { sizeText: manual.size } : {}),
@@ -394,7 +414,8 @@ let manualSeq = 0;
  * An item with values typed over the calculated ones is never folded into another (its amount would not add up).
  */
 export function sameItemKey(l: EstimateLineInput): string {
-  if (cleanManual(l.manual)) return `manual|${++manualSeq}`;
+  // Typed-over values and Measurement Book rows each stay their own line (merging would lose them / their link).
+  if (cleanManual(l.manual) || l.site?.itemId) return `manual|${++manualSeq}`;
   const dim = (v: string) => (String(v ?? "").trim() ? String(parseInches(v)) : "");
   return [
     l.lumpSum ? "fee" : "item",
@@ -437,6 +458,7 @@ export function lineToInput(l: EstimateLine): EstimateLineInput {
     lumpSum: l.lumpSum,
     note: l.note ?? "",
     ...(l.manual ? { manual: { ...l.manual } } : {}),
+    ...(l.site ? { site: { ...l.site } } : {}),
   };
 }
 
