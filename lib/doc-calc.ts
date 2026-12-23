@@ -145,8 +145,10 @@ export type EstimateLine = {
   heightText?: string;
   lengthText?: string;
   lumpSum?: boolean;
-  /** Optional remark for a Glass & Aluminium item (e.g. "with mosquito net"); printed under its description. */
+  /** Optional remark for a Glass & Aluminium item (e.g. "with mosquito net"). */
   note?: string;
+  /** Where the item goes at the site (Bedroom 1, Hall …); shown in the Detail Sheet's Specify column. */
+  specify?: string;
   /** Values typed over the calculated ones (see ManualFields); kept so the item reopens exactly as entered. */
   manual?: ManualFields;
   /** Size typed by hand (manual.size), printed instead of `height × length`. */
@@ -170,6 +172,8 @@ export type EstimateLineInput = {
   lumpSum?: boolean;
   /** Optional remark for this item. */
   note?: string;
+  /** Where the item goes at the site (Bedroom 1, Hall …); shown in the Detail Sheet's Specify column. */
+  specify?: string;
   /** Values typed over the calculated Height / Length (ft), Size, Billed quantity and Amount. */
   manual?: ManualInput;
   /** Imported from the Measurement Book (see SiteRef). */
@@ -233,9 +237,11 @@ export function calcEstimateLine(l: EstimateLineInput): EstimateLine {
   const len = manual?.lengthFt ?? halfFoot(l.length);
   const sqft = manual?.sqft ?? billedQty(l.unit, { h, len, hIn: parseInches(l.height), lIn: parseInches(l.length), qty });
   const note = String(l.note ?? "").trim().replace(/\s+/g, " ");
+  const specify = String(l.specify ?? "").trim().replace(/\s+/g, " ");
   return {
     ...(l.site?.itemId ? { site: { ...l.site } } : {}),
     ...(note ? { note } : {}),
+    ...(specify ? { specify } : {}),
     ...(manual ? { manual } : {}),
     ...(manual?.size ? { sizeText: manual.size } : {}),
     productType: l.productType ?? "",
@@ -420,7 +426,7 @@ export function sameItemKey(l: EstimateLineInput): string {
   return [
     l.lumpSum ? "fee" : "item",
     l.productType, l.materialType, l.glassType, l.shadeType, l.floorType,
-    dim(l.height), dim(l.length), l.unit, Number(l.rate) || 0, String(l.note ?? "").trim(),
+    dim(l.height), dim(l.length), l.unit, Number(l.rate) || 0, String(l.note ?? "").trim(), String(l.specify ?? "").trim(),
   ].join("|").toLowerCase();
 }
 
@@ -457,6 +463,7 @@ export function lineToInput(l: EstimateLine): EstimateLineInput {
     rate: Number(l.rate) || 0,
     lumpSum: l.lumpSum,
     note: l.note ?? "",
+    specify: l.specify ?? "",
     ...(l.manual ? { manual: { ...l.manual } } : {}),
     ...(l.site ? { site: { ...l.site } } : {}),
   };
@@ -473,7 +480,7 @@ export type PrintLine = EstimateLine & {
  * Sq.Ft. and Amount added up (e.g. 45 1/8″ × 47 2/8″ and 46 3/8″ × 43 5/8″ are both 4′ × 4′).
  * The exact inch sizes are kept in `sizes` so the Detail Sheet can still show every measurement.
  */
-export function mergeForPrint(lines: EstimateLine[]): PrintLine[] {
+export function mergeForPrint(lines: EstimateLine[], opts: { ignoreNotes?: boolean } = {}): PrintLine[] {
   const out: PrintLine[] = [];
   const at = new Map<string, number>();
   for (const l of lines) {
@@ -481,7 +488,7 @@ export function mergeForPrint(lines: EstimateLine[]): PrintLine[] {
     const k = [
       l.lumpSum ? "fee" : "item",
       l.productType, l.materialType, l.glassType, l.shadeType, l.floorType,
-      l.heightFt, l.lengthFt, l.unit, Number(l.rate) || 0, l.hsn ?? "", l.note ?? "",
+      l.heightFt, l.lengthFt, l.unit, Number(l.rate) || 0, l.hsn ?? "", opts.ignoreNotes ? "" : l.note ?? "",
     ].join("|").toLowerCase();
     const i = at.get(k);
     if (i === undefined || l.lumpSum) {

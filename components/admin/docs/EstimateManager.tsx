@@ -51,6 +51,7 @@ import {
 } from "@/lib/doc-calc";
 import type { CatalogMap, DocClient, Estimate, Quotation } from "@/lib/doc-types";
 import { ImportMeasurements } from "@/components/admin/measure/ImportMeasurements";
+import { CUSTOM as MB_CUSTOM, LOCATIONS } from "@/lib/measure";
 import { printDetailSheet, printQuotationOrEstimate, type PrintDoc } from "@/lib/print/documents";
 import { fmt, money } from "@/lib/print/frame";
 import { formatDate } from "@/lib/format";
@@ -551,13 +552,14 @@ export function EstimateManager({
               <Plus className="size-4" /> Add Item
             </Button>
           </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            Type inches as fractions (45 3/8, 45-3/8, 45½) or decimals; documents print the size exactly as you typed it.
-            The Unit decides the amount: Sq.Ft. = height × length (each rounded up to the next half-foot) × Qty; Sq.Mtr. =
-            exact area in square metres × Qty; Rft. = length in feet (rounded up to the next half-foot) × Qty; Nos. / Set =
-            Qty; LS = the rate is the whole amount. To change an item already added, edit its Qty or Rate in the table,
-            or press ✏️ to open all its details right there.
-          </p>
+          <div className="text-xs text-[var(--text-muted)] space-y-1">
+            <p>Enter sizes in inches. You can type 45 3/8, 45½ or 45.375. The size prints just as you typed it.</p>
+            <p>
+              How the amount is worked out: Sq.Ft. and Rft. round each side up to the next half foot. Sq.Mtr. uses the exact
+              size. Nos. and Set charge per piece. LS means the rate is the full amount.
+            </p>
+            <p>To change an item you already added, edit its Qty or Rate in the table below, or press ✏️ to change everything.</p>
+          </div>
         </div>
 
         {/* Added items */}
@@ -586,6 +588,7 @@ export function EstimateManager({
                     <TableCell>{i + 1}</TableCell>
                     <TableCell className="font-medium">
                       {l.productType}
+                      {l.specify?.trim() && <span className="ml-1.5 font-normal text-[var(--text-muted)]">· {l.specify}</span>}
                       {l.site && (
                         <span className="ml-1.5 rounded border border-[var(--border)] px-1 py-px text-[10px] font-normal text-[var(--text-muted)]" title={`Measurement Book row ${String(l.site.serial).padStart(2, "0")}: ${l.site.floor}, ${l.site.specify}, ${l.site.height} × ${l.site.length} in`}>
                           Site #{String(l.site.serial).padStart(2, "0")}
@@ -946,6 +949,14 @@ function ItemFields({
       <Field label="Material">{cat("material")}</Field>
       <Field label="Floor Type">{cat("floor")}</Field>
       <Field label="Product / Type">{cat("product")}</Field>
+      <Field label="Specify (where it goes)">
+        <Input value={line.specify ?? ""} list="estimate-specify" placeholder="e.g. Bedroom 1, Hall" onChange={(e) => onPatch({ specify: e.target.value })} />
+        <datalist id="estimate-specify">
+          {LOCATIONS.filter((l) => l !== MB_CUSTOM).map((l) => (
+            <option key={l} value={l} />
+          ))}
+        </datalist>
+      </Field>
       <Field label="Glass Type">{cat("glass")}</Field>
       <Field label="Shade Type">{cat("shade")}</Field>
       <Field label="Unit">

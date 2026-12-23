@@ -113,16 +113,51 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
     const footFor = () => (m.foot ? m.foot.bottom - m.foot.top + footGap : 0);
     let slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
     // Growing the spacer can move a page break, so settle it in a few passes.
-    // The table runs down to the totals on the last page too, however many pages there are.
-    const stretch = !!spacer;
-    for (let pass = 0; stretch && spacer && pass < 5; pass++) {
+    // The table runs down to the totals on the last page too, however many pages there are, but the filler
+    // must never add a page (that would leave a page of empty column lines): if it does, it is cut back to the
+    // tallest height that keeps the page count.
+    // No page may hold only the Total row / totals under an empty table: when every item row ends before the
+    // last page, a pad row moves the last two items on to it.
+    const itemsTable = repeatEl?.closest("table") as HTMLTableElement | null;
+    const itemRows = Array.from(itemsTable?.tBodies[0]?.rows ?? []).filter((r) => !r.classList.contains("fill") && !r.classList.contains("tot"));
+    if (slices.length > 1 && itemRows.length > 1) {
+      const lastStart = slices[slices.length - 1][0];
+      if (itemRows[itemRows.length - 1].getBoundingClientRect().bottom <= lastStart + 1) {
+        const first = itemRows[itemRows.length - Math.min(2, itemRows.length - 1)];
+        const push = Math.ceil(lastStart - first.getBoundingClientRect().top + 2);
+        if (push > 0) {
+          const pad = d.createElement("tr");
+          pad.className = "fill";
+          pad.innerHTML = `<td style="height:${push}px"></td>`.repeat(first.cells.length || 1);
+          first.parentElement!.insertBefore(pad, first);
+          m = measure();
+          slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
+        }
+      }
+    }
+    const pagesBefore = slices.length;
+    const setSpacer = (h: number) => {
+      spacer!.style.height = `${Math.max(0, Math.floor(h))}px`;
+      m = measure();
+      slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
+    };
+    for (let pass = 0; spacer && pass < 5; pass++) {
       const last = slices[slices.length - 1];
       const room = pageHpx - (slices.length === 1 ? 0 : topFor(last[0])) - footFor();
       const gap = Math.floor(last[0] + room - m.total - 2);
       if (Math.abs(gap) < 1) break;
-      spacer.style.height = `${Math.max(0, (parseFloat(spacer.style.height) || 0) + gap)}px`;
-      m = measure();
-      slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
+      setSpacer((parseFloat(spacer.style.height) || 0) + gap);
+    }
+    if (spacer && slices.length > pagesBefore) {
+      let lo = 0;
+      let hi = parseFloat(spacer.style.height) || 0;
+      while (hi - lo > 2) {
+        const mid = (lo + hi) / 2;
+        setSpacer(mid);
+        if (slices.length > pagesBefore) hi = mid;
+        else lo = mid;
+      }
+      setSpacer(lo);
     }
     frame.style.height = `${Math.max(m.bodyH, pageHpx)}px`;
     await new Promise((r) => requestAnimationFrame(() => r(null)));

@@ -205,26 +205,46 @@ function fillerRow(cols: number) {
 /** A cell value that says nothing: empty, "N/A", "NA", "-" … */
 const blank = (v: unknown) => /^\s*(n\/?a|-+|—|none)?\s*$/i.test(String(v ?? ""));
 
+/** Where an item goes at the site: its Specify, else the Measurement Book place, else (older items) its note. */
+function specifyOf(l: EstimateLine) {
+  const place = String(l.specify ?? "").trim() || String(l.site?.specify ?? "").trim();
+  const note = String(l.note ?? "").trim();
+  if (!place) return note;
+  return note && note.toLowerCase() !== place.toLowerCase() ? `${place}, ${note}` : place;
+}
+
 /**
- * The measured items table (estimate / detail sheet). Material, Glass Type, Shade, Floor and Size are dropped
- * when every line leaves them blank or "N/A", so the space goes to the columns that carry information.
- * The Total row adds up Qty, the billed quantity per unit (Sq.Ft., Rft., … — never added across units) and Amount.
+ * The measured items table (estimate / detail sheet). Optional columns (Specify, Material, Glass Type, Shade,
+ * Floor, sizes) are dropped when every line leaves them blank or "N/A", so the space goes to the columns that
+ * carry information. The Total row adds up Qty, the billed quantity per unit (never added across units) and
+ * Amount, for whichever of those columns are printed.
  */
 function measuredTable(
   lines: EstimateLine[],
   size: { head: string; cell: (l: EstimateLine) => string; raw: (l: EstimateLine) => string },
-  /** Columns never printed on this document (the estimate leaves out Material, Glass Type and Shade). */
-  omit: string[] = []
+  opts: {
+    /** Columns never printed on this document, by heading. */
+    omit?: string[];
+    /** Print each item's note under its Product / Type. */
+    notes?: boolean;
+    /** Add a Specify column (where the item goes) after Product / Type. */
+    specify?: boolean;
+    /** Add a Size (ft) column after the size column. */
+    feet?: boolean;
+  } = {}
 ) {
   type Col = { head: string; cls?: string; cell: (l: EstimateLine, i: number) => string; optional?: (l: EstimateLine) => unknown };
+  const omit = opts.omit ?? [];
   const all: Col[] = [
     { head: "Sr.", cls: "c", cell: (_l, i) => String(i + 1) },
-    { head: "Product / Type", cls: "d", cell: (l) => describe(l) },
+    { head: "Product / Type", cls: "d", cell: (l) => (opts.notes === false ? esc(l.productType || "") : describe(l)) },
+    ...(opts.specify ? [{ head: "Specify", cls: "d", cell: (l: EstimateLine) => esc(specifyOf(l)), optional: (l: EstimateLine) => specifyOf(l) }] : []),
     { head: "Material", cell: (l) => esc(l.materialType || ""), optional: (l) => l.materialType },
     { head: "Glass Type", cell: (l) => esc(l.glassType || ""), optional: (l) => l.glassType },
     { head: "Shade", cell: (l) => esc(l.shadeType || ""), optional: (l) => l.shadeType },
     { head: "Floor", cell: (l) => esc(l.floorType || ""), optional: (l) => l.floorType },
     { head: size.head, cls: "c", cell: (l) => size.cell(l), optional: (l) => size.raw(l) },
+    ...(opts.feet ? [{ head: "Size (ft)", cls: "c", cell: (l: EstimateLine) => esc(sizeInFeet(l)), optional: (l: EstimateLine) => sizeInFeet(l) }] : []),
     { head: "Qty", cls: "c", cell: (l) => (l.lumpSum ? "" : String(l.qty ?? "")) },
     { head: "Billed Qty", cls: "r", cell: (l) => esc(measureText(l)) },
     { head: "Rate (₹)", cls: "num", cell: (l) => fmt(l.rate) },
@@ -246,7 +266,15 @@ function measuredTable(
   const billed = [...byUnit.values()].map((l) => esc(measureText({ ...l, sqft: Math.round(Number(l.sqft) * 100) / 100 }))).join("<br>");
   const amount = lines.reduce((s, l) => s + Number(l.amount || 0), 0);
   const qtyAt = cols.findIndex((c) => c.head === "Qty");
-  const total = `<tr class="tot"><td colspan="${qtyAt}" class="r"><b>Total</b></td><td class="c"><b>${Math.round(qty * 100) / 100}</b></td><td class="r"><b>${billed}</b></td><td></td><td class="num"><b>${fmt(amount)}</b></td></tr>`;
+  const totalCell = (c: Col) =>
+    c.head === "Qty"
+      ? `<td class="c"><b>${Math.round(qty * 100) / 100}</b></td>`
+      : c.head === "Billed Qty"
+      ? `<td class="r"><b>${billed}</b></td>`
+      : c.head === "Amount (₹)"
+      ? `<td class="num"><b>${fmt(amount)}</b></td>`
+      : "<td></td>";
+  const total = `<tr class="tot"><td colspan="${qtyAt}" class="r"><b>Total</b></td>${cols.slice(qtyAt).map(totalCell).join("")}</tr>`;
   return `<table class="it items fit"><thead><tr>${head}</tr></thead><tbody>${rows}${fillerRow(cols.length)}${total}</tbody>${closeRow(cols.length)}</table>`;
 }
 
@@ -331,7 +359,7 @@ export function printQuotationOrEstimate(
   party: PrintParty
 ) {
   const quote = kind === "quotation";
-  if (!quote) lines = mergeForPrint(lines as EstimateLine[]);
+  if (!quote) lines = mergeForPrint(lines as EstimateLine[], { ignoreNotes: true });
   // Civil / Interior estimates are fees only: print Sr. | Description | Amount instead of the measured-glass columns.
   const fees = !quote && lines.length > 0 && (lines as EstimateLine[]).every((l) => l.lumpSum);
   const rows = lines
@@ -359,7 +387,7 @@ export function printQuotationOrEstimate(
     : "";
   const fit = !quote && !fees; // measured estimate: columns size to their content, one line each
   const itemsTable = fit
-    ? measuredTable(lines as EstimateLine[], { head: "Size (ft)", cell: (l) => esc(sizeInFeet(l)), raw: (l) => sizeInFeet(l) }, ["Material", "Glass Type", "Shade"])
+    ? measuredTable(lines as EstimateLine[], { head: "Size (ft)", cell: (l) => esc(sizeInFeet(l)), raw: (l) => sizeInFeet(l) }, { omit: ["Material", "Glass Type", "Shade"], notes: false })
     : `<table class="it items"><colgroup>${colgroup}</colgroup><thead><tr>${head}</tr></thead><tbody>${rows}${fillerRow(cols)}</tbody>${closeRow(cols)}</table>`;
 
   const charges = quote ? null : chargesTable(d);
@@ -432,7 +460,11 @@ export function printDetailSheet(d: PrintDoc, saved: EstimateLine[]) {
   const charges = chargesTable(d);
   const table = fees
     ? `<table class="it items"><colgroup><col style="width:6%"><col><col style="width:20%"></colgroup><thead><tr><th class="c">Sr.</th><th class="d">Description</th><th class="num">Amount (₹)</th></tr></thead><tbody>${rows}${fillerRow(3)}</tbody>${closeRow(3)}</table>`
-    : measuredTable(lines, { head: "Size (inches)", cell: sizeCell, raw: (l) => sizeAsWritten(l) });
+    : measuredTable(lines, { head: "Size (inches)", cell: sizeCell, raw: (l) => sizeAsWritten(l) }, { omit: ["Rate (₹)", "Amount (₹)"], notes: false, specify: true, feet: true });
+  // A measured Detail Sheet is for the work itself: no money totals, bank details or QR. Fee-only sheets keep them.
+  const tail = fees
+    ? `<div class="tail"><div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}${payBlock(d.workType, charges.balance, "Detail Sheet " + d.no)}</div>${charges.html}</div></div>`
+    : "";
 
   const title = docTitle(d.client, "D-" + d.no);
   // Divine layout is for the Tax Invoice only for now. To bring it back here, restore the next line and delete the one after it.
@@ -452,7 +484,7 @@ h2{font-size:18px;margin:0 0 2mm;color:var(--c-title);text-align:right}.cl{line-
     divine
       ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>${metaBlock([["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
       : `<div class="qrow"><div class="cl">${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>${docHead("DETAIL SHEET", [["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
-  }${table}<div class="tail"><div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}${payBlock(d.workType, charges.balance, "Detail Sheet " + d.no)}</div>${charges.html}</div></div></div>${frameEnd(companyFor(d.workType))}</body></html>`;
+  }${table}${tail}</div>${frameEnd(companyFor(d.workType))}</body></html>`;
   printHtmlInFrame(html, {
     title,
     widthMm: 210,

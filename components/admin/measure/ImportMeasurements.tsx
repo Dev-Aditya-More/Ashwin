@@ -34,7 +34,8 @@ function toLine(m: Measurement, i: MeasurementItem, s: Spec): EstimateLineInput 
     qty: 1,
     unit: s.unit,
     rate: Number(s.rate) || 0,
-    note: [place, i.notes?.trim()].filter(Boolean).join(" - "),
+    specify: place,
+    note: i.notes?.trim() ?? "",
     site: {
       itemId: i.id,
       measurementId: m.id,
@@ -132,7 +133,7 @@ export function ImportMeasurements({
     const lines = chosen.map(({ m, i }) => toLine(m, i, spec));
     const sites = [...new Set(chosen.map(({ m }) => m.site_name).filter(Boolean))];
     onImport(lines, sites.length === 1 ? sites[0] : "");
-    toast.success(`${lines.length} measurement row${lines.length === 1 ? "" : "s"} imported. Check each item's rate, or open it with ✏️ to change its details.`);
+    toast.success(`${lines.length} row${lines.length === 1 ? "" : "s"} added. Check the rates before saving.`);
     setOpen(false);
   }
 
@@ -148,8 +149,7 @@ export function ImportMeasurements({
           <DialogHeader>
             <DialogTitle>Import Site Measurements</DialogTitle>
             <DialogDescription>
-              {clientName}: tick the rows to bring into this estimate, then choose the product for them. Every row becomes its
-              own item (Qty 1) with its Floor, place and notes.
+              {clientName}: tick the rows you want, then choose the product for them. Each row becomes one item in the estimate.
             </DialogDescription>
           </DialogHeader>
 
@@ -254,7 +254,7 @@ export function ImportMeasurements({
                   </Field>
                 </div>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Rows that need a different product can be imported in another round, or changed afterwards with ✏️ on the item.
+                  Need a different product for some rows? Import them separately, or change the item later with ✏️.
                 </p>
               </div>
             </div>

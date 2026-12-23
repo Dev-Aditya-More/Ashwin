@@ -486,11 +486,11 @@ export function MeasurementBook({
             <Button type="button" variant="outline" onClick={finish} disabled={pending}>
               <CheckCircle2 className="size-4" /> Save / Finish
             </Button>
-            <p className="text-xs text-[var(--text-muted)] basis-full">
-              Heights and lengths are in inches (decimals or fractions like 45 3/8). Each row is saved the moment you
-              press + or Enter; Floor and Specify carry on to the next row. Product, glass and track are chosen later,
-              when the rows are imported into an Estimate.
-            </p>
+            <div className="text-xs text-[var(--text-muted)] basis-full space-y-1">
+              <p>Enter Height and Length in inches. You can type 45 3/8 or 45.375.</p>
+              <p>Press + or Enter to save the row. The next row keeps the same Floor and Specify.</p>
+              <p>You choose the product, glass and track later, in the Estimate.</p>
+            </div>
           </div>
         </div>
       ) : null}

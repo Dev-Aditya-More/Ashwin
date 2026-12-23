@@ -15,8 +15,7 @@ export default async function MeasurementsPage({
       <div>
         <h1 className="text-xl font-semibold">Measurement Book</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Glass &amp; Aluminium site measurements in inches: Floor, Specify, Height, Length and Notes. Import them into an
-          Estimate later and choose the product there.
+          Write down site measurements here. Later, bring them into an Estimate and choose the product there.
         </p>
       </div>
       <MeasurementBook initialClients={clients} rows={rows} setup={setup} openId={m ?? null} />

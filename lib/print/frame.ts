@@ -192,16 +192,43 @@ export function fitPages(d: Document, o: FitOptions) {
   if (o.shrink) shrinkToFit(d, o.shrink);
   alignTotals(d);
   if (o.repeat) keepRowsWhole(d, content, o.repeat, usable);
-  const natural = content.getBoundingClientRect().height;
   // The small allowance covers rows that jump to the next page instead of splitting.
   const rep = o.repeat ? (d.querySelector(o.repeat) as HTMLElement | null)?.getBoundingClientRect().height ?? 0 : 0;
-  // Row heights are snapped differently when printing, so the error grows with the document: keep ~2.5% slack (an over-tall spacer would push the footer onto a page of empty column lines).
-  const slack = 20 + natural * 0.025;
-  let pages = Math.max(1, Math.ceil((natural + slack + 6) / usable));
-  while (natural + (pages - 1) * rep + slack + 6 > pages * usable) pages++;
+  const count = () => {
+    const natural = content.getBoundingClientRect().height;
+    // Row heights are snapped differently when printing, so the error grows with the document: keep ~2.5% slack (an over-tall spacer would push the footer onto a page of empty column lines).
+    const slack = 20 + natural * 0.025;
+    let pages = Math.max(1, Math.ceil((natural + slack + 6) / usable));
+    while (natural + (pages - 1) * rep + slack + 6 > pages * usable) pages++;
+    return { natural, slack, pages };
+  };
+  let { natural, slack, pages } = count();
+  // No page may hold only the Total row / totals under an empty table: when every item row ends before the last
+  // page, the last two items move on to it with the totals (a pad row before them fills the page they leave).
+  if (o.repeat && pages > 1) {
+    const table = (d.querySelector(o.repeat) as HTMLElement | null)?.closest("table") as HTMLTableElement | null;
+    const items = Array.from(table?.tBodies[0]?.rows ?? []).filter((r) => !r.classList.contains("fill") && !r.classList.contains("tot"));
+    const top0 = content.getBoundingClientRect().top;
+    const lastStart = usable + (pages - 2) * (usable - rep);
+    const last = items[items.length - 1];
+    if (items.length > 1 && last && last.getBoundingClientRect().bottom - top0 <= lastStart) {
+      const first = items[items.length - Math.min(2, items.length - 1)];
+      const push = lastStart - (first.getBoundingClientRect().top - top0) + 2;
+      if (push > 0) {
+        const pad = d.createElement("tr");
+        pad.className = "fill";
+        pad.innerHTML = ("<td style=\"height:" + push + "px\"></td>").repeat(first.cells.length || 1);
+        first.parentElement!.insertBefore(pad, first);
+        ({ natural, slack, pages } = count());
+      }
+    }
+  }
   // Stretch the table to the foot of its LAST page too: when the totals move on to a new page, the table carries
   // on there (column headings repeated) down to them instead of stopping half way down the page before.
-  spacer.style.height = Math.max(0, pages * usable - (pages - 1) * rep - natural - slack) + "px";
+  // More pages mean more rounding between screen and paper; an overshoot would push the totals onto a page of
+  // their own and leave a page of empty column lines, so keep extra room per extra page.
+  const extra = pages > 1 ? 24 * (pages - 1) + natural * 0.01 : 0;
+  spacer.style.height = Math.max(0, pages * usable - (pages - 1) * rep - natural - slack - extra) + "px";
 }
 
 const ZWSP = "\u200B";
