@@ -49,6 +49,7 @@ import {
   type EstimateLineInput,
   type ManualKey,
   tidyInches,
+  feetText,
 } from "@/lib/doc-calc";
 import type { CatalogMap, DocClient, Estimate, Quotation } from "@/lib/doc-types";
 import { ImportMeasurements } from "@/components/admin/measure/ImportMeasurements";
@@ -982,10 +983,10 @@ function ItemFields({
             <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.length)}</p>
           </Field>
           <Field label={calcLabel("Height (Ft)", "heightFt")}>
-            <Input type="number" min="0" step="0.5" value={shown("heightFt", auto.heightIn ? String(auto.heightFt) : "")} onChange={(e) => setManual("heightFt", e.target.value)} className={editedCls("heightFt")} />
+            <Input type="text" inputMode="text" autoComplete="off" value={shown("heightFt", auto.heightIn ? feetText(auto.heightFt) : "")} onChange={(e) => setManual("heightFt", e.target.value)} className={editedCls("heightFt")} />
           </Field>
           <Field label={calcLabel("Length (Ft)", "lengthFt")}>
-            <Input type="number" min="0" step="0.5" value={shown("lengthFt", auto.lengthIn ? String(auto.lengthFt) : "")} onChange={(e) => setManual("lengthFt", e.target.value)} className={editedCls("lengthFt")} />
+            <Input type="text" inputMode="text" autoComplete="off" value={shown("lengthFt", auto.lengthIn ? feetText(auto.lengthFt) : "")} onChange={(e) => setManual("lengthFt", e.target.value)} className={editedCls("lengthFt")} />
           </Field>
           <Field label={calcLabel("Size", "size")}>
             <Input value={shown("size", sizeAsWritten(auto))} placeholder="e.g. 132″ × 60″" onChange={(e) => setManual("size", e.target.value)} className={editedCls("size")} />

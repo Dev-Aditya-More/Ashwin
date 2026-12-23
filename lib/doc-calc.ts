@@ -96,7 +96,10 @@ export function cleanManual(m: ManualInput | undefined | null): ManualFields | u
   const out: ManualFields = {};
   for (const k of ["heightFt", "lengthFt", "sqft", "amount"] as const) {
     const v = m[k];
-    if (v !== undefined && v !== null && String(v) !== "" && Number.isFinite(Number(v)) && Number(v) >= 0) out[k] = Number(v);
+    if (v === undefined || v === null || String(v).trim() === "") continue;
+    // Feet may be typed as fractions too (3 1/2, 3½); amounts and quantities are plain numbers.
+    const n = k === "heightFt" || k === "lengthFt" ? parseInches(v) : Number(v);
+    if (Number.isFinite(n) && n >= 0) out[k] = n;
   }
   const size = String(m.size ?? "").trim();
   if (size) out.size = size;
@@ -377,7 +380,7 @@ export function describeInches(value: unknown): string {
   if (!raw) return "";
   const n = parseInches(raw);
   if (!n) return "Not understood - use e.g. 45 3/8";
-  return `${inchesToFraction(n)}″ → ${halfFoot(raw)} ft`;
+  return `${inchesToFraction(n)}″ → ${feetText(halfFoot(raw))} ft`;
 }
 
 /** 45.375 → "45 3/8", 0.5 → "1/2", 45 → "45" (nearest 1/16 inch). */
@@ -522,8 +525,13 @@ export function mergeForPrint(lines: EstimateLine[], opts: { ignoreNotes?: boole
 /** Size in rounded feet for estimates and bills, e.g. `4′ × 5.5′` (fee lines have none). */
 export function sizeInFeet(l: Pick<EstimateLine, "heightFt" | "lengthFt" | "lumpSum">): string {
   if (l.lumpSum) return "";
-  if (!l.heightFt || !l.lengthFt) return l.heightFt || l.lengthFt ? `${Number(l.heightFt || l.lengthFt)}′` : "";
-  return `${Number(l.heightFt)}′ × ${Number(l.lengthFt)}′`;
+  if (!l.heightFt || !l.lengthFt) return l.heightFt || l.lengthFt ? `${feetText(Number(l.heightFt || l.lengthFt))}′` : "";
+  return `${feetText(Number(l.heightFt))}′ × ${feetText(Number(l.lengthFt))}′`;
+}
+
+/** Feet as a fraction, like inches: 3.5 → "3 1/2", 4 → "4". */
+export function feetText(n: number): string {
+  return inchesToFraction(Number(n) || 0);
 }
 
 /** First line of every quotation's terms: the payment schedule. */

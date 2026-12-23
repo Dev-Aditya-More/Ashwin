@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CheckCircle2, FolderOpen, Loader2, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, FolderOpen, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -171,6 +171,8 @@ export function MeasurementBook({
   const [editId, setEditId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<Draft | null>(null);
   const [deletingSession, setDeletingSession] = useState<Measurement | null>(null);
+  /** The client whose collection of measurements is open (null: the list of clients). */
+  const [collection, setCollection] = useState<string | null>(start?.client_id ?? null);
   const [pending, startTransition] = useTransition();
   const heightRef = useRef<HTMLInputElement>(null);
   const lengthRef = useRef<HTMLInputElement>(null);
@@ -196,10 +198,10 @@ export function MeasurementBook({
     router.replace(id ? `/admin/measurements?m=${id}` : "/admin/measurements", { scroll: false });
   }
 
-  function newSession() {
+  function newSession(forClient = "") {
     if (editId) cancelEdit();
     remember(null);
-    setClientId("");
+    setClientId(forClient);
     setSite("");
     setDate(todayIST());
     setEntry(emptyDraft());
@@ -209,6 +211,7 @@ export function MeasurementBook({
   function openSession(m: Measurement) {
     cancelEdit();
     remember(m.id);
+    setCollection(m.client_id);
     setClientId(m.client_id);
     setSite(m.site_name);
     setDate(m.measurement_date);
@@ -238,7 +241,10 @@ export function MeasurementBook({
         toast.error(res.error);
         return;
       }
-      if (res.measurementId !== openId) remember(res.measurementId);
+      if (res.measurementId !== openId) {
+        remember(res.measurementId);
+        setCollection(clientId);
+      }
       setEntry((cur) => emptyDraft(cur));
       toast.success(`Row ${serialText(res.item.serial_number)} saved`);
       requestAnimationFrame(() => heightRef.current?.focus());
@@ -307,56 +313,59 @@ export function MeasurementBook({
     });
   }
 
-  // ---- history
-  type Flat = MeasurementItem & { m: Measurement };
-  const flat: Flat[] = useMemo(() => rows.flatMap((m) => m.items.map((i) => ({ ...i, m }))), [rows]);
+  // ---- collections: one per client, each holding that client's measurements
+  type Collection = { clientId: string; name: string; sessions: Measurement[]; rows: number; sqft: number; last: string; sites: string[]; used: number };
+  const collections: Collection[] = useMemo(() => {
+    const by = new Map<string, Collection>();
+    for (const m of rows) {
+      const c = by.get(m.client_id) ?? { clientId: m.client_id, name: m.client?.name ?? "", sessions: [], rows: 0, sqft: 0, last: "", sites: [], used: 0 };
+      c.sessions.push(m);
+      c.rows += m.items.length;
+      c.sqft += m.items.reduce((t, i) => t + sqftOf(i.height_inches, i.length_inches), 0);
+      c.used += m.items.filter((i) => i.used.length).length;
+      if (m.measurement_date > c.last) c.last = m.measurement_date;
+      if (m.site_name && !c.sites.includes(m.site_name)) c.sites.push(m.site_name);
+      by.set(m.client_id, c);
+    }
+    return [...by.values()].sort((x, y) => y.last.localeCompare(x.last) || x.name.localeCompare(y.name));
+  }, [rows]);
+  const current = collections.find((c) => c.clientId === collection) ?? null;
 
-  const sessionColumns: Column<Measurement>[] = [
-    { id: "date", header: "Date", value: (m) => m.measurement_date, cell: (m) => formatDate(m.measurement_date), filter: "date", className: "whitespace-nowrap" },
-    { id: "client", header: "Client", value: (m) => m.client?.name ?? "" },
-    { id: "site", header: "Site", value: (m) => m.site_name },
-    { id: "rows", header: "Rows", value: (m) => m.items.length, filter: "range", align: "right" },
+  const collectionColumns: Column<Collection>[] = [
     {
-      id: "sqft",
-      header: "Sq.Ft.",
-      value: (m) => Math.round(m.items.reduce((s, i) => s + sqftOf(i.height_inches, i.length_inches), 0) * 100) / 100,
-      cell: (m) => m.items.reduce((s, i) => s + sqftOf(i.height_inches, i.length_inches), 0).toFixed(2),
-      filter: "range",
-      align: "right",
+      id: "client",
+      header: "Client",
+      value: (c) => c.name,
+      cell: (c) => (
+        <button type="button" className="font-medium text-[var(--brand-2)] hover:underline text-left" onClick={() => setCollection(c.clientId)}>
+          {c.name}
+        </button>
+      ),
     },
+    { id: "sites", header: "Sites", value: (c) => c.sites.join(", ") },
+    { id: "visits", header: "Measurements", value: (c) => c.sessions.length, filter: "range", align: "right" },
+    { id: "rows", header: "Rows", value: (c) => c.rows, filter: "range", align: "right" },
+    { id: "sqft", header: "Sq.Ft.", value: (c) => Math.round(c.sqft * 100) / 100, cell: (c) => c.sqft.toFixed(2), filter: "range", align: "right" },
+    { id: "last", header: "Last measured", value: (c) => c.last, cell: (c) => formatDate(c.last), filter: "date", className: "whitespace-nowrap" },
     {
       id: "used",
       header: "Used in Estimate",
-      value: (m) => {
-        const used = m.items.filter((i) => i.used.length).length;
-        return !m.items.length ? "–" : used === 0 ? "Not used" : used === m.items.length ? "All rows used" : "Partly used";
-      },
-      cell: (m) => {
-        const used = m.items.filter((i) => i.used.length).length;
-        if (!m.items.length) return <span className="text-[var(--text-muted)]">–</span>;
-        if (!used) return <span className="text-[var(--text-muted)]">Not used</span>;
-        const nos = [...new Set(m.items.flatMap((i) => i.used.map((u) => `E-${u.estimate_no}`)))].join(", ");
-        return <span className="text-emerald-700">{used}/{m.items.length} · {nos}</span>;
-      },
-    },
-    {
-      id: "status",
-      header: "Status",
-      value: (m) => (m.status === "completed" ? "Completed" : "In progress"),
-      cell: (m) =>
-        m.status === "completed" ? (
-          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">Completed</span>
+      value: (c) => (!c.rows ? "–" : !c.used ? "Not used" : c.used === c.rows ? "All rows used" : "Partly used"),
+      cell: (c) =>
+        !c.rows ? (
+          <span className="text-[var(--text-muted)]">–</span>
+        ) : !c.used ? (
+          <span className="text-[var(--text-muted)]">Not used</span>
         ) : (
-          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">In progress</span>
+          <span className="text-emerald-700">
+            {c.used} of {c.rows} rows
+          </span>
         ),
     },
   ];
 
-  const itemColumns: Column<Flat>[] = [
-    { id: "date", header: "Date", value: (r) => r.m.measurement_date, cell: (r) => formatDate(r.m.measurement_date), filter: "date", className: "whitespace-nowrap" },
-    { id: "client", header: "Client", value: (r) => r.m.client?.name ?? "" },
-    { id: "site", header: "Site", value: (r) => r.m.site_name },
-    { id: "sr", header: "Sr.", value: (r) => r.serial_number, cell: (r) => serialText(r.serial_number), filter: "none" },
+  const rowColumns: Column<MeasurementItem>[] = [
+    { id: "sr", header: "Sr. No.", value: (r) => r.serial_number, cell: (r) => serialText(r.serial_number), filter: "none" },
     { id: "floor", header: "Floor", value: (r) => r.floor },
     { id: "specify", header: "Specify", value: (r) => locationOf(r) },
     { id: "h", header: "Height (in)", value: (r) => r.height_inches, cell: (r) => num(r.height_inches), filter: "range", align: "right" },
@@ -365,6 +374,13 @@ export function MeasurementBook({
     { id: "notes", header: "Notes", value: (r) => r.notes ?? "", filter: "text" },
     { id: "used", header: "Used in", value: (r) => usedText(r) || "Not used", cell: (r) => (r.used.length ? <span className="text-emerald-700">{usedText(r)}</span> : <span className="text-[var(--text-muted)]">Not used</span>) },
   ];
+
+  const statusBadge = (m: Measurement) =>
+    m.status === "completed" ? (
+      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-normal text-emerald-700">Completed</span>
+    ) : (
+      <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-normal text-amber-800">In progress</span>
+    );
 
   const th = "px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] whitespace-nowrap";
   const srCell = "sticky left-0 z-10 bg-white px-2 py-1.5 align-top font-mono text-sm leading-8 whitespace-nowrap";
@@ -532,36 +548,71 @@ export function MeasurementBook({
         </div>
       ) : null}
 
-      <DataTable
-        title="Measurement Records"
-        rows={rows}
-        columns={sessionColumns}
-        rowKey={(m) => m.id}
-        empty="No measurements yet. Press “New Measurement” at the site to start."
-        searchPlaceholder="Search client, site…"
-        toolbar={
-          !showForm && (
-            <Button type="button" size="sm" onClick={newSession}>
-              <Plus className="size-4" /> New Measurement
-            </Button>
-          )
-        }
-        actions={(m) => [
-          { label: "Open / Add rows", icon: FolderOpen, onSelect: () => openSession(m) },
-          ...(m.status === "completed" ? [{ label: "Reopen", icon: RotateCcw, onSelect: () => reopen(m) }] : []),
-          { label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeletingSession(m) },
-        ]}
-      />
-
-      <DataTable
-        title="All Measurements"
-        rows={flat}
-        columns={itemColumns}
-        rowKey={(r) => r.id}
-        empty="Saved measurement rows appear here."
-        searchPlaceholder="Search measurements…"
-        actions={(r) => [{ label: "Open measurement", icon: FolderOpen, onSelect: () => openSession(r.m) }]}
-      />
+      {current ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={() => setCollection(null)}>
+                <ArrowLeft className="size-4" /> All clients
+              </Button>
+              <h2 className="text-lg font-semibold">{current.name}</h2>
+              <p className="text-sm text-[var(--text-muted)]">
+                {current.sessions.length} measurement{current.sessions.length === 1 ? "" : "s"} · {current.rows} rows · {current.sqft.toFixed(2)} Sq.Ft.
+              </p>
+            </div>
+            {!showForm && (
+              <Button type="button" size="sm" onClick={() => newSession(current.clientId)}>
+                <Plus className="size-4" /> New Measurement
+              </Button>
+            )}
+          </div>
+          {current.sessions.map((m) => (
+            <DataTable
+              key={m.id}
+              title={
+                <span className="flex flex-wrap items-center gap-2">
+                  {m.site_name || "(no site)"} <span className="font-normal text-[var(--text-muted)]">· {formatDate(m.measurement_date)}</span> {statusBadge(m)}
+                </span>
+              }
+              rows={m.items}
+              columns={rowColumns}
+              rowKey={(r) => r.id}
+              empty="No rows yet."
+              searchPlaceholder="Search this site…"
+              toolbar={
+                <div className="flex gap-1.5">
+                  <Button type="button" size="sm" variant="outline" onClick={() => (m.status === "completed" ? reopen(m) : openSession(m))}>
+                    <Pencil className="size-3.5" /> Add / edit rows
+                  </Button>
+                  <Button type="button" size="icon-sm" variant="ghost" title="Delete this measurement" onClick={() => setDeletingSession(m)}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              }
+            />
+          ))}
+        </div>
+      ) : (
+        <DataTable
+          title="Measurement Book"
+          rows={collections}
+          columns={collectionColumns}
+          rowKey={(c) => c.clientId}
+          empty="No measurements yet. Press “New Measurement” at the site to start."
+          searchPlaceholder="Search client, site…"
+          toolbar={
+            !showForm && (
+              <Button type="button" size="sm" onClick={() => newSession()}>
+                <Plus className="size-4" /> New Measurement
+              </Button>
+            )
+          }
+          actions={(c) => [
+            { label: "Open", icon: FolderOpen, onSelect: () => setCollection(c.clientId) },
+            { label: "New measurement for this client", icon: Plus, onSelect: () => newSession(c.clientId) },
+          ]}
+        />
+      )}
 
       {deletingSession && (
         <DeleteRowButton
