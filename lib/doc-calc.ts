@@ -238,7 +238,7 @@ export function calcEstimateLine(l: EstimateLineInput): EstimateLine {
   const manual = cleanManual(l.manual);
   const h = manual?.heightFt ?? halfFoot(l.height);
   const len = manual?.lengthFt ?? halfFoot(l.length);
-  const sqft = manual?.sqft ?? billedQty(l.unit, { h, len, hIn: parseInches(l.height), lIn: parseInches(l.length), qty });
+  const sqft = manual?.sqft ?? billedQuantity(l.unit, { h, len, hIn: parseInches(l.height), lIn: parseInches(l.length), qty });
   const note = String(l.note ?? "").trim().replace(/\s+/g, " ");
   const specify = String(l.specify ?? "").trim().replace(/\s+/g, " ");
   return {
@@ -268,7 +268,7 @@ export function calcEstimateLine(l: EstimateLineInput): EstimateLine {
 }
 
 /** The quantity the rate is charged on, for the line's unit (see `unitKind`). */
-function billedQty(unit: unknown, m: { h: number; len: number; hIn: number; lIn: number; qty: number }): number {
+export function billedQuantity(unit: unknown, m: { h: number; len: number; hIn: number; lIn: number; qty: number }): number {
   switch (unitKind(unit)) {
     case "sqft": return round2(m.h * m.len * m.qty);
     case "sqm": return round2(m.hIn * m.lIn * 0.00064516 * m.qty); // 1 sq. inch = 0.00064516 m²

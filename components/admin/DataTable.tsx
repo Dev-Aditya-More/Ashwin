@@ -32,7 +32,7 @@ export type Column<T> = {
   /** What the cell shows (defaults to the value). */
   cell?: (row: T) => React.ReactNode;
   filter?: FilterKind;
-  align?: "right";
+  align?: "right" | "center";
   className?: string;
 };
 
@@ -286,7 +286,7 @@ export function DataTable<T>({
           <TableHeader>
             <TableRow>
               {columns.map((c) => (
-                <TableHead key={c.id} className={c.align === "right" ? "text-right" : ""}>
+                <TableHead key={c.id} className={c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""}>
                   <span className={`inline-flex items-center gap-0.5 ${c.align === "right" ? "flex-row-reverse" : ""}`}>
                     <button
                       type="button"
@@ -310,7 +310,7 @@ export function DataTable<T>({
                   <TableCell
                     key={c.id}
                     title={wrap ? undefined : str(c.value(r)) || undefined}
-                    className={`${c.align === "right" ? "text-right" : ""} ${c.className ?? ""}`}
+                    className={`${c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""} ${c.className ?? ""}`}
                   >
                     {c.cell ? c.cell(r) : str(c.value(r))}
                   </TableCell>

@@ -30,23 +30,26 @@ import {
   locationOf,
   measurementError,
   serialText,
-  sqftOf,
-  feetSizeOf,
+  unitQuantityOf,
+  formatUnitQuantity,
+  unitsTextOf,
   type Measurement,
   type MeasurementItem,
   type MeasurementItemInput,
 } from "@/lib/measure";
 import { todayIST } from "@/lib/today";
-import { inchesToFraction, tidyInches } from "@/lib/doc-calc";
+import { inchesToFraction, tidyInches, UNITS } from "@/lib/doc-calc";
 
 /** A row being typed: Floor / Specify are the dropdown choice, with the text typed for "Other / Custom". */
-type Draft = { floor: string; floorCustom: string; specify: string; customLocation: string; height: string; length: string; notes: string };
+type Draft = { floor: string; floorCustom: string; specify: string; customLocation: string; productType: string; unit: string; height: string; length: string; notes: string };
 
-const emptyDraft = (keep?: Pick<Draft, "floor" | "floorCustom" | "specify" | "customLocation">): Draft => ({
+const emptyDraft = (keep?: Pick<Draft, "floor" | "floorCustom" | "specify" | "customLocation" | "productType" | "unit">): Draft => ({
   floor: keep?.floor ?? FLOORS[0],
   floorCustom: keep?.floorCustom ?? "",
   specify: keep?.specify ?? LOCATIONS[0],
   customLocation: keep?.customLocation ?? "",
+  productType: keep?.productType ?? "",
+  unit: keep?.unit ?? "Sq.Ft.",
   height: "",
   length: "",
   notes: "",
@@ -56,6 +59,8 @@ const toInput = (d: Draft): MeasurementItemInput => ({
   floor: d.floor === CUSTOM ? d.floorCustom.trim() : d.floor,
   specify: d.specify,
   customLocation: d.specify === CUSTOM ? d.customLocation : "",
+  productType: d.productType,
+  unit: d.unit,
   height: d.height,
   length: d.length,
   notes: d.notes,
@@ -68,6 +73,8 @@ const fromItem = (i: MeasurementItem): Draft => {
     floorCustom: listed ? "" : i.floor,
     specify: LOCATIONS.includes(i.specify) ? i.specify : CUSTOM,
     customLocation: LOCATIONS.includes(i.specify) ? i.custom_location ?? "" : i.custom_location || i.specify,
+    productType: i.product_type ?? "",
+    unit: i.unit || "Sq.Ft.",
     height: inchesToFraction(i.height_inches),
     length: inchesToFraction(i.length_inches),
     notes: i.notes ?? "",
@@ -80,7 +87,7 @@ const cell = "h-8 text-sm";
 const sel = "h-8 w-full rounded-md border border-[var(--border)] bg-background px-1.5 text-sm";
 const usedText = (i: MeasurementItem) => (i.used.length ? i.used.map((u) => `E-${u.estimate_no}`).join(", ") : "");
 
-/** The row's cells as inputs: Floor, Specify, Height, Length, Notes (shared by the entry row and row editing). */
+/** The row's cells as inputs (shared by the entry row and row editing). */
 function RowInputs({
   d,
   onChange,
@@ -126,16 +133,24 @@ function RowInputs({
         )}
       </td>
       <td className="px-1.5 py-1.5 align-top">
+        <Input className={`${cell} min-w-32`} placeholder="Product / type" aria-label="Product / type" value={d.productType} onChange={(e) => onChange({ productType: e.target.value })} onKeyDown={enter} />
+      </td>
+      <td className="px-1.5 py-1.5 align-top">
         <Input ref={heightRef} type="text" inputMode="text" autoComplete="off" className={`${cell} text-right`} placeholder="45 3/8" aria-label="Height (inches)" value={d.height} onFocus={() => onFocusDim?.("height")} onBlur={() => onChange({ height: tidyInches(d.height) })} onChange={(e) => onChange({ height: e.target.value })} onKeyDown={enter} />
       </td>
       <td className="px-1.5 py-1.5 align-top">
         <Input ref={lengthRef} type="text" inputMode="text" autoComplete="off" className={`${cell} text-right`} placeholder="62 1/2" aria-label="Length (inches)" value={d.length} onFocus={() => onFocusDim?.("length")} onBlur={() => onChange({ length: tidyInches(d.length) })} onChange={(e) => onChange({ length: e.target.value })} onKeyDown={enter} />
       </td>
       <td className="px-1.5 py-1.5 align-top">
-        <Input className={cell} placeholder="Optional" aria-label="Notes / Special Requirements" value={d.notes} onChange={(e) => onChange({ notes: e.target.value })} onKeyDown={enter} />
+        <select className={sel} value={d.unit} onChange={(e) => onChange({ unit: e.target.value })} aria-label="Unit">
+          {UNITS.map((unit) => <option key={unit}>{unit}</option>)}
+        </select>
+        <p className="text-center text-xs tabular-nums text-[var(--text-muted)] leading-5">
+          {inches(d.height) && inches(d.length) ? formatUnitQuantity(unitQuantityOf(inches(d.height), inches(d.length), d.unit), d.unit) : "–"}
+        </p>
       </td>
-      <td className="px-2 py-1.5 align-top text-right tabular-nums text-[var(--text-muted)] whitespace-nowrap leading-8">
-        {inches(d.height) && inches(d.length) ? sqftOf(inches(d.height), inches(d.length)).toFixed(2) : "–"}
+      <td className="px-1.5 py-1.5 align-top">
+        <Input className={`${cell} text-center`} placeholder="Optional" aria-label="Notes / Special Requirements" value={d.notes} onChange={(e) => onChange({ notes: e.target.value })} onKeyDown={enter} />
       </td>
     </>
   );
@@ -311,14 +326,14 @@ export function MeasurementBook({
   }
 
   // ---- collections: one per client, each holding that client's measurements
-  type Collection = { clientId: string; name: string; sessions: Measurement[]; rows: number; sqft: number; last: string; sites: string[]; used: number };
+  type Collection = { clientId: string; name: string; sessions: Measurement[]; rows: number; units: Record<string, number>; last: string; sites: string[]; used: number };
   const collections: Collection[] = useMemo(() => {
     const by = new Map<string, Collection>();
     for (const m of rows) {
-      const c = by.get(m.client_id) ?? { clientId: m.client_id, name: m.client?.name ?? "", sessions: [], rows: 0, sqft: 0, last: "", sites: [], used: 0 };
+      const c = by.get(m.client_id) ?? { clientId: m.client_id, name: m.client?.name ?? "", sessions: [], rows: 0, units: {}, last: "", sites: [], used: 0 };
       c.sessions.push(m);
       c.rows += m.items.length;
-      c.sqft += m.items.reduce((t, i) => t + sqftOf(i.height_inches, i.length_inches), 0);
+      for (const i of m.items) c.units[i.unit] = (c.units[i.unit] ?? 0) + unitQuantityOf(i.height_inches, i.length_inches, i.unit);
       c.used += m.items.filter((i) => i.used.length).length;
       if (m.measurement_date > c.last) c.last = m.measurement_date;
       if (m.site_name && !c.sites.includes(m.site_name)) c.sites.push(m.site_name);
@@ -342,7 +357,7 @@ export function MeasurementBook({
     { id: "sites", header: "Sites", value: (c) => c.sites.join(", ") },
     { id: "visits", header: "Measurements", value: (c) => c.sessions.length, filter: "range", align: "right" },
     { id: "rows", header: "Rows", value: (c) => c.rows, filter: "range", align: "right" },
-    { id: "sqft", header: "Sq.Ft.", value: (c) => Math.round(c.sqft * 100) / 100, cell: (c) => c.sqft.toFixed(2), filter: "range", align: "right" },
+    { id: "units", header: "Units", value: (c) => Object.entries(c.units).map(([unit, quantity]) => formatUnitQuantity(quantity, unit)).join(", "), filter: "text" },
     { id: "last", header: "Last measured", value: (c) => c.last, cell: (c) => formatDate(c.last), filter: "date", className: "whitespace-nowrap" },
     {
       id: "used",
@@ -365,11 +380,11 @@ export function MeasurementBook({
     { id: "sr", header: "Sr. No.", value: (r) => r.serial_number, cell: (r) => serialText(r.serial_number), filter: "none" },
     { id: "floor", header: "Floor", value: (r) => r.floor },
     { id: "specify", header: "Specify", value: (r) => locationOf(r) },
+    { id: "product", header: "Product / Type", value: (r) => r.product_type },
     { id: "h", header: "Height (in)", value: (r) => r.height_inches, cell: (r) => num(r.height_inches), filter: "range", align: "right" },
     { id: "l", header: "Length (in)", value: (r) => r.length_inches, cell: (r) => num(r.length_inches), filter: "range", align: "right" },
-    { id: "feet", header: "Size (ft)", value: (r) => feetSizeOf(r.height_inches, r.length_inches), filter: "none" },
-    { id: "sqft", header: "Sq.Ft.", value: (r) => sqftOf(r.height_inches, r.length_inches), cell: (r) => sqftOf(r.height_inches, r.length_inches).toFixed(2), filter: "range", align: "right" },
-    { id: "notes", header: "Notes", value: (r) => r.notes ?? "", filter: "text" },
+    { id: "units", header: "Units", value: (r) => unitQuantityOf(r.height_inches, r.length_inches, r.unit), cell: (r) => unitsTextOf(r), filter: "none" },
+    { id: "notes", header: "Notes", value: (r) => r.notes ?? "", filter: "text", align: "center" },
     { id: "used", header: "Used in", value: (r) => usedText(r) || "Not used", cell: (r) => (r.used.length ? <span className="text-emerald-700">{usedText(r)}</span> : <span className="text-[var(--text-muted)]">Not used</span>) },
   ];
 
@@ -397,8 +412,9 @@ export function MeasurementBook({
     <div className="space-y-6">
       {setup && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          One-time database setup needed: open the Supabase SQL editor and run{" "}
-          <code className="font-mono text-xs">supabase/migrations/0016_measurement_book.sql</code>, then reload this page.
+          Database setup needed: open the Supabase SQL editor and run{" "}
+          <code className="font-mono text-xs">0016_measurement_book.sql</code> followed by{" "}
+          <code className="font-mono text-xs">0018_measurement_product_units.sql</code>, then reload this page.
         </p>
       )}
 
@@ -442,15 +458,16 @@ export function MeasurementBook({
 
           {/* The register: one measured opening per row, new rows below. */}
           <div className="rounded-lg border border-[var(--border)] overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-sm">
+            <table className="w-full min-w-[1120px] border-collapse text-sm">
               <colgroup>
                 <col style={{ width: 56 }} />
                 <col style={{ width: 140 }} />
                 <col style={{ width: 160 }} />
+                <col style={{ width: 160 }} />
                 <col style={{ width: 92 }} />
                 <col style={{ width: 92 }} />
+                <col style={{ width: 130 }} />
                 <col />
-                <col style={{ width: 76 }} />
                 <col style={{ width: 92 }} />
               </colgroup>
               <thead className="bg-[var(--bg-2)]">
@@ -458,10 +475,11 @@ export function MeasurementBook({
                   <th className={`${th} sticky left-0 z-10 bg-[var(--bg-2)]`}>Sr. No.</th>
                   <th className={th}>Floor</th>
                   <th className={th}>Specify</th>
+                  <th className={th}>Product / Type</th>
                   <th className={`${th} text-right`}>Height (in)</th>
                   <th className={`${th} text-right`}>Length (in)</th>
-                  <th className={th}>Notes / Special Requirements</th>
-                  <th className={`${th} text-right`}>Sq.Ft.</th>
+                  <th className={`${th} text-center`}>Units</th>
+                  <th className={`${th} text-center`}>Notes / Special Requirements</th>
                   <th className={th} />
                 </tr>
               </thead>
@@ -487,13 +505,14 @@ export function MeasurementBook({
                       <td className={srCell}>{serialText(i.serial_number)}</td>
                       <td className="px-2 py-1.5 align-top leading-8">{i.floor}</td>
                       <td className="px-2 py-1.5 align-top leading-8">{locationOf(i)}</td>
+                      <td className="px-2 py-1.5 align-top leading-8">{i.product_type || <span className="text-[var(--text-muted)]">–</span>}</td>
                       <td className="px-2 py-1.5 align-top leading-8 text-right tabular-nums">{num(i.height_inches)}</td>
                       <td className="px-2 py-1.5 align-top leading-8 text-right tabular-nums">{num(i.length_inches)}</td>
-                      <td className="px-2 py-1.5 align-top leading-8">
+                      <td className="px-2 py-1.5 align-top text-center leading-8 tabular-nums">{unitsTextOf(i)}</td>
+                      <td className="px-2 py-1.5 align-top text-center leading-8">
                         {i.notes || <span className="text-[var(--text-muted)]">–</span>}
                         {i.used.length > 0 && <span className="block text-xs leading-4 text-emerald-700">Used in {usedText(i)}</span>}
                       </td>
-                      <td className="px-2 py-1.5 align-top leading-8 text-right tabular-nums">{sqftOf(i.height_inches, i.length_inches).toFixed(2)}</td>
                       <td className="px-1.5 py-1.5 align-top">
                         <div className="flex gap-1">
                           <Button type="button" size="icon-sm" variant="ghost" title="Edit row" onClick={() => startEdit(i)} disabled={!!editId}>
@@ -551,7 +570,7 @@ export function MeasurementBook({
               </Button>
               <h2 className="text-lg font-semibold">{current.name}</h2>
               <p className="text-sm text-[var(--text-muted)]">
-                {current.sessions.length} measurement{current.sessions.length === 1 ? "" : "s"} · {current.rows} rows · {current.sqft.toFixed(2)} Sq.Ft.
+                {current.sessions.length} measurement{current.sessions.length === 1 ? "" : "s"} · {current.rows} rows · {Object.entries(current.units).map(([unit, quantity]) => formatUnitQuantity(quantity, unit)).join(" · ")}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

@@ -1,7 +1,7 @@
 // Measurement Book (Glass & Aluminium site measurements): shared types, dropdown lists and helpers.
-// Measurements are recorded in inches at the site; product details are chosen later, on the Estimate.
+// Measurements are recorded in inches at the site and retain the estimate unit and product/type for each row.
 
-import { feetText, halfFoot, parseInches } from "@/lib/doc-calc";
+import { billedQuantity, feetText, halfFoot, measureLabel, parseInches, unitKind, UNITS } from "@/lib/doc-calc";
 
 export const CUSTOM = "Other / Custom";
 
@@ -47,6 +47,8 @@ export type MeasurementItem = {
   /** A LOCATIONS value; "Other / Custom" means `custom_location` holds the place. */
   specify: string;
   custom_location: string | null;
+  product_type: string;
+  unit: string;
   height_inches: number;
   length_inches: number;
   notes: string | null;
@@ -60,6 +62,8 @@ export type MeasurementItemInput = {
   floor: string;
   specify: string;
   customLocation: string;
+  productType: string;
+  unit: string;
   height: string;
   length: string;
   notes: string;
@@ -76,6 +80,26 @@ export function locationOf(i: Pick<MeasurementItem, "specify" | "custom_location
  */
 export function sqftOf(heightIn: number, lengthIn: number): number {
   return Math.round(halfFoot(heightIn) * halfFoot(lengthIn) * 100) / 100;
+}
+
+/** Billed quantity in the selected estimate unit, using the estimate's own unit calculations. */
+export function unitQuantityOf(heightIn: number, lengthIn: number, unit: string): number {
+  return billedQuantity(unit, {
+    h: halfFoot(heightIn),
+    len: halfFoot(lengthIn),
+    hIn: heightIn,
+    lIn: lengthIn,
+    qty: 1,
+  });
+}
+
+export function formatUnitQuantity(quantity: number, unit: string): string {
+  const amount = unitKind(unit) === "count" || unitKind(unit) === "lump" ? String(quantity) : quantity.toFixed(2);
+  return `${amount} ${measureLabel(unit)}`;
+}
+
+export function unitsTextOf(i: Pick<MeasurementItem, "height_inches" | "length_inches" | "unit">): string {
+  return formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit);
 }
 
 /** The rounded size in feet used for Sq. Ft.: "3 1/2′ × 5′" on screen; prints pass `feetDecimal` for "3.5′ × 5′". */
@@ -97,6 +121,7 @@ export function measurementError(r: MeasurementItemInput): string {
   if (!r.floor.trim() || r.floor === CUSTOM) return "Choose the floor (or type it for Other / Custom).";
   if (!r.specify.trim()) return "Choose the location (Specify).";
   if (r.specify === CUSTOM && !r.customLocation.trim()) return "Type the location for Other / Custom.";
+  if (!(UNITS as readonly string[]).includes(r.unit)) return "Choose a valid unit.";
   if (!inches(r.height)) return "Enter the Height in inches.";
   if (!inches(r.length)) return "Enter the Length in inches.";
   return "";

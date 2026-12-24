@@ -6,7 +6,7 @@ import type { EstimateLine, QuoteLine } from "@/lib/doc-calc";
 import { arnavLogoUrl, civilLogoUrl, esc, fmt, fmtDate, logoUrl, money, printHtmlInFrame } from "@/lib/print/frame";
 import type { PrintOptions } from "@/lib/print/frame";
 import { getPrintTheme } from "@/lib/print/theme";
-import { feetSizeOf, locationOf, serialText, sqftOf, type Measurement } from "@/lib/measure";
+import { formatUnitQuantity, locationOf, serialText, unitQuantityOf, type Measurement } from "@/lib/measure";
 
 /** Every printed sheet shows feet as decimals (4.5′), never as fractions (4 1/2′). */
 const sizeInFeet = (l: EstimateLine) => sizeInFeetAs(l, feetDecimal);
@@ -910,23 +910,25 @@ ${frameEnd(COMPANY.enterprises)}</body></html>`;
 
 /**
  * Site measurements for one client: one table per site visit (Sr. No., Floor, Specify, sizes in inches as
- * fractions, the rounded size in feet, Sq. Ft. worked out like the Estimate, and notes). No prices.
+ * fractions, product/type, and the billed quantity in the selected estimate unit. No prices.
  */
 export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]) {
   const one = sessions.length === 1;
   const latest = sessions.reduce((d, m) => (m.measurement_date > d ? m.measurement_date : d), "");
-  const head = `<tr><th class="c">Sr.</th><th>Floor</th><th class="d">Specify</th><th class="c">Height (in)</th><th class="c">Length (in)</th><th class="c">Size (ft)</th><th class="num">Sq.Ft.</th><th class="d">Notes</th></tr>`;
-  const cols = `<colgroup><col style="width:6%"><col style="width:11%"><col style="width:15%"><col style="width:11%"><col style="width:11%"><col style="width:12%"><col style="width:9%"><col></colgroup>`;
+  const head = `<tr><th class="c">Sr.</th><th>Floor</th><th class="d">Specify</th><th>Product / Type</th><th class="c">Height (in)</th><th class="c">Length (in)</th><th class="c">Units</th><th class="c">Notes</th></tr>`;
+  const cols = `<colgroup><col style="width:6%"><col style="width:10%"><col style="width:13%"><col style="width:14%"><col style="width:10%"><col style="width:10%"><col style="width:14%"><col></colgroup>`;
   const section = (m: Measurement) => {
     const rows = m.items
       .map(
         (i) =>
-          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td class="c">${esc(inchesToFraction(i.height_inches))}″</td><td class="c">${esc(inchesToFraction(i.length_inches))}″</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches, feetDecimal))}</td><td class="num">${sqftOf(i.height_inches, i.length_inches).toFixed(2)}</td><td class="d">${esc(i.notes ?? "")}</td></tr>`
+          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td>${esc(i.product_type ?? "")}</td><td class="c">${esc(inchesToFraction(i.height_inches))}″</td><td class="c">${esc(inchesToFraction(i.length_inches))}″</td><td class="c">${esc(formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit))}</td><td class="c">${esc(i.notes ?? "")}</td></tr>`
       )
       .join("");
-    const total = m.items.reduce((t, i) => t + sqftOf(i.height_inches, i.length_inches), 0);
+    const totals = new Map<string, number>();
+    for (const i of m.items) totals.set(i.unit, (totals.get(i.unit) ?? 0) + unitQuantityOf(i.height_inches, i.length_inches, i.unit));
+    const totalText = [...totals].map(([unit, quantity]) => formatUnitQuantity(quantity, unit)).join(" · ");
     const title = one ? "" : `<h3 class="ms">${esc(m.site_name || "Site")} <span>· ${esc(fmtDate(m.measurement_date))}</span></h3>`;
-    return `${title}<table class="it items">${cols}<thead>${head}</thead><tbody>${rows || '<tr><td colspan="8" class="c">No rows</td></tr>'}${one ? fillerRow(8) : ""}<tr class="tot"><td colspan="6" class="r"><b>Total (${m.items.length} rows)</b></td><td class="num"><b>${total.toFixed(2)}</b></td><td></td></tr></tbody>${closeRow(8)}</table>`;
+    return `${title}<table class="it items">${cols}<thead>${head}</thead><tbody>${rows || '<tr><td colspan="8" class="c">No rows</td></tr>'}${one ? fillerRow(8) : ""}<tr class="tot"><td colspan="6" class="r"><b>Total (${m.items.length} rows)</b></td><td class="c"><b>${esc(totalText)}</b></td><td></td></tr></tbody>${closeRow(8)}</table>`;
   };
   const extra = one && sessions[0].site_name ? [`Site: ${esc(sessions[0].site_name)}`] : [];
   const partyHtml = [`<b class="pn">${esc(party.name)}</b>`, party.phone ? `Mobile: ${esc(party.phone)}` : "", party.address ? `Address: ${addrLines(party.address)}` : "", ...extra]

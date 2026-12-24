@@ -15,7 +15,7 @@ import {
 } from "@/lib/measure";
 
 const SETUP =
-  "One-time database setup needed: run supabase/migrations/0016_measurement_book.sql in the Supabase SQL editor.";
+  "Database setup needed: run supabase/migrations/0016_measurement_book.sql, then supabase/migrations/0018_measurement_product_units.sql in the Supabase SQL editor.";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -146,6 +146,8 @@ function rowValues(r: MeasurementItemInput) {
     floor,
     specify,
     custom_location: specify === CUSTOM ? r.customLocation.trim() || null : null,
+    product_type: r.productType.trim(),
+    unit: r.unit,
     height_inches: inches(r.height),
     length_inches: inches(r.length),
     notes: r.notes.trim() || null,

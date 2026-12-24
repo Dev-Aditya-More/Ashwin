@@ -22,7 +22,7 @@ import { GSTIN_RE } from "@/lib/doc-calc";
 import { endOfCurrentMonth } from "@/lib/date-limits";
 
 type PartyType = "Client" | "Labour" | "Vendor";
-type Kind = "due" | "received" | "paid" | "refund";
+type Kind = "due" | "received" | "against_bill" | "paid" | "refund";
 export type QuickParty = { id: string; name: string; gstin?: string | null };
 
 const MODES = ["Cash", "PhonePe", "GPay", "NEFT", "RTGS", "Cheque", "Other"];
@@ -49,6 +49,7 @@ const KINDS: Record<PartyType, { value: Kind; label: string }[]> = {
   Client: [
     { value: "due", label: "Due / payable added" },
     { value: "received", label: "Payment received (client)" },
+    { value: "against_bill", label: "Payment against estimate / bill" },
     { value: "refund", label: "Refund / Refund Issued" },
   ],
   Labour: [
@@ -207,6 +208,10 @@ export function QuickAddTransaction({
       toast.error("Enter a party name and an amount greater than zero.");
       return;
     }
+    if (kind === "against_bill" && !chosen) {
+      toast.error("Choose an estimate or bill for this payment.");
+      return;
+    }
     const g = gstin.trim().toUpperCase();
     if ((type === "Client" || vendorBill) && g && !GSTIN_RE.test(g)) {
       toast.error("GSTIN must contain exactly 15 letters/numbers.");
@@ -296,7 +301,7 @@ export function QuickAddTransaction({
           </div>
           <div className="space-y-1.5">
             <Label>Transaction</Label>
-            <select className={selectCls} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+            <select className={selectCls} value={kind} onChange={(e) => { setKind(e.target.value as Kind); setAgainst(""); }}>
               {KINDS[type].map((k) => (
                 <option key={k.value} value={k.value}>
                   {k.label}
@@ -304,11 +309,11 @@ export function QuickAddTransaction({
               ))}
             </select>
           </div>
-          {linkable.length > 0 && (
+          {(linkable.length > 0 || (kind === "against_bill" && !!partyId)) && (
             <div className="space-y-1.5">
-              <Label>{type === "Vendor" ? "Against Bill" : "Against Estimate / Bill"}</Label>
+              <Label>{type === "Vendor" ? "Against Bill" : kind === "against_bill" ? "Select Estimate / Bill" : "Against Estimate / Bill"}</Label>
               <select className={selectCls} value={chosen} onChange={(e) => setAgainst(e.target.value)}>
-                <option value="">Not linked (general payment / advance)</option>
+                <option value="">{kind === "against_bill" ? "Choose an estimate or bill" : "Not linked (general payment / advance)"}</option>
                 <BillOptions bills={linkable} />
               </select>
             </div>
