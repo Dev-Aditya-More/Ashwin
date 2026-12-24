@@ -311,18 +311,36 @@ export function showBusy(message: string): () => void {
   return () => o.remove();
 }
 
+/** iPhone or iPad (an iPad may call itself a Mac, but has a touch screen). */
+const isIos = () =>
+  typeof navigator !== "undefined" &&
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+const isMobile = () => isIos() || (typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent));
+
+/** Prints a document: the print preview on a computer, finished pages to view and share on a phone or tablet. */
 export function printHtmlInFrame(rawHtml: string, titleOrOpts?: string | PrintOptions) {
-  let opts: PrintOptions = typeof titleOrOpts === "string" ? { title: titleOrOpts } : titleOrOpts ?? {};
-  const title = opts.title;
+  const opts: PrintOptions = typeof titleOrOpts === "string" ? { title: titleOrOpts } : titleOrOpts ?? {};
   if (capturing) {
     // Someone asked for this document as a file (Share → PDF) instead of a print preview.
     capturing({ html: rawHtml, opts });
     return;
   }
+  if (isMobile()) {
+    // Finished A4 pages inside the app (see viewer.ts); the browser's own print only if they cannot be made.
+    import("@/lib/print/viewer")
+      .then((v) => v.viewDocument({ html: rawHtml, opts }))
+      .catch(() => printInBrowser(rawHtml, opts));
+    return;
+  }
+  printInBrowser(rawHtml, opts);
+}
+
+/** Opens the browser's print preview for a document through a hidden iframe. */
+function printInBrowser(rawHtml: string, opts: PrintOptions) {
+  const title = opts.title;
   // iPhone/iPad Safari ignores "@page { size: A4 landscape }" and prints portrait, which cuts a landscape layout
   // off at both edges. There, lay the same document out for a portrait page (the table text shrinks to fit).
-  const ios = typeof navigator !== "undefined" &&
-    (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+  const ios = isIos();
   let source = rawHtml;
   if (ios && (opts.widthMm ?? 210) > 250) {
     source = source

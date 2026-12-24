@@ -3,7 +3,8 @@ import { getClient } from "@/lib/actions/clients";
 import { clientSinceSettlement } from "@/lib/ledger-rows";
 import { getPrintTheme } from "@/lib/actions/print-settings";
 import { formatDate, formatMoney } from "@/lib/format";
-import { PrintButton } from "@/components/admin/PrintButton";
+import { PrintLedgerButton } from "@/components/admin/PrintLedgerButton";
+import { PrintThemeProvider } from "@/components/admin/PrintThemeProvider";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
@@ -73,7 +74,12 @@ export default async function ClientStatementPage({
         >
           <ArrowLeft className="size-4" /> Back to client
         </Link>
-        <PrintButton />
+        <PrintThemeProvider theme={theme} />
+        <PrintLedgerButton
+          statement
+          party={{ name: client.name, phone: client.phone, address: client.address }}
+          rows={rows.map((r) => ({ date: r.date, particulars: r.description, debit: r.debit, credit: r.credit }))}
+        />
       </div>
 
       {divine ? (

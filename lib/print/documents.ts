@@ -859,8 +859,13 @@ export function printInvoiceDocument(d: PrintDoc, lines: EstimateLine[], party: 
 // ------------------------------------------------------------ Party ledger
 export type LedgerPrintRow = { date: string; particulars: string; debit: number; credit: number; balance?: number };
 
-/** Running-balance ledger: Logo, party block, Date | Particulars | Debit | Credit | Balance, closing total. */
-export function printLedger(party: PrintParty, rows: LedgerPrintRow[]) {
+/**
+ * Running-balance ledger: Logo, party block, Date | Particulars | Debit | Credit | Balance, closing total.
+ * The client's "statement" is the same sheet with the headings a client expects (Billed / Paid).
+ */
+export function printLedger(party: PrintParty, rows: LedgerPrintRow[], kind: "ledger" | "statement" = "ledger") {
+  const statement = kind === "statement";
+  const name = `${party.name} ${statement ? "Statement" : "Ledger"}`;
   const f = (n: number) => Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const now = new Date();
   const today = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
@@ -882,12 +887,12 @@ export function printLedger(party: PrintParty, rows: LedgerPrintRow[]) {
   const partyHtml = `<div class="pn">${esc(party.name)}</div>${party.phone ? `<div>Mobile: ${esc(party.phone)}</div>` : ""}${party.address ? `<div>Address: ${addrLines(party.address)}</div>` : ""}`;
   const header = divine
     ? `${divineHeaderHtml(COMPANY.enterprises, null, "Party Ledger")}<div class="qrow"><div class="party">${partyHtml}</div>${metaBlock([["Date:", today]])}</div>`
-    : `<div class="qrow"><div class="party">${partyHtml}</div>${docHead("PARTY LEDGER", [["Date:", today]])}</div>`;
+    : `<div class="qrow"><div class="party">${partyHtml}</div>${docHead(statement ? "STATEMENT OF ACCOUNT" : "PARTY LEDGER", [["Date:", today]])}</div>`;
   // Printed at the top of every page.
   const letterhead = divine
     ? ""
     : simpleHeader(`<img width="300" height="138" src="${logoUrl()}">`);
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(party.name)} Ledger</title><style>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(name)}</title><style>
 ${divine ? divineHeaderCss() : ""}@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:${FONT};font-size:12px;color:#111}
 .frame{width:100%;border-collapse:collapse;border:0}.frame>thead>tr>td,.frame>tfoot>tr>td{height:12.7mm;padding:0;border:0}.frame>tbody>tr>td{padding:0 12.7mm;border:0;vertical-align:top}${PAGE_HEAD_CSS}${META_CSS}${SIMPLE_HEAD_CSS}${FOOT_CSS}.logo{width:150px;height:auto;display:block}.ttl{text-align:right}.ttl h1{margin:2mm 0 8px;font-size:20px;text-decoration:underline;letter-spacing:.3px}.ttl div{margin-top:3px;font-size:12px}
 .party{margin-top:1mm;line-height:1.55}.party .pn{font-size:15px;font-weight:bold}
@@ -896,9 +901,9 @@ table.led thead{display:table-header-group}table.led tr{break-inside:avoid;page-
 ${divine ? `body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}.qrow .party{margin-top:2mm}.party .pn{color:var(--ac2)}.qmeta{font-size:11px;line-height:1.7;white-space:nowrap}.qmeta b{display:inline-block;min-width:12mm}table.led th{background:var(--ac);color:#fff;border-color:var(--ac)}table.led tr.tot td{background:var(--ac);color:#fff;border-color:var(--ac)}table.led{margin-top:10px}` : ""}
 </style></head><body>${frameStart(letterhead)}
 ${header}
-<table class="led"><thead><tr><th style="width:12%">Date</th><th class="d">Particulars</th><th class="n" style="width:16%">Debit</th><th class="n" style="width:16%">Credit</th><th class="n" style="width:17%">Balance</th></tr></thead><tbody>${body}<tr class="tot"><td colspan="2">Total / Closing Balance</td><td class="n">${f(td)}</td><td class="n">${f(tc)}</td><td class="n">${f(run)}</td></tr></tbody>${closeRow(5)}</table>
+<table class="led"><thead><tr><th style="width:12%">Date</th><th class="d">Particulars</th><th class="n" style="width:16%">${statement ? "Billed" : "Debit"}</th><th class="n" style="width:16%">${statement ? "Paid" : "Credit"}</th><th class="n" style="width:17%">Balance</th></tr></thead><tbody>${body}<tr class="tot"><td colspan="2">${statement ? "Total / Balance Due" : "Total / Closing Balance"}</td><td class="n">${f(td)}</td><td class="n">${f(tc)}</td><td class="n">${f(run)}</td></tr></tbody>${closeRow(5)}</table>
 ${frameEnd(COMPANY.enterprises)}</body></html>`;
-  printHtmlInFrame(html, { title: `${party.name} Ledger`, widthMm: 210 });
+  printHtmlInFrame(html, { title: name, widthMm: 210 });
 }
 
 // ------------------------------------------------------------ Measurement Sheet (Measurement Book)

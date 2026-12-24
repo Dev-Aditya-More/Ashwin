@@ -19,8 +19,32 @@ async function waitForImages(d: Document) {
   ]);
 }
 
-/** Render a captured document to an A4 PDF (portrait, or landscape for wide documents). */
-export async function documentToPdf({ html, opts }: CapturedDocument, fileName: string): Promise<File> {
+/**
+ * html2canvas draws both borders where two cells of a collapsed table meet. In the small bordered tables (ledger,
+ * tax summary, totals, classic letterhead) each cell therefore keeps only its right and bottom line, plus the
+ * outer top and left.
+ */
+function singleLines(d: Document) {
+  d.querySelectorAll<HTMLTableElement>("table.led, table.tax, table.tt, table.totals, table.charges, table.tot, table.hd2").forEach((t) => {
+    t.style.setProperty("border-collapse", "separate", "important");
+    t.style.setProperty("border-spacing", "0", "important");
+    Array.from(t.rows).forEach((row, y) =>
+      Array.from(row.cells).forEach((cell, x) => {
+        if (y > 0) cell.style.setProperty("border-top-width", "0", "important");
+        if (x > 0) cell.style.setProperty("border-left-width", "0", "important");
+      })
+    );
+  });
+}
+
+/** iPhones refuse a canvas above about 16.7 million pixels, so a long document is drawn a few pages at a time. */
+const MAX_CANVAS_PX = 16_000_000;
+
+/** A document as a PDF file, and the same pages as images (for showing it on a phone). */
+export type RenderedDocument = { file: File; pages: Blob[] };
+
+/** Render a captured document to A4 pages (portrait, or landscape for wide documents). */
+export async function renderDocument({ html, opts }: CapturedDocument, fileName: string): Promise<RenderedDocument> {
   const [{ jsPDF }, html2canvas] = await Promise.all([
     import("jspdf"),
     import("html2canvas").then((m) => m.default),
@@ -50,12 +74,16 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
       // (The Bill of Supply grid, .items.bos, already draws single column lines and is left alone.)
       ".doc-table,.fee-table,.items:not(.bos){border-collapse:separate!important;border-spacing:0!important;border-top:1px solid #777;border-left:1px solid #777;border-right:0!important;border-bottom:0!important}" +
       ".doc-table th,.doc-table td,.fee-table th,.fee-table td,.items:not(.bos) th,.items:not(.bos) td{border-width:0 1px 1px 0!important}" +
+      // The Total row keeps its top line, and a quotation's table (it has no Total row) its bottom line.
+      ".items:not(.bos) tbody tr.tot td{border-top-width:1px!important}" +
+      ".isq .items:not(.bos) tfoot.close td{border-width:1px 0 0 0!important}" +
       // The company footer is fixed to every printed page; here it is laid out once at the very end and copied onto
       // each PDF page below. The frame's <tfoot> then only needs the plain bottom margin.
       `.pfoot{position:static!important;margin:0 ${MARGIN_MM}mm!important}.frame>tfoot>tr>td{height:${MARGIN_MM}mm!important}` +
       `.isq .bottom{position:static!important;margin:0 ${MARGIN_MM}mm!important;padding-bottom:${MARGIN_MM}mm!important}` +
       ".isq .frame>tfoot>tr>td{height:0!important}";
     d.head.appendChild(fix);
+    singleLines(d);
     let spacer: HTMLElement | null = null;
     if (opts.fit) {
       const content = d.querySelector(opts.fit.content) as HTMLElement | null;
@@ -80,6 +108,8 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
     // The letterhead (the frame's <thead>) and the items table's column headings print at the top of every page;
     // later PDF pages get copies of them drawn above their content, the same as the print preview.
     const headEl = d.querySelector(".frame>thead>tr>td.ph") as HTMLElement | null;
+    /** Every table that can run over a page: its headings are repeated and it is closed where a page ends. */
+    const tables = Array.from(d.querySelectorAll<HTMLTableElement>("table.it, table.items, table.led")).filter((t) => t.tHead);
     const repeatEl = opts.fit?.repeat ? (d.querySelector(opts.fit.repeat) as HTMLElement | null) : null;
     const footEl = d.querySelector(".pfoot") as HTMLElement | null;
     const footGap = 3 * PX_PER_MM;
@@ -90,25 +120,32 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
           const r = tr.getBoundingClientRect();
           return { top: r.top, bottom: r.bottom };
         });
-      const bodyH = Math.ceil(d.body.getBoundingClientRect().height);
+      // Not the body's own height: a document without a doctype stretches its body to the whole frame.
+      const bodyH = Math.ceil(Math.max(...Array.from(d.body.children).map((el) => el.getBoundingClientRect().bottom)));
       const fr = footEl?.getBoundingClientRect();
       const foot = fr ? { top: fr.top, bottom: fr.bottom } : null;
       // Everything above the footer is paginated; the footer is drawn on every page.
       const total = foot ? Math.floor(foot.top) - 1 : bodyH; // stop short of the footer's top rule
       const keepFrom = spacer ? spacer.getBoundingClientRect().bottom : null;
       const head = headEl ? headEl.getBoundingClientRect().bottom : 0;
-      const rr = repeatEl?.getBoundingClientRect();
-      const tb = repeatEl?.closest("table")?.getBoundingClientRect();
       // The headings band starts at the table's top edge so it keeps the table's top rule.
-      const repeat = rr && tb ? { top: Math.min(rr.top, tb.top), bottom: rr.bottom, tableBottom: tb.bottom, left: tb.left, right: tb.right } : null;
-      return { rows, total, bodyH, keepFrom, head, repeat, foot };
+      const repeats = tables.map((t) => {
+        const rr = t.tHead!.getBoundingClientRect();
+        const tb = t.getBoundingClientRect();
+        return { top: Math.min(rr.top, tb.top), bottom: rr.bottom, tableBottom: tb.bottom, left: tb.left, right: tb.right };
+      });
+      return { rows, total, bodyH, keepFrom, head, repeats, foot };
     };
 
     // 1) Work out where the pages break; 2) stretch the spacer so the bottom block fills the last page.
     let m = measure();
+    /** The table a page starting at `y` carries on from the page before, if any. */
+    const tableAt = (y: number) => m.repeats.find((r) => y > r.bottom - 1 && y < r.tableBottom - 1);
     /** Space taken at the top of a later page whose content starts at `y`: letterhead (or the plain margin) + column headings. */
-    const topFor = (y: number) =>
-      (m.head || marginCss) + (m.repeat && y > m.repeat.bottom - 1 && y < m.repeat.tableBottom - 1 ? m.repeat.bottom - m.repeat.top : 0);
+    const topFor = (y: number) => {
+      const r = tableAt(y);
+      return (m.head || marginCss) + (r ? r.bottom - r.top : 0);
+    };
     /** Room kept free above the bottom margin of every page for the company footer. */
     const footFor = () => (m.foot ? m.foot.bottom - m.foot.top + footGap : 0);
     let slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
@@ -118,13 +155,16 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
     // tallest height that keeps the page count.
     // No page may hold only the Total row / totals under an empty table: when every item row ends before the
     // last page, a pad row moves the last two items on to it.
-    const itemsTable = repeatEl?.closest("table") as HTMLTableElement | null;
+    const itemsTable = (repeatEl?.closest("table") ?? d.querySelector("table.led")) as HTMLTableElement | null;
     const itemRows = Array.from(itemsTable?.tBodies[0]?.rows ?? []).filter((r) => !r.classList.contains("fill") && !r.classList.contains("tot"));
     if (slices.length > 1 && itemRows.length > 1) {
       const lastStart = slices[slices.length - 1][0];
+      // Where the page before really runs out of room (it may have been cut short to keep the bottom block whole).
+      const [prevStart] = slices[slices.length - 2];
+      const pageEnd = prevStart + pageHpx - (slices.length === 2 ? 0 : topFor(prevStart)) - marginCss - footFor();
       if (itemRows[itemRows.length - 1].getBoundingClientRect().bottom <= lastStart + 1) {
         const first = itemRows[itemRows.length - Math.min(2, itemRows.length - 1)];
-        const push = Math.ceil(lastStart - first.getBoundingClientRect().top + 2);
+        const push = Math.floor(pageEnd - first.getBoundingClientRect().top);
         if (push > 0) {
           const pad = d.createElement("tr");
           pad.className = "fill";
@@ -163,55 +203,100 @@ export async function documentToPdf({ html, opts }: CapturedDocument, fileName: 
     await new Promise((r) => requestAnimationFrame(() => r(null)));
 
     const scale = 2;
-    const canvas = await html2canvas(d.body, {
-      scale,
-      useCORS: true,
-      backgroundColor: "#ffffff",
-      width: pageWpx,
-      height: m.bodyH,
-      windowWidth: pageWpx,
-      windowHeight: Math.max(m.bodyH, pageHpx),
-      logging: false,
+    /** Draw the band [from, to] (CSS px) of the document. */
+    const drawBand = async (from: number, to: number) => ({
+      from,
+      canvas: await html2canvas(d.body, {
+        scale,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        width: pageWpx,
+        y: from,
+        height: to - from,
+        windowWidth: pageWpx,
+        windowHeight: Math.max(m.bodyH, pageHpx),
+        logging: false,
+      }),
     });
+    type Band = Awaited<ReturnType<typeof drawBand>>;
+    /** Copy [from, to] of a band onto a page canvas, `atPx` from the top of the page. */
+    const copy = (page: CanvasRenderingContext2D, band: Band, from: number, to: number, atPx: number) => {
+      const sy = Math.round((from - band.from) * scale);
+      const sh = Math.max(1, Math.min(band.canvas.height, Math.round((to - band.from) * scale)) - sy);
+      page.drawImage(band.canvas, 0, sy, band.canvas.width, sh, 0, Math.round(atPx * scale), band.canvas.width, sh);
+    };
+    /** A piece needed on several pages (letterhead, column headings, footer), kept as a band of its own. */
+    const piece = (band: Band, from: number, to: number): Band => {
+      const own = document.createElement("canvas");
+      own.width = band.canvas.width;
+      own.height = Math.max(1, Math.round((to - from) * scale));
+      const g = own.getContext("2d")!;
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, own.width, own.height);
+      copy(g, band, from, to, 0);
+      return { from, canvas: own };
+    };
 
     const pdf = new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "mm", format: "a4" });
-    /** Copy the band [from, to] (CSS px) of the rendered document onto the current PDF page, `atPx` from its top. */
-    const draw = (from: number, to: number, atPx: number) => {
-      const sy = Math.round(from * scale);
-      const sh = Math.max(1, Math.min(canvas.height, Math.round(to * scale)) - sy);
-      const slice = document.createElement("canvas");
-      slice.width = canvas.width;
-      slice.height = sh;
-      slice.getContext("2d")!.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, canvas.width, sh);
-      pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, atPx / PX_PER_MM, pageW, sh / scale / PX_PER_MM);
-    };
-    const r = m.repeat;
-    slices.forEach(([start, end], page) => {
+    const pages: Blob[] = [];
+    const tallest = MAX_CANVAS_PX / (pageWpx * scale * scale);
+    const whole = m.bodyH <= tallest ? await drawBand(0, m.bodyH) : null;
+    const footBand = m.foot ? (whole ?? (await drawBand(Math.floor(m.foot.top), m.bodyH))) : null;
+    let band = whole;
+    let bandEnd = whole ? m.bodyH : 0;
+    let headBand: Band | null = null;
+    const headings = new Map<number, Band>();
+
+    for (let page = 0; page < slices.length; page++) {
+      const [start, end] = slices[page];
+      if (!band || end > bandEnd) {
+        // As many whole pages as one canvas can hold.
+        let last = page;
+        while (last + 1 < slices.length && slices[last + 1][1] - start <= tallest) last++;
+        bandEnd = Math.ceil(slices[last][1]);
+        band = await drawBand(Math.floor(start), bandEnd);
+      }
+      if (page === 0 && m.head) headBand = piece(band, 0, m.head);
+      const sheet = document.createElement("canvas");
+      sheet.width = pageWpx * scale;
+      sheet.height = pageHpx * scale;
+      const g = sheet.getContext("2d")!;
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, sheet.width, sheet.height);
+
       let at = 0; // page 1 carries its own margin and letterhead
       if (page > 0) {
-        pdf.addPage();
         at = marginCss;
-        if (m.head) {
-          draw(0, m.head, 0); // top margin + letterhead
+        if (headBand) {
+          copy(g, headBand, 0, m.head, 0); // top margin + letterhead
           at = m.head;
         }
-        if (r && start > r.bottom - 1 && start < r.tableBottom - 1) {
-          draw(r.top, r.bottom, at); // the items table's column headings
+        const r = tableAt(start);
+        const heading = r && headings.get(r.top);
+        if (r && heading) {
+          copy(g, heading, r.top, r.bottom, at); // the table's column headings
           at += r.bottom - r.top;
         }
       }
-      draw(start, end, at);
-      // The page ends inside the items table: close it with a line, as the printed copy does.
-      if (r && end > r.bottom + 1 && end < r.tableBottom - 1) {
-        const y = (at + end - start) / PX_PER_MM;
-        pdf.setDrawColor(119, 119, 119);
-        pdf.setLineWidth(0.26);
-        pdf.line(r.left / PX_PER_MM, y, r.right / PX_PER_MM, y);
+      copy(g, band, start, end, at);
+      for (const r of m.repeats) if (r.top >= start - 1 && r.bottom <= end) headings.set(r.top, piece(band, r.top, r.bottom));
+      // The page ends inside a table: close it with a line, as the printed copy does.
+      const open = m.repeats.find((r) => end > r.bottom + 1 && end < r.tableBottom - 1);
+      if (open) {
+        g.fillStyle = "#777";
+        g.fillRect(Math.round(open.left * scale), Math.round((at + end - start) * scale) - scale, Math.round((open.right - open.left) * scale), scale);
       }
-      if (m.foot) draw(m.foot.top, m.foot.bottom, pageHpx - marginCss - (m.foot.bottom - m.foot.top)); // company footer
-    });
+      if (footBand && m.foot) copy(g, footBand, m.foot.top, m.foot.bottom, pageHpx - marginCss - (m.foot.bottom - m.foot.top)); // company footer
 
-    return new File([pdf.output("blob")], fileName, { type: "application/pdf" });
+      const jpeg = await new Promise<Blob | null>((done) => sheet.toBlob(done, "image/jpeg", 0.92));
+      if (!jpeg) throw new Error("Couldn't draw the document.");
+      if (page > 0) pdf.addPage();
+      pdf.addImage(new Uint8Array(await jpeg.arrayBuffer()), "JPEG", 0, 0, pageW, pageH);
+      pages.push(jpeg);
+      sheet.width = sheet.height = 0; // hand the memory back at once (phones have little)
+    }
+
+    return { file: new File([pdf.output("blob")], fileName, { type: "application/pdf" }), pages };
   } finally {
     frame.remove();
   }
@@ -281,18 +366,23 @@ export async function shareFile(file: File, text?: string): Promise<ShareOutcome
       if (name === "NotAllowedError") return "needs-tap";
     }
   }
+  saveFile(file);
+  return "downloaded";
+}
+
+/** Download a file. */
+export function saveFile(file: File) {
   const url = URL.createObjectURL(file);
   const a = document.createElement("a");
   a.href = url;
   a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return "downloaded";
 }
 
 /** Build the PDF of whatever `print` would print. */
 export async function makePdf(print: () => void, title: string): Promise<File> {
   const doc = captureDocument(print);
   if (!doc) throw new Error("Nothing to share.");
-  return documentToPdf(doc, pdfName(title));
+  return (await renderDocument(doc, pdfName(title))).file;
 }
