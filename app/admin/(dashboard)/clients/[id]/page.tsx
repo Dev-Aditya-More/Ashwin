@@ -81,6 +81,7 @@ export default async function ClientDetailPage({
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
         <SummaryCard label="Total Work Billed" value={current.cutoff ? current.totalWork : balance.total_work} />
         <SummaryCard label="Total Payment Received" value={current.cutoff ? current.totalPaid : balance.total_paid} />
+        <SummaryCard label="Total Discount" value={current.cutoff ? current.totalDiscount : balance.total_discount ?? 0} />
         <SummaryCard
           label="Remaining Balance"
           value={balance.balance}

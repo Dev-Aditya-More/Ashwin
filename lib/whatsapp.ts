@@ -1,7 +1,8 @@
 import type { WhatsappContact } from "@/lib/actions/whatsapp";
+import { formatAge } from "@/lib/format";
 
 const moneyText = (n: number) =>
-  Math.abs(Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  Math.round(Math.abs(Number(n) || 0)).toLocaleString("en-IN");
 
 /**
  * The WhatsApp message follows the party's most recent saved transaction:
@@ -68,7 +69,7 @@ export function buildReminderMessage(r: {
 }): string {
   const lines = [`Hello ${r.name},`, `This is a gentle reminder that ₹${moneyText(r.outstanding)} is pending in your account.`];
   if (r.overdue30 > 0.009) lines.push(`₹${moneyText(r.overdue30)} of this has been pending for more than 30 days.`);
-  else if (r.oldestDays > 0) lines.push(`Your oldest pending bill is ${r.oldestDays} day${r.oldestDays === 1 ? "" : "s"} old.`);
+  else if (r.oldestDays > 0) lines.push(`Your oldest pending bill is ${formatAge(r.oldestDays)} old.`);
   lines.push("Kindly arrange the payment at the earliest.", "Thank you,", r.brand);
   return lines.join("\n");
 }

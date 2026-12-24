@@ -77,6 +77,7 @@ export type ClientPayment = {
   project_id: string | null;
   financial_year_id: string | null;
   amount: number;
+  discount_amount?: number;
   payment_date: string;
   note: string | null;
   payment_mode?: PaymentMode | null;
@@ -153,6 +154,7 @@ export type ClientBalance = {
   name: string;
   total_work: number;
   total_paid: number;
+  total_discount?: number;
   balance: number;
 };
 

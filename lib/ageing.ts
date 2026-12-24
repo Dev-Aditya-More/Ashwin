@@ -37,10 +37,11 @@ export function bucketFor(days: number): BucketKey {
  */
 export function computeAgeing(
   work: { amount: number | string; work_date: string }[],
-  payments: { amount: number | string; is_refund?: boolean | null }[],
+  payments: { amount: number | string; discount_amount?: number | string | null; is_refund?: boolean | null }[],
   todayYmd: string
 ): Ageing {
-  const paid = payments.reduce((s, p) => s + (p.is_refund ? -Number(p.amount) : Number(p.amount)) || 0, 0);
+  const paid = payments.reduce((s, p) =>
+    s + (p.is_refund ? -Number(p.amount) : Number(p.amount) + (Number(p.discount_amount) || 0)) || 0, 0);
   const buckets: Record<BucketKey, number> = { b0: 0, b30: 0, b60: 0, b90: 0 };
   const today = dayNumber(todayYmd);
   let credit = Math.max(0, paid);

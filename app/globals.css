@@ -179,3 +179,16 @@ section {
     max-width: none;
   }
 }
+
+@media (max-width: 767px) {
+  [data-slot="table"] th,
+  [data-slot="table"] td {
+    text-align: center;
+  }
+
+  [data-mobile-center] th,
+  [data-mobile-center] td,
+  [data-mobile-center] input {
+    text-align: center;
+  }
+}

@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { getGreeting } from "@/lib/format";
 import { GLOSSARY } from "@/lib/glossary";
 import { InfoTip } from "@/components/admin/InfoTip";
+import { formatAge } from "@/lib/format";
 
 // One query batch shared by every section below (React dedupes it within the request).
 const dashboardData = cache(getDashboardData);
@@ -178,7 +179,7 @@ async function ReceivablesQuickAccess() {
             <li key={r.id}>
               <Link href={`/admin/clients/${r.id}`} className="flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-[var(--bg-2)]">
                 <span className="truncate font-medium">{r.name}</span>
-                <span className="shrink-0 text-xs text-[var(--text-muted)]" title="Age of the oldest unpaid bill">{r.oldestDays}d</span>
+                <span className="shrink-0 text-xs text-[var(--text-muted)]" title="Age of the oldest unpaid bill">{formatAge(r.oldestDays)}</span>
                 <span className="shrink-0 font-medium">{formatMoney(r.outstanding)}</span>
               </Link>
             </li>

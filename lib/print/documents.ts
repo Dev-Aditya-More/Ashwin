@@ -497,7 +497,7 @@ h2{font-size:18px;margin:0 0 2mm;color:var(--c-title);text-align:right}.cl{line-
 }
 
 // ------------------------------------------------------------ GST tax invoice
-const hsnMoney = (n: number) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const hsnMoney = (n: number) => Math.round(Number(n) || 0).toLocaleString("en-IN");
 /** Half the GST rate, for the CGST / SGST headings: 18 → "9", 5 → "2.5". */
 const hsnHalf = (rate: number) => String(Math.round((Number(rate) || 0) * 50) / 100);
 type DivineCtx = {
@@ -663,7 +663,7 @@ export function buildTaxInvoice(d: PrintDoc, saved: EstimateLine[], party: Print
   const tg = getPrintTheme().invoice;
   const lines = mergeForPrint(saved);
   const co = COMPANY.enterprises; // GST bills are always issued by Ashwin Enterprises
-  const inr = (n: number) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const inr = (n: number) => Math.round(Number(n) || 0).toLocaleString("en-IN");
   const fees = isFeeBill(d.workType, lines);
   const cols = fees ? 4 : 8;
   const rowsHtml = lines
@@ -765,7 +765,7 @@ export function buildBillOfSupply(d: PrintDoc, saved: EstimateLine[], party?: Pr
   const lines = mergeForPrint(saved);
   const brand: Brand = d.brand === "ashwin" || d.brand === "arnav" ? d.brand : isFeeWork(d.workType) ? "ashwin" : "arnav";
   const co = brand === "ashwin" ? COMPANY.ashwin : COMPANY.arnav;
-  const inr = (n: unknown) => "₹ " + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const inr = (n: unknown) => "₹ " + Math.round(Number(n) || 0).toLocaleString("en-IN");
   const dmy = (x: unknown) => String(x ?? "").split("-").reverse().join("-");
   const sizeOf = (l: EstimateLine) => sizeInFeet(l);
   const fees = isFeeBill(d.workType, lines);
@@ -866,7 +866,7 @@ export type LedgerPrintRow = { date: string; particulars: string; debit: number;
 export function printLedger(party: PrintParty, rows: LedgerPrintRow[], kind: "ledger" | "statement" = "ledger") {
   const statement = kind === "statement";
   const name = `${party.name} ${statement ? "Statement" : "Ledger"}`;
-  const f = (n: number) => Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const f = (n: number) => Math.round(Number(n) || 0).toLocaleString("en-IN");
   const now = new Date();
   const today = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
   let run = 0, td = 0, tc = 0;

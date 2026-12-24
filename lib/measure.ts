@@ -1,7 +1,7 @@
 // Measurement Book (Glass & Aluminium site measurements): shared types, dropdown lists and helpers.
 // Measurements are recorded in inches at the site and retain the estimate unit and product/type for each row.
 
-import { billedQuantity, feetText, halfFoot, measureLabel, parseInches, unitKind, UNITS } from "@/lib/doc-calc";
+import { billedQuantity, feetText, halfFoot, measureLabel, parseInches, UNITS } from "@/lib/doc-calc";
 
 export const CUSTOM = "Other / Custom";
 
@@ -94,7 +94,7 @@ export function unitQuantityOf(heightIn: number, lengthIn: number, unit: string)
 }
 
 export function formatUnitQuantity(quantity: number, unit: string): string {
-  const amount = unitKind(unit) === "count" || unitKind(unit) === "lump" ? String(quantity) : quantity.toFixed(2);
+  const amount = Number(quantity.toFixed(2)).toString();
   return `${amount} ${measureLabel(unit)}`;
 }
 

@@ -3,13 +3,15 @@ import { getClientDocCounts } from "@/lib/actions/documents";
 import { AddClientDialog } from "@/components/admin/dialogs/ClientDialogs";
 import { ClientsTable } from "@/components/admin/PartyTables";
 import { getContactContext } from "@/lib/actions/whatsapp";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
 export default async function ClientsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; all?: string }>;
 }) {
-  const { q = "" } = await searchParams;
+  const { q = "", all } = await searchParams;
   const [allClients, ctx, docs] = await Promise.all([listClients(), getContactContext(), getClientDocCounts()]);
   // A client appears here once a Detail Sheet exists for them. Anyone who already has bills or ledger money
   // stays visible too, so existing records never disappear.
@@ -17,8 +19,8 @@ export default async function ClientsPage({
     const d = docs[c.id];
     return !!(d?.detailSheets || d?.bills || c.totalWork || c.totalPaid);
   };
-  const visible = allClients.filter(isActive);
-  const clients = visible;
+  const active = allClients.filter((c) => isActive(c) && Math.abs(c.balance) >= 0.005);
+  const clients = all === "1" ? allClients : active;
 
   return (
     <div className="space-y-4">
@@ -29,10 +31,18 @@ export default async function ClientsPage({
             {clients.length} client{clients.length === 1 ? "" : "s"}
           </p>
         </div>
-        <AddClientDialog />
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href={all === "1" ? "/admin/clients" : "/admin/clients?all=1"}>
+              {all === "1" ? "Hide settled" : `Show all (${allClients.length})`}
+            </Link>
+          </Button>
+          <AddClientDialog />
+        </div>
       </div>
 
-      <ClientsTable rows={clients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, gstin: c.gstin ?? null, address: c.address, workStatus: c.work_status ?? null, billed: c.totalWork, paid: c.totalPaid, balance: c.balance }))} ctx={ctx} initialSearch={q} />
+      {all !== "1" && <p className="text-xs text-[var(--text-muted)]">Settled clients are listed in Reports. Use Show all to view them here.</p>}
+      <ClientsTable rows={clients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, gstin: c.gstin ?? null, address: c.address, workStatus: c.work_status ?? null, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount, balance: c.balance }))} ctx={ctx} initialSearch={q} />
     </div>
   );
 }

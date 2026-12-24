@@ -577,7 +577,7 @@ export function EstimateManager({
           </datalist>
 
           <div className="rounded-lg border border-[var(--border)] overflow-x-auto">
-            <table className="w-full min-w-[1060px] table-fixed border-collapse text-sm">
+            <table data-mobile-center className="w-full min-w-[1060px] table-fixed border-collapse text-sm">
               <colgroup>
                 {[44, 124, 112, undefined, 84, 84, 56, 84, 84, 84, 100, 76].map((width, i) => (
                   <col key={i} style={{ width }} />
@@ -663,7 +663,7 @@ export function EstimateManager({
                         <Input type="number" min="1" aria-label={`Qty of item ${i + 1}`} value={l.qty || ""} onChange={(e) => lineEditor(l, (p) => patchLine(i, p)).change({ qty: Number(e.target.value) })} className={`${numCell} px-1.5`} />
                       </td>
                       <td className={text}>{l.unit}</td>
-                      <td className={`${text} text-right tabular-nums`}>{unitKind(l.unit) === "count" || unitKind(l.unit) === "lump" ? c.sqft : c.sqft.toFixed(2)}</td>
+                      <td className={`${text} text-right tabular-nums`}>{Number(c.sqft.toFixed(2))}</td>
                       <td className={tdCls}>
                         <Input type="number" min="0" step="0.01" placeholder="0" aria-label={`Rate of item ${i + 1}`} value={l.rate || ""} onChange={(e) => lineEditor(l, (p) => patchLine(i, p)).change({ rate: Number(e.target.value) })} className={`${numCell} px-1.5`} />
                       </td>

@@ -87,6 +87,176 @@ const cell = "h-8 text-sm";
 const sel = "h-8 w-full rounded-md border border-[var(--border)] bg-background px-1.5 text-sm";
 const usedText = (i: MeasurementItem) => (i.used.length ? i.used.map((u) => `E-${u.estimate_no}`).join(", ") : "");
 
+function InlineMeasurementRows({
+  measurement,
+  onPrint,
+  onDelete,
+  onReopen,
+}: {
+  measurement: Measurement;
+  onPrint: () => void;
+  onDelete: () => void;
+  onReopen: () => void;
+}) {
+  const router = useRouter();
+  const last = measurement.items[measurement.items.length - 1];
+  const [entry, setEntry] = useState<Draft>(() => emptyDraft(last ? fromItem(last) : undefined));
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<Draft | null>(null);
+  const [search, setSearch] = useState("");
+  const [pending, startTransition] = useTransition();
+  const heightRef = useRef<HTMLInputElement>(null);
+  const lengthRef = useRef<HTMLInputElement>(null);
+  const [dim, setDim] = useState<"height" | "length">("height");
+  const shown = measurement.items.filter((item) =>
+    [serialText(item.serial_number), item.floor, locationOf(item), item.product_type, item.notes, unitsTextOf(item)]
+      .join(" ").toLowerCase().includes(search.trim().toLowerCase())
+  );
+
+  function saveEdit() {
+    if (!editId || !editDraft) return;
+    const row = toInput(editDraft);
+    const bad = measurementError(row);
+    if (bad) {
+      toast.error(bad);
+      return;
+    }
+    startTransition(async () => {
+      const result = await updateMeasurementItem(editId, row);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Measurement updated.");
+      setEditId(null);
+      setEditDraft(null);
+      router.refresh();
+    });
+  }
+
+  function addItem() {
+    const row = toInput(entry);
+    const bad = measurementError(row);
+    if (bad) {
+      toast.error(bad);
+      return;
+    }
+    startTransition(async () => {
+      const result = await saveMeasurementItem({
+        measurementId: measurement.id,
+        header: { clientId: measurement.client_id, siteName: measurement.site_name, date: measurement.measurement_date },
+        row,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setEntry((current) => emptyDraft(current));
+      toast.success(`Row ${serialText(result.item.serial_number)} added.`);
+      router.refresh();
+      requestAnimationFrame(() => heightRef.current?.focus());
+    });
+  }
+
+  function onEnter() {
+    if (editId) saveEdit();
+    else addItem();
+  }
+
+  function addFraction(fraction: string) {
+    setEntry((current) => ({ ...current, [dim]: withFraction(current[dim], fraction) }));
+    (dim === "height" ? heightRef : lengthRef).current?.focus();
+  }
+
+  const fixedCell = "px-2 py-1.5 text-center leading-8";
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-2)] px-4 py-3">
+        <p className="text-sm font-semibold">
+          {measurement.site_name || "(no site)"} <span className="font-normal text-[var(--text-muted)]">· {formatDate(measurement.measurement_date)}</span>
+          <span className={`ml-2 rounded-full border px-2 py-0.5 text-xs font-normal ${measurement.status === "completed" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
+            {measurement.status === "completed" ? "Completed" : "In progress"}
+          </span>
+        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Input className="h-8 w-full sm:max-w-56" placeholder="Search this site…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Button type="button" size="icon-sm" variant="ghost" title="Print this site" onClick={onPrint}><Printer className="size-4" /></Button>
+          {measurement.status === "completed" && <Button type="button" size="sm" variant="outline" onClick={onReopen}><Pencil className="size-3.5" /> Reopen</Button>}
+          <Button type="button" size="icon-sm" variant="ghost" title="Delete this measurement" onClick={onDelete}><Trash2 className="size-4" /></Button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table data-mobile-center className="w-full min-w-[1240px] border-collapse text-sm">
+          <colgroup>
+            <col style={{ width: 56 }} /><col style={{ width: 130 }} /><col style={{ width: 145 }} />
+            <col style={{ width: 145 }} /><col style={{ width: 90 }} /><col style={{ width: 90 }} />
+            <col style={{ width: 125 }} /><col /><col style={{ width: 110 }} /><col style={{ width: 92 }} />
+          </colgroup>
+          <thead className="bg-[var(--bg-2)]">
+            <tr>
+              {["Sr. No.", "Floor", "Specify", "Product / Type", "Height (in)", "Length (in)", "Units", "Notes", "Used in", ""].map((label, index) => (
+                <th key={label || index} className={`px-2 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] whitespace-nowrap ${index >= 4 ? "text-center" : "text-left"}`}>
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((item) => editId === item.id && editDraft ? (
+              <tr key={item.id} className="border-t bg-blue-50/60">
+                <td className="sticky left-0 z-10 bg-blue-50 px-2 py-1.5 font-mono leading-8">{serialText(item.serial_number)}</td>
+                <RowInputs d={editDraft} onChange={(p) => setEditDraft((current) => current ? { ...current, ...p } : current)} onEnter={onEnter} />
+                <td className={fixedCell}>{usedText(item) || "Not used"}</td>
+                <td className="px-1.5 py-1.5">
+                  <div className="flex gap-1">
+                    <Button type="button" size="icon-sm" title="Save row" onClick={saveEdit} disabled={pending}><Check className="size-4" /></Button>
+                    <Button type="button" size="icon-sm" variant="ghost" title="Cancel" onClick={() => { setEditId(null); setEditDraft(null); }}><X className="size-4" /></Button>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              <tr key={item.id} className="border-t">
+                <td className="sticky left-0 z-10 bg-white px-2 py-1.5 font-mono leading-8">{serialText(item.serial_number)}</td>
+                <td className="px-2 py-1.5 leading-8">{item.floor}</td>
+                <td className="px-2 py-1.5 leading-8">{locationOf(item)}</td>
+                <td className="px-2 py-1.5 leading-8">{item.product_type || "–"}</td>
+                <td className={fixedCell}>{num(item.height_inches)}</td>
+                <td className={fixedCell}>{num(item.length_inches)}</td>
+                <td className={fixedCell}>{unitsTextOf(item)}</td>
+                <td className={fixedCell}>{item.notes || "–"}</td>
+                <td className={`${fixedCell} text-xs text-emerald-700`}>{usedText(item) || <span className="text-[var(--text-muted)]">Not used</span>}</td>
+                <td className="px-1.5 py-1.5">
+                  <div className="flex gap-1">
+                    <Button type="button" size="icon-sm" variant="ghost" title="Edit row" disabled={!!editId} onClick={() => { setEditId(item.id); setEditDraft(fromItem(item)); }}>
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <DeleteRowButton what={`row ${serialText(item.serial_number)}${item.used.length ? " (estimates made from it keep their copy)" : ""}`} action={() => deleteMeasurementItem(item.id)} />
+                  </div>
+                </td>
+              </tr>
+            ))}
+            <tr className="border-t-2 border-[var(--brand-2)]/30 bg-[var(--bg-2)]/40">
+              <td className="sticky left-0 z-10 bg-[#f7f8fb] px-2 py-1.5 font-mono font-semibold leading-8 text-[var(--brand-2)]">
+                {serialText((measurement.items.reduce((max, item) => Math.max(max, item.serial_number), 0) || 0) + 1)}
+              </td>
+              <RowInputs d={entry} onChange={(p) => setEntry((current) => ({ ...current, ...p }))} onEnter={onEnter} heightRef={heightRef} lengthRef={lengthRef} onFocusDim={setDim} />
+              <td />
+              <td className="px-1.5 py-1.5">
+                <Button type="button" size="icon" title="Add row" onClick={addItem} disabled={pending}>
+                  {pending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-5" />}
+                </Button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="px-3 py-2">
+        <FractionButtons label={dim === "height" ? "Height" : "Length"} onPick={addFraction} />
+      </div>
+    </div>
+  );
+}
+
 /** The row's cells as inputs (shared by the entry row and row editing). */
 function RowInputs({
   d,
@@ -220,19 +390,6 @@ export function MeasurementBook({
     setShowForm(true);
   }
 
-  function openSession(m: Measurement) {
-    cancelEdit();
-    remember(m.id);
-    setCollection(m.client_id);
-    setClientId(m.client_id);
-    setSite(m.site_name);
-    setDate(m.measurement_date);
-    const last = m.items[m.items.length - 1];
-    setEntry(emptyDraft(last ? fromItem(last) : undefined));
-    setShowForm(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
   function closeForm() {
     cancelEdit();
     remember(null);
@@ -277,7 +434,7 @@ export function MeasurementBook({
       closeForm();
       return;
     }
-    const typed = !!(entry.height || entry.length || entry.notes.trim());
+    const typed = !!(entry.height || entry.length || entry.productType.trim() || entry.notes.trim());
     if (typed && !window.confirm("The row you are typing has not been added with “+”. Finish without it?")) return;
     startTransition(async () => {
       const res = await setMeasurementStatus(session.id, "completed");
@@ -294,7 +451,10 @@ export function MeasurementBook({
     startTransition(async () => {
       const res = await setMeasurementStatus(m.id, "in_progress");
       if (!res.ok) toast.error(res.error);
-      else openSession(m);
+      else {
+        toast.success("Measurement reopened.");
+        router.refresh();
+      }
     });
   }
 
@@ -376,18 +536,6 @@ export function MeasurementBook({
     },
   ];
 
-  const rowColumns: Column<MeasurementItem>[] = [
-    { id: "sr", header: "Sr. No.", value: (r) => r.serial_number, cell: (r) => serialText(r.serial_number), filter: "none" },
-    { id: "floor", header: "Floor", value: (r) => r.floor },
-    { id: "specify", header: "Specify", value: (r) => locationOf(r) },
-    { id: "product", header: "Product / Type", value: (r) => r.product_type },
-    { id: "h", header: "Height (in)", value: (r) => r.height_inches, cell: (r) => num(r.height_inches), filter: "range", align: "right" },
-    { id: "l", header: "Length (in)", value: (r) => r.length_inches, cell: (r) => num(r.length_inches), filter: "range", align: "right" },
-    { id: "units", header: "Units", value: (r) => unitQuantityOf(r.height_inches, r.length_inches, r.unit), cell: (r) => unitsTextOf(r), filter: "none" },
-    { id: "notes", header: "Notes", value: (r) => r.notes ?? "", filter: "text", align: "center" },
-    { id: "used", header: "Used in", value: (r) => usedText(r) || "Not used", cell: (r) => (r.used.length ? <span className="text-emerald-700">{usedText(r)}</span> : <span className="text-[var(--text-muted)]">Not used</span>) },
-  ];
-
   /** Print preview of a client's measurements (all their site visits, or just one). */
   const printSheet = (sessions: Measurement[]) => {
     const c = sessions[0]?.client;
@@ -397,13 +545,6 @@ export function MeasurementBook({
     const name = sessions[0]?.client?.name ?? "";
     void sharePdf(() => printSheet(sessions), `${name} Measurements`);
   };
-
-  const statusBadge = (m: Measurement) =>
-    m.status === "completed" ? (
-      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-normal text-emerald-700">Completed</span>
-    ) : (
-      <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-normal text-amber-800">In progress</span>
-    );
 
   const th = "px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] whitespace-nowrap";
   const srCell = "sticky left-0 z-10 bg-white px-2 py-1.5 align-top font-mono text-sm leading-8 whitespace-nowrap";
@@ -555,7 +696,7 @@ export function MeasurementBook({
             <div className="text-xs text-[var(--text-muted)] basis-full space-y-1">
               <p>Enter Height and Length in inches, like 45 3/8. Type the whole inches, then tap a fraction button.</p>
               <p>Press + or Enter to save the row. The next row keeps the same Floor and Specify.</p>
-              <p>You choose the product, glass and track later, in the Estimate.</p>
+              <p>Product / type is saved with each row. Other estimate details can be selected later.</p>
             </div>
           </div>
         </div>
@@ -588,31 +729,12 @@ export function MeasurementBook({
             </div>
           </div>
           {current.sessions.map((m) => (
-            <DataTable
+            <InlineMeasurementRows
               key={m.id}
-              title={
-                <span className="flex flex-wrap items-center gap-2">
-                  {m.site_name || "(no site)"} <span className="font-normal text-[var(--text-muted)]">· {formatDate(m.measurement_date)}</span> {statusBadge(m)}
-                </span>
-              }
-              rows={m.items}
-              columns={rowColumns}
-              rowKey={(r) => r.id}
-              empty="No rows yet."
-              searchPlaceholder="Search this site…"
-              toolbar={
-                <div className="flex gap-1.5">
-                  <Button type="button" size="icon-sm" variant="ghost" title="Print this site" onClick={() => printSheet([m])}>
-                    <Printer className="size-4" />
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => (m.status === "completed" ? reopen(m) : openSession(m))}>
-                    <Pencil className="size-3.5" /> Add / edit rows
-                  </Button>
-                  <Button type="button" size="icon-sm" variant="ghost" title="Delete this measurement" onClick={() => setDeletingSession(m)}>
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              }
+              measurement={m}
+              onPrint={() => printSheet([m])}
+              onDelete={() => setDeletingSession(m)}
+              onReopen={() => reopen(m)}
             />
           ))}
         </div>

@@ -9,7 +9,10 @@ export type BillOption = {
   label: string;
   /** Document total minus what was paid against it. */
   due: number;
+  /** Cash actually paid. */
   paid: number;
+  /** Discount/write-off applied to the document. */
+  discount?: number;
   /** The ledger's Work / Due entry behind this document, when it has one. */
   workId?: string;
 };
@@ -21,7 +24,8 @@ type EstimateRef = { id: string; no: string; doc_date: string; total: number; cl
 type InvoiceRef = { no: string; doc_date: string; total: number; estimate_id: string | null; estimate_no: string | null };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const signed = (p: { amount: number; is_refund?: boolean | null }) => (p.is_refund ? -1 : 1) * (Number(p.amount) || 0);
+const signed = (p: { amount: number; discount_amount?: number | null; is_refund?: boolean | null }) =>
+  (p.is_refund ? -1 : 1) * ((Number(p.amount) || 0) + (p.is_refund ? 0 : Number(p.discount_amount) || 0));
 const dmy = (d: string) => String(d).slice(0, 10).split("-").reverse().join("/");
 
 function add(m: Map<string, number>, key: string, n: number) {
@@ -43,32 +47,41 @@ export function clientBillOptions(
   const estOfWork = new Map(estimates.filter((e) => e.client_work_id).map((e) => [e.client_work_id as string, e.id]));
   const byEstimate = new Map<string, number>();
   const byWork = new Map<string, number>();
+  const discountByEstimate = new Map<string, number>();
+  const discountByWork = new Map<string, number>();
   for (const p of payments) {
     const est = p.estimate_id ?? (p.client_work_id ? estOfWork.get(p.client_work_id) : undefined);
-    if (est) add(byEstimate, est, signed(p));
-    else if (p.client_work_id) add(byWork, p.client_work_id, signed(p));
+    if (est) {
+      add(byEstimate, est, signed(p));
+      if (!p.is_refund) add(discountByEstimate, est, Number(p.discount_amount) || 0);
+    } else if (p.client_work_id) {
+      add(byWork, p.client_work_id, signed(p));
+      if (!p.is_refund) add(discountByWork, p.client_work_id, Number(p.discount_amount) || 0);
+    }
   }
 
   const shown = new Set(work.map((w) => w.id));
   const out: (BillOption & { sort: string })[] = [];
-  const push = (sort: string, id: string, name: string, date: string, total: number, paid: number, workId?: string) =>
-    out.push({ sort, id, label: `${name} (${dmy(date)})`, paid: round2(paid), due: round2((Number(total) || 0) - paid), workId });
+  const push = (sort: string, id: string, name: string, date: string, total: number, paid: number, discount: number, workId?: string) =>
+    out.push({ sort, id, label: `${name} (${dmy(date)})`, paid: round2(paid), discount: round2(discount), due: round2((Number(total) || 0) - paid - discount), workId });
 
   for (const e of estimates) {
     // Entries of an account that was already settled are not offered again.
     if (e.client_work_id && !shown.has(e.client_work_id)) continue;
     const workId = e.client_work_id ?? undefined;
-    const paid = byEstimate.get(e.id) ?? 0;
+    const discount = discountByEstimate.get(e.id) ?? 0;
+    const paid = (byEstimate.get(e.id) ?? 0) - discount;
     const bill = invoices.find((b) => (b.estimate_id ? b.estimate_id === e.id : b.estimate_no === e.no));
-    if (bill && workId) push(`${e.doc_date}${e.no}2`, `w:${workId}`, `Bill ${bill.no}`, bill.doc_date, bill.total, paid, workId);
-    if (estimatesReady) push(`${e.doc_date}${e.no}1`, `e:${e.id}`, `Estimate ${e.no}`, e.doc_date, e.total, paid, workId);
-    else if (workId && !bill) push(`${e.doc_date}${e.no}1`, `w:${workId}`, `Estimate ${e.no}`, e.doc_date, e.total, paid, workId);
+    if (bill && workId) push(`${e.doc_date}${e.no}2`, `w:${workId}`, `Bill ${bill.no}`, bill.doc_date, bill.total, paid, discount, workId);
+    if (estimatesReady) push(`${e.doc_date}${e.no}1`, `e:${e.id}`, `Estimate ${e.no}`, e.doc_date, e.total, paid, discount, workId);
+    else if (workId && !bill) push(`${e.doc_date}${e.no}1`, `w:${workId}`, `Estimate ${e.no}`, e.doc_date, e.total, paid, discount, workId);
   }
   for (const w of work) {
     if (estOfWork.has(w.id)) continue;
-    push(`${w.work_date}${w.created_at}`, `w:${w.id}`, w.bill_no ? `Bill ${w.bill_no}` : w.description || "Work", w.work_date, w.amount, byWork.get(w.id) ?? 0, w.id);
+    const discount = discountByWork.get(w.id) ?? 0;
+    push(`${w.work_date}${w.created_at}`, `w:${w.id}`, w.bill_no ? `Bill ${w.bill_no}` : w.description || "Work", w.work_date, w.amount, (byWork.get(w.id) ?? 0) - discount, discount, w.id);
   }
-  return out.sort((a, b) => b.sort.localeCompare(a.sort)).map(({ id, label, due, paid, workId }) => ({ id, label, due, paid, workId }));
+  return out.sort((a, b) => b.sort.localeCompare(a.sort)).map(({ id, label, due, paid, discount, workId }) => ({ id, label, due, paid, discount, workId }));
 }
 
 /** The vendor's bills, newest first, with what is still to be paid on each. */

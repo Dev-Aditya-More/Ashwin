@@ -41,12 +41,17 @@ export function clientSinceSettlement(work: ClientWork[], payments: ClientPaymen
     work,
     payments,
     (x) => ({ key: `${x.work_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
-    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : Number(x.amount) || 0 })
+    (x) => ({
+      key: `${x.payment_date}T${x.created_at}`,
+      debit: x.is_refund ? Number(x.amount) || 0 : 0,
+      credit: x.is_refund ? 0 : (Number(x.amount) || 0) + (Number(x.discount_amount) || 0),
+    })
   );
   return {
     ...r,
     totalWork: sum(r.work.map((x) => Number(x.amount) || 0)),
     totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+    totalDiscount: sum(r.payments.map((x) => (x.is_refund ? 0 : Number(x.discount_amount) || 0))),
   };
 }
 
@@ -100,12 +105,16 @@ export function clientLedgerRows(work: ClientWork[], payments: ClientPayment[], 
     ...payments.map((p) => {
       const against = options.length ? againstText(p, options) : undefined;
       const base = p.note ?? (p.is_refund ? "Refund" : "Payment received");
+      const discount = !p.is_refund ? Number(p.discount_amount) || 0 : 0;
       return {
         key: `${p.payment_date}T${p.created_at}`,
         date: p.payment_date,
-        particulars: against ? `${base} - against ${against}` : base,
+        particulars: [
+          against ? `${base} - against ${against}` : base,
+          discount > 0 ? `Discount/write-off ${discount.toFixed(0)}` : "",
+        ].filter(Boolean).join(" - "),
         debit: p.is_refund ? Number(p.amount) : 0,
-        credit: p.is_refund ? 0 : Number(p.amount),
+        credit: p.is_refund ? 0 : Number(p.amount) + discount,
       };
     }),
   ]);

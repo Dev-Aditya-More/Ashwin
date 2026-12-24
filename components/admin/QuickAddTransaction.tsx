@@ -20,6 +20,7 @@ import type { ScannedBill } from "@/lib/scan-bill";
 import { updateClientGstin } from "@/lib/actions/month-view";
 import { GSTIN_RE } from "@/lib/doc-calc";
 import { endOfCurrentMonth } from "@/lib/date-limits";
+import { formatMoney } from "@/lib/format";
 
 type PartyType = "Client" | "Labour" | "Vendor";
 type Kind = "due" | "received" | "against_bill" | "paid" | "refund";
@@ -234,7 +235,10 @@ export function QuickAddTransaction({
         }
       }
       if (type === "Client" && g && !isNewParty && g !== (party?.gstin ?? "")) await updateClientGstin(id, g);
-      toast.success("Transaction saved. Please verify the party balance.");
+      const discount = res && "discountAmount" in res ? Number(res.discountAmount) || 0 : 0;
+      toast.success(discount > 0
+        ? `Payment saved with an automatic ${formatMoney(discount)} discount to settle the remaining balance.`
+        : "Transaction saved. Please verify the party balance.");
       setAmount("");
       setNote("");
       setPartyName("");

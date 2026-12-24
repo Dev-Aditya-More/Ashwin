@@ -283,7 +283,8 @@ export function measureText(l: Pick<EstimateLine, "sqft" | "unit" | "lumpSum">):
   if (l.lumpSum) return "";
   const k = unitKind(l.unit);
   const n = Number(l.sqft) || 0;
-  return `${k === "count" || k === "lump" ? n : n.toFixed(2)} ${measureLabel(l.unit)}`;
+  const quantity = k === "count" || k === "lump" ? String(n) : String(Number(n.toFixed(2)));
+  return `${quantity} ${measureLabel(l.unit)}`;
 }
 
 export type EstimateTotals = {

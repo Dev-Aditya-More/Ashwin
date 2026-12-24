@@ -48,7 +48,7 @@ async function againstFields(supabase: SupabaseClient, clientId: string, formDat
   return { client_work_id: id, estimate_id: est?.id ?? null };
 }
 
-export type ClientWithTotals = Client & { balance: number; totalWork: number; totalPaid: number };
+export type ClientWithTotals = Client & { balance: number; totalWork: number; totalPaid: number; totalDiscount: number };
 
 export async function listClients(): Promise<ClientWithTotals[]> {
   const supabase = await createClient();
@@ -63,7 +63,7 @@ export async function listClients(): Promise<ClientWithTotals[]> {
 
   return (clients ?? []).map((c) => {
     const b = balanceMap.get(c.id);
-    return { ...c, balance: b?.balance ?? 0, totalWork: b?.total_work ?? 0, totalPaid: b?.total_paid ?? 0 };
+    return { ...c, balance: b?.balance ?? 0, totalWork: b?.total_work ?? 0, totalPaid: b?.total_paid ?? 0, totalDiscount: b?.total_discount ?? 0 };
   });
 }
 
@@ -94,6 +94,7 @@ export async function getClient(id: string) {
       name: client?.name ?? "",
       total_work: 0,
       total_paid: 0,
+      total_discount: 0,
       balance: 0,
     },
     work: (work ?? []) as ClientWork[],
@@ -245,12 +246,22 @@ export async function updateClientPayment(id: string, clientId: string, formData
   if (!amount) return;
 
   const supabase = await createClient();
+  const [{ data: previous, error: previousError }, { data: balance, error: balanceError }] = await Promise.all([
+    supabase.from("client_payments").select("amount, discount_amount, is_refund").eq("id", id).eq("client_id", clientId).single(),
+    supabase.from("client_balances").select("balance").eq("client_id", clientId).single(),
+  ]);
+  if (previousError) throw previousError;
+  if (balanceError) throw balanceError;
+  const dueBeforePayment = Number(balance.balance) +
+    (previous.is_refund ? -Number(previous.amount) : Number(previous.amount)) +
+    Number(previous.discount_amount ?? 0);
+  const discount_amount = previous.is_refund ? 0 : Math.max(0, Math.round((dueBeforePayment - amount) * 100) / 100);
   const against = await againstFields(supabase, clientId, formData);
   await updateSafely(
     supabase,
     "client_payments",
     id,
-    { amount, payment_date, note, project_id },
+    { amount, discount_amount, payment_date, note, project_id },
     { payment_mode, ...against }
   );
   revalidatePath("/admin/estimates");
@@ -262,7 +273,7 @@ export async function updateClientPayment(id: string, clientId: string, formData
 export async function addClientPayment(
   clientId: string,
   formData: FormData
-): Promise<{ warning?: string; id?: string } | void> {
+): Promise<{ warning?: string; id?: string; discountAmount?: number } | void> {
   const amount = Number(formData.get("amount") ?? 0);
   const payment_date =
     String(formData.get("payment_date") ?? "") || todayIST();
@@ -289,30 +300,42 @@ export async function addClientPayment(
     if (isDuplicate) return { warning: duplicateWarning(amount, payment_date) };
   }
 
-  const [fy, actorEmail, against] = await Promise.all([
+  const [fy, actorEmail, against, balance] = await Promise.all([
     supabase.from("financial_years").select("id").eq("is_active", true).maybeSingle(),
     currentUserEmail(supabase),
     againstFields(supabase, clientId, formData),
+    supabase.from("client_balances").select("balance").eq("client_id", clientId).single(),
   ]);
-  const { data } = await insertWithActor(
-    supabase,
-    "client_payments",
-    {
+  if (balance.error) throw balance.error;
+  const discount_amount = is_refund ? 0 : Math.max(0, Math.round((Number(balance.data.balance) - amount) * 100) / 100);
+  const { data, error } = await supabase
+    .from("client_payments")
+    .insert({
       client_id: clientId,
       project_id,
       amount,
+      discount_amount,
       payment_date,
       note,
       financial_year_id: fy.data?.id ?? null,
-    },
-    actorEmail,
-    { payment_mode, ...(is_refund ? { is_refund: true } : {}), ...against }
-  );
+      ...(actorEmail ? { created_by: actorEmail } : {}),
+      payment_mode,
+      ...(is_refund ? { is_refund: true } : {}),
+      ...against,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    if (error.message.includes("discount_amount")) {
+      throw new Error("Run supabase/migrations/0019_client_payment_discounts.sql in the Supabase SQL editor before recording client payments.");
+    }
+    throw error;
+  }
   revalidatePath("/admin/estimates");
   revalidatePath("/admin/invoices");
   revalidatePath(`/admin/clients/${clientId}`);
   revalidatePath("/admin");
-  return { id: data?.[0]?.id };
+  return { id: data.id, discountAmount: discount_amount };
 }
 
 export async function deleteClientWork(id: string, clientId: string) {

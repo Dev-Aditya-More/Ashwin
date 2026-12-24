@@ -107,7 +107,7 @@ function PartyTable<P extends Party>({
   );
 }
 
-type ClientRow = Party & { gstin: string | null; address: string | null; workStatus: string | null };
+type ClientRow = Party & { gstin: string | null; address: string | null; workStatus: string | null; discount: number };
 export function ClientsTable({ rows, ctx, initialSearch }: { rows: ClientRow[]; ctx: ContactContext; initialSearch?: string }) {
   const muted = "text-[var(--text-muted)]";
   return (
@@ -123,6 +123,7 @@ export function ClientsTable({ rows, ctx, initialSearch }: { rows: ClientRow[]; 
         { id: "gstin", header: "GSTIN", value: (r) => r.gstin ?? "", cell: (r) => r.gstin ?? "-", filter: "text", className: `${muted} font-mono text-xs` },
         { id: "address", header: "Address", value: (r) => r.address ?? "", cell: (r) => r.address ?? "-", filter: "text", className: muted },
         { id: "work", header: "Work", value: (r) => r.workStatus ?? "", cell: (r) => r.workStatus ?? "-", className: muted },
+        { id: "discount", header: "Discount", value: (r) => r.discount, cell: (r) => amt(r.discount), filter: "range", align: "right", className: "text-[var(--text-muted)]" },
       ]}
     />
   );

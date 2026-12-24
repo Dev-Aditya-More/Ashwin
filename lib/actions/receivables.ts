@@ -31,11 +31,11 @@ async function fetchAll<T>(supabase: SupabaseClient, table: string, columns: str
 export async function getReceivables(): Promise<Receivable[]> {
   const supabase = await createClient();
   type W = { client_id: string; amount: number; work_date: string };
-  type P = { client_id: string; amount: number; payment_date: string; is_refund?: boolean | null };
+  type P = { client_id: string; amount: number; discount_amount?: number; payment_date: string; is_refund?: boolean | null };
   const [clients, work, payments, ctx] = await Promise.all([
     fetchAll<{ id: string; name: string; phone: string | null }>(supabase, "clients", "id, name, phone"),
     fetchAll<W>(supabase, "client_work", "id, client_id, amount, work_date"),
-    fetchAll<P>(supabase, "client_payments", "id, client_id, amount, payment_date, is_refund"),
+    fetchAll<P>(supabase, "client_payments", "id, client_id, amount, discount_amount, payment_date, is_refund"),
     getContactContext(),
   ]);
 

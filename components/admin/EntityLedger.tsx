@@ -129,8 +129,13 @@ export function ClientLedgerTable({
         // Bills with payments recorded against them show what was received and what is still due.
         note: (() => {
           const b = billOptions.find((o) => o.id === `w:${w.id}`) ?? billOptions.find((o) => o.workId === w.id);
-          if (!b || !b.paid) return undefined;
-          return b.due > 0 ? `Received ${formatMoney(b.paid)} · Due ${formatMoney(b.due)}` : "✓ Fully paid";
+          if (!b || (!b.paid && !b.discount)) return undefined;
+          const details = [
+            b.paid ? `Received ${formatMoney(b.paid)}` : "",
+            b.discount ? `Discount ${formatMoney(b.discount)}` : "",
+            b.due > 0 ? `Due ${formatMoney(b.due)}` : "",
+          ].filter(Boolean);
+          return b.due > 0 ? details.join(" · ") : `✓ Settled${details.length ? ` · ${details.join(" · ")}` : ""}`;
         })(),
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditClientWorkDialog work={w} clientId={clientId} projects={projects} open={open} onOpenChange={onOpenChange} />
@@ -144,10 +149,13 @@ export function ClientLedgerTable({
         type: p.is_refund ? "Refund" : "Payment",
         billNo: "",
         particulars: p.note ?? (p.is_refund ? "Refund" : "Payment received"),
-        note: againstNote(p, billOptions),
+        note: [
+          againstNote(p, billOptions),
+          !p.is_refund && Number(p.discount_amount) > 0 ? `Discount/write-off ${formatMoney(Number(p.discount_amount))}` : "",
+        ].filter(Boolean).join(" · "),
         mode: p.payment_mode ?? "",
         debit: p.is_refund ? Number(p.amount) : 0,
-        credit: p.is_refund ? 0 : Number(p.amount),
+        credit: p.is_refund ? 0 : Number(p.amount) + (Number(p.discount_amount) || 0),
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditClientPaymentDialog payment={p} clientId={clientId} projects={projects} bills={billOptions} open={open} onOpenChange={onOpenChange} />
         ),

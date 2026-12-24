@@ -1,15 +1,15 @@
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
-const rupeesPaise = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
 
-/** ₹1,500 for whole rupees, ₹5.40 when there are paise - so small amounts are never shown rounded away. */
+/** Show currency as whole rupees throughout the admin. */
 export function formatMoney(amount: number): string {
-  const n = Number(amount) || 0;
-  return Math.abs(n - Math.round(n)) < 0.005 ? rupees.format(n) : rupeesPaise.format(n);
+  return rupees.format(Number(amount) || 0);
+}
+
+export function formatAge(days: number): string {
+  const age = Math.max(0, Math.floor(days));
+  if (age < 30) return `${age} day${age === 1 ? "" : "s"}`;
+  const months = Math.floor(age / 30);
+  return `${months} month${months === 1 ? "" : "s"}`;
 }
 
 export function formatDate(date: string | Date): string {

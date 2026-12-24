@@ -3,7 +3,7 @@ import { getReceivables } from "@/lib/actions/receivables";
 import { BUCKETS } from "@/lib/ageing";
 import { buildReminderMessage } from "@/lib/whatsapp";
 import { ReminderButtons } from "@/components/admin/ReminderButtons";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatAge, formatDate, formatMoney } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { GLOSSARY } from "@/lib/glossary";
 import { InfoTip } from "@/components/admin/InfoTip";
@@ -24,7 +24,7 @@ function ageBadge(days: number) {
     : days > 60 ? "bg-orange-50 text-orange-700 border-orange-200"
     : days > 30 ? "bg-amber-50 text-amber-700 border-amber-200"
     : "bg-emerald-50 text-emerald-700 border-emerald-200";
-  return <Badge className={tone}>{days} day{days === 1 ? "" : "s"}</Badge>;
+  return <Badge className={tone}>{formatAge(days)}</Badge>;
 }
 
 export default async function ReceivablesPage({ searchParams }: { searchParams: Promise<{ age?: string }> }) {

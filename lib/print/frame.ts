@@ -5,10 +5,13 @@ export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 export const fmt = (n: unknown) =>
-  (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  Math.round(Number(n) || 0).toLocaleString("en-IN");
 
 /** ₹12,345.00, and "− ₹0.20" for a negative amount (never "₹-0.20"). */
-export const money = (n: unknown) => ((Number(n) || 0) < 0 ? "− ₹" + fmt(-Number(n)) : "₹" + fmt(n));
+export const money = (n: unknown) => {
+  const rounded = Math.round(Number(n) || 0);
+  return rounded < 0 ? "− ₹" + Math.abs(rounded).toLocaleString("en-IN") : "₹" + rounded.toLocaleString("en-IN");
+};
 
 export const fmtDate = (d: unknown) => String(d ?? "").split("-").reverse().join("/");
 
