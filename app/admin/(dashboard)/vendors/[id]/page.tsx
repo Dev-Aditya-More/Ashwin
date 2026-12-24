@@ -11,6 +11,7 @@ import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { AddRefundDialog } from "@/components/admin/dialogs/RefundDialog";
 import { PrintLedgerButton } from "@/components/admin/PrintLedgerButton";
 import { vendorLedgerRows, vendorSinceSettlement } from "@/lib/ledger-rows";
+import { vendorBillOptions } from "@/lib/pay-against";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { VendorLedgerTable } from "@/components/admin/EntityLedger";
@@ -34,6 +35,8 @@ export default async function VendorDetailPage({
   const current = vendorSinceSettlement(data.bills, data.payments);
   const { work: bills, payments } = current;
   if (!vendor) notFound();
+  // Bills a payment can be recorded against, with what is still to be paid on each.
+  const billOptions = data.linksReady ? vendorBillOptions(bills, data.payments) : [];
   const projects = await listProjects();
 
   return (
@@ -42,7 +45,7 @@ export default async function VendorDetailPage({
       <div className="flex items-center gap-2">
         <BackButton fallbackHref="/admin/vendors" />
         <h1 className="text-xl font-semibold flex-1 min-w-0 truncate">{vendor.name}</h1>
-        <PrintLedgerButton party={{ name: vendor.name, phone: vendor.phone }} rows={vendorLedgerRows(bills, payments)} />
+        <PrintLedgerButton party={{ name: vendor.name, phone: vendor.phone }} rows={vendorLedgerRows(bills, payments, billOptions)} />
         <EditVendorDialog vendor={vendor} />
         <DeleteRowButton
           what="vendor - this also removes all their bills and payments"
@@ -75,11 +78,11 @@ export default async function VendorDetailPage({
       {/* One place for everything: add entries here, then edit / delete any row from its ⋮ menu in the ledger. */}
       <div className="flex flex-wrap items-center gap-2">
         <AddVendorBillDialog vendorId={id} vendorName={vendor.name} projects={projects} />
-        <AddVendorPaymentDialog vendorId={id} balance={Number(balance.balance) || 0} />
-        <AddRefundDialog kind="vendor" id={id} />
+        <AddVendorPaymentDialog vendorId={id} balance={Number(balance.balance) || 0} bills={billOptions} />
+        <AddRefundDialog kind="vendor" id={id} bills={billOptions} />
       </div>
 
-      <VendorLedgerTable bills={bills} payments={payments} vendorId={id} vendorName={vendor.name} projects={projects} />
+      <VendorLedgerTable bills={bills} payments={payments} vendorId={id} vendorName={vendor.name} projects={projects} billOptions={billOptions} />
     </div>
   );
 }

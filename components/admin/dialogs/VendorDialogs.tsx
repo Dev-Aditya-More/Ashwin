@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { AmountWithBalance, PaymentModeSelect, ProjectSelect } from "@/components/admin/dialogs/shared";
+import { AmountWithBalance, BillLinkSelect, PaymentModeSelect, ProjectSelect } from "@/components/admin/dialogs/shared";
+import type { BillOption } from "@/lib/pay-against";
 import { VendorBillFields } from "@/components/admin/dialogs/VendorBillFields";
 import {
   createVendorRecord,
@@ -145,7 +146,7 @@ export function EditVendorBillDialog({
   );
 }
 
-export function AddVendorPaymentDialog({ vendorId, balance = 0 }: { vendorId: string; balance?: number }) {
+export function AddVendorPaymentDialog({ vendorId, balance = 0, bills = [] }: { vendorId: string; balance?: number; bills?: BillOption[] }) {
   return (
     <FormDialog
       trigger={
@@ -164,6 +165,7 @@ export function AddVendorPaymentDialog({ vendorId, balance = 0 }: { vendorId: st
           <Input id="payment_date" name="payment_date" type="date" defaultValue={today()} max={endOfCurrentMonth()} />
         </div>
       </div>
+      <BillLinkSelect bills={bills} label="Against Bill" />
       <PaymentModeSelect />
       <div className="space-y-1.5">
         <Label htmlFor="note">Note</Label>
@@ -176,11 +178,13 @@ export function AddVendorPaymentDialog({ vendorId, balance = 0 }: { vendorId: st
 export function EditVendorPaymentDialog({
   payment,
   vendorId,
+  bills = [],
   open,
   onOpenChange,
 }: {
   payment: VendorPayment;
   vendorId: string;
+  bills?: BillOption[];
   /** Open it from outside (e.g. a row's ⋮ menu) instead of its own pencil button. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -207,6 +211,7 @@ export function EditVendorPaymentDialog({
           <Input id="payment_date" name="payment_date" type="date" defaultValue={payment.payment_date} max={endOfCurrentMonth()} />
         </div>
       </div>
+      <BillLinkSelect bills={bills} payment={payment} label="Against Bill" />
       <PaymentModeSelect defaultValue={payment.payment_mode ?? ""} />
       <div className="space-y-1.5">
         <Label htmlFor="note">Note</Label>

@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { AmountWithBalance, BillLinkSelect, PaymentModeSelect, ProjectSelect, type BillOption } from "@/components/admin/dialogs/shared";
+import { AmountWithBalance, BillLinkSelect, PaymentModeSelect, ProjectSelect } from "@/components/admin/dialogs/shared";
+import type { BillOption } from "@/lib/pay-against";
 import {
   createClientRecord,
   updateClientRecord,
@@ -216,7 +217,7 @@ export function AddClientPaymentDialog({
   projects: ProjectOption[];
   /** Work billed minus payments so far, shown in a popup on the amount field. */
   balance?: number;
-  /** The client's bills, to record the payment against one of them. */
+  /** The client's estimates and bills, to record the payment against one of them. */
   bills?: BillOption[];
 }) {
   return (
@@ -294,7 +295,7 @@ export function EditClientPaymentDialog({
           <Input id="payment_date" name="payment_date" type="date" defaultValue={payment.payment_date} max={endOfCurrentMonth()} />
         </div>
       </div>
-      <BillLinkSelect bills={bills} defaultValue={payment.client_work_id ?? ""} />
+      <BillLinkSelect bills={bills} payment={payment} />
       <ProjectSelect projects={projects} defaultValue={payment.project_id ?? ""} />
       <PaymentModeSelect defaultValue={payment.payment_mode ?? ""} />
       <div className="space-y-1.5">

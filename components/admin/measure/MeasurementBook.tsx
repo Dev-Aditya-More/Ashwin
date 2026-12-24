@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FractionButtons, withFraction } from "@/components/admin/measure/FractionButtons";
 import { ClientPicker, Field, useDocClients } from "@/components/admin/docs/shared";
 import {
   deleteMeasurement,
@@ -75,13 +76,6 @@ const fromItem = (i: MeasurementItem): Draft => {
 
 const num = (n: number) => inchesToFraction(n);
 
-/** Fractions offered as one-tap buttons for phones. */
-const FRACTIONS = ["1/8", "1/4", "3/8", "1/2", "5/8", "3/4", "7/8"];
-/** Puts a fraction after the whole inches already typed: "45" or "45 1/4" + "3/8" → "45 3/8". */
-const withFraction = (v: string, f: string) => {
-  const whole = String(v ?? "").trim().split(/[\s-]+/)[0].replace(/[^\d]/g, "");
-  return whole ? `${whole} ${f}` : f;
-};
 const cell = "h-8 text-sm";
 const sel = "h-8 w-full rounded-md border border-[var(--border)] bg-background px-1.5 text-sm";
 const usedText = (i: MeasurementItem) => (i.used.length ? i.used.map((u) => `E-${u.estimate_no}`).join(", ") : "");
@@ -529,21 +523,7 @@ export function MeasurementBook({
             </table>
           </div>
 
-          {/* One-tap fractions, handy on a phone keyboard. */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-[var(--text-muted)] mr-1">Add to {dim === "height" ? "Height" : "Length"}:</span>
-            {FRACTIONS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => addFraction(f)}
-                className="h-8 min-w-11 rounded-md border border-[var(--border)] bg-white px-2 text-sm font-medium hover:bg-[var(--bg-2)] active:bg-[var(--bg-2)]"
-              >
-                {f}
-              </button>
-            ))}
-          </div>
+          <FractionButtons label={dim === "height" ? "Height" : "Length"} onPick={addFraction} />
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Same as the row's "+", always in reach on a phone where the table scrolls sideways. */}

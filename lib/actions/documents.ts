@@ -231,7 +231,7 @@ async function withPaid(supabase: Awaited<ReturnType<typeof createClient>>, rows
   const ids = [...new Set(rows.map((r) => r.client_id))];
   const [net, linked, { data: work }] = await Promise.all([
     netPaidByClient(supabase, ids),
-    linkedPaidByWork(supabase, ids),
+    linkedPaid(supabase, ids),
     ids.length
       ? supabase.from("client_work").select("id, client_id, amount").in("client_id", ids)
       : Promise.resolve({ data: [] as { id: string; client_id: string; amount: number }[] }),
@@ -243,32 +243,67 @@ async function withPaid(supabase: Awaited<ReturnType<typeof createClient>>, rows
     workById.set(w.id, Number(w.amount));
   }
   return rows.map((r) => {
-    // Payments recorded against this Detail Sheet's bill are exactly what was paid for it.
-    const against = r.client_work_id ? linked.get(r.client_work_id) : undefined;
+    // Payments recorded against this estimate, or the bill made from it, are exactly what was paid for it.
+    const against = linked.paidFor(r.id, r.client_work_id);
     if (against !== undefined) return { ...r, paid: Math.min(Math.max(0, Math.round(against * 100) / 100), Number(r.total) || Infinity) };
     const own = r.client_work_id ? workById.get(r.client_work_id) ?? 0 : 0;
-    const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own);
+    const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own) - (linked.held.get(r.client_id) ?? 0);
     return { ...r, paid: Math.min(Math.max(0, Math.round(credit * 100) / 100), Number(r.total) || Infinity) };
   });
 }
 
+type LinkedPaid = {
+  /** Net money recorded against an estimate or the bill made from it; undefined when nothing is linked to it. */
+  paidFor: (estimateId: string | null, workId: string | null | undefined) => number | undefined;
+  /** Money held against estimates that are not in the ledger yet, per client: it is not free for other documents. */
+  held: Map<string, number>;
+};
+
 /**
- * Net money received against each bill (Work / Due entry) - payments recorded "Against Bill". Empty when
- * migration 0015 is not applied yet, so documents fall back to the client's unused credit.
+ * Payments recorded against an estimate or bill. Each payment counts once, though a payment against a bill also
+ * names its estimate. Works without migration 0017 (bill links only) and 0015 (no links: documents then fall back
+ * to the client's unused credit).
  */
-async function linkedPaidByWork(supabase: Awaited<ReturnType<typeof createClient>>, clientIds: string[]) {
-  const out = new Map<string, number>();
-  if (!clientIds.length) return out;
-  const { data, error } = await supabase
-    .from("client_payments")
-    .select("client_work_id, amount, is_refund")
-    .in("client_id", clientIds)
-    .not("client_work_id", "is", null);
-  if (error) return out;
-  for (const p of (data ?? []) as { client_work_id: string; amount: number; is_refund?: boolean | null }[]) {
-    out.set(p.client_work_id, (out.get(p.client_work_id) ?? 0) + (p.is_refund ? -1 : 1) * Number(p.amount));
+async function linkedPaid(supabase: Awaited<ReturnType<typeof createClient>>, clientIds: string[]): Promise<LinkedPaid> {
+  type P = { client_id: string; client_work_id: string | null; estimate_id?: string | null; amount: number; is_refund?: boolean | null };
+  const byEstimate = new Map<string, number>();
+  const byWork = new Map<string, number>();
+  const held = new Map<string, number>();
+  const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
+  const signed = (p: P) => (p.is_refund ? -1 : 1) * Number(p.amount);
+
+  if (clientIds.length) {
+    const full = await supabase
+      .from("client_payments")
+      .select("client_id, client_work_id, estimate_id, amount, is_refund")
+      .in("client_id", clientIds)
+      .or("client_work_id.not.is.null,estimate_id.not.is.null");
+    const res = full.error
+      ? await supabase
+          .from("client_payments")
+          .select("client_id, client_work_id, amount, is_refund")
+          .in("client_id", clientIds)
+          .not("client_work_id", "is", null)
+      : full;
+    const rows = (res.data ?? []) as P[];
+    for (const p of rows) {
+      if (p.estimate_id) add(byEstimate, p.estimate_id, signed(p));
+      else if (p.client_work_id) add(byWork, p.client_work_id, signed(p));
+    }
+    if (byEstimate.size) {
+      const { data: open } = await supabase.from("estimates").select("id").in("id", [...byEstimate.keys()]).is("client_work_id", null);
+      const pending = new Set(((open ?? []) as { id: string }[]).map((e) => e.id));
+      for (const p of rows) if (p.estimate_id && pending.has(p.estimate_id)) add(held, p.client_id, signed(p));
+    }
   }
-  return out;
+  return {
+    held,
+    paidFor: (estimateId, workId) => {
+      const a = estimateId ? byEstimate.get(estimateId) : undefined;
+      const b = workId ? byWork.get(workId) : undefined;
+      return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+    },
+  };
 }
 
 /** Net payments per client (refunds subtracted), the source of every document's "Advance Received". */
@@ -322,7 +357,7 @@ export async function listInvoices(): Promise<{ rows: GstInvoice[]; setup: boole
     .select(`*, clients(${CLIENT_COLS})`)
     .order("created_at", { ascending: false });
   if (error) return { rows: [], setup: isMissing(error) };
-  // Advance on a bill = only money meant for THIS bill. A figure typed on the bill wins; otherwise it is the
+  // Advance on a bill = only money meant for THIS bill. Payments linked to it or a figure typed on it come first; otherwise it is the
   // client's unused credit (net payments minus all their OTHER billed work), the same rule as estimates - so a
   // payment that already settled an older bill is never shown again as advance on a newer one.
   const invoices = ((data ?? []) as Joined<Omit<GstInvoice, "client">>[]).map(flat) as unknown as GstInvoice[];
@@ -330,7 +365,7 @@ export async function listInvoices(): Promise<{ rows: GstInvoice[]; setup: boole
   const estIds = [...new Set(invoices.map((r) => r.estimate_id).filter(Boolean))] as string[];
   const [net, linked, { data: work }, { data: ests }] = await Promise.all([
     netPaidByClient(supabase, ids),
-    linkedPaidByWork(supabase, ids),
+    linkedPaid(supabase, ids),
     ids.length
       ? supabase.from("client_work").select("id, client_id, amount").in("client_id", ids)
       : Promise.resolve({ data: [] as { id: string; client_id: string; amount: number }[] }),
@@ -351,10 +386,11 @@ export async function listInvoices(): Promise<{ rows: GstInvoice[]; setup: boole
       const typed = Number(r.received) || 0;
       const wid = r.estimate_id ? ownWork.get(r.estimate_id) : null;
       const own = wid ? workById.get(wid) ?? 0 : 0;
-      const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own);
-      // Typed on the bill > payments recorded against this bill > the client's unused credit.
-      const against = wid ? linked.get(wid) : undefined;
-      const advance = typed > 0 ? typed : against !== undefined ? Math.max(0, against) : Math.max(0, credit);
+      const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own) - (linked.held.get(r.client_id) ?? 0);
+      // Payments recorded against this bill or its estimate, or the figure typed on the bill when that is more (so
+      // later payments keep lowering the balance); with neither, the client's unused credit.
+      const against = linked.paidFor(r.estimate_id, wid);
+      const advance = against !== undefined ? Math.max(typed, against, 0) : typed > 0 ? typed : Math.max(0, credit);
       return { ...r, received: Math.min(Math.round(advance * 100) / 100, Number(r.total) || advance) };
     }),
     setup: false,

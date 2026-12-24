@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoney } from "@/lib/format";
+import { againstValue, KEEP_LINK, type BillOption } from "@/lib/pay-against";
 
 const MODES = ["Cash", "PhonePe", "GPay", "UPI", "NEFT", "RTGS", "Bank Transfer", "Cheque", "Other"];
 
@@ -73,33 +74,45 @@ export function ProjectSelect({
   );
 }
 
-/** A client's bill (Work / Due entry) a payment can be recorded against. */
-export type BillOption = { id: string; label: string; due: number };
-
 /**
- * "Against Bill" picker for a client payment (like Vyapar's payment-in → invoice link). Each bill shows what is
- * still due on it; leaving it on "Not linked" keeps the payment a general advance / on-account payment.
+ * "Against" picker for a payment: the estimate or bill it is for, each with what is still due on it. Left on
+ * "Not linked", the payment stays a general advance.
  */
-export function BillLinkSelect({ bills, defaultValue = "" }: { bills: BillOption[]; defaultValue?: string }) {
+export function BillLinkSelect({
+  bills,
+  payment,
+  label = "Against Estimate / Bill",
+}: {
+  bills: BillOption[];
+  /** The payment being edited, to start on what it is linked to. */
+  payment?: Parameters<typeof againstValue>[0];
+  label?: string;
+}) {
+  const start = payment ? againstValue(payment, bills) : "";
   if (bills.length === 0) return null;
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="client_work_id">Against Bill</Label>
+      <Label htmlFor="against">{label}</Label>
       <select
-        id="client_work_id"
-        name="client_work_id"
-        defaultValue={defaultValue}
+        id="against"
+        name="against"
+        defaultValue={start}
         className="w-full h-9 rounded-md border border-[var(--border)] bg-background px-3 text-sm"
       >
         <option value="">Not linked (general payment / advance)</option>
-        {bills.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.label} · {b.due > 0 ? `Due ${formatMoney(b.due)}` : "Paid"}
-          </option>
-        ))}
+        {start === KEEP_LINK && <option value={KEEP_LINK}>Older bill (keep as it is)</option>}
+        <BillOptions bills={bills} />
       </select>
     </div>
   );
+}
+
+export function BillOptions({ bills }: { bills: BillOption[] }) {
+  return bills.map((b) => (
+    <option key={b.id} value={b.id}>
+      {b.label} · {b.due > 0 ? `Due ${formatMoney(b.due)}` : "Paid"}
+    </option>
+  ));
 }
 
 /**

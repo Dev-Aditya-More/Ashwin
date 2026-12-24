@@ -9,6 +9,8 @@ import { hasRecentDuplicate, duplicateWarning } from "@/lib/actions/duplicate-ch
 import { currentUserEmail, insertWithActor, updateSafely } from "@/lib/actions/audit-helper";
 import { applyOpeningBalance } from "@/lib/actions/import";
 import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
+import { KEEP_LINK } from "@/lib/pay-against";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Client, ClientBalance, ClientWork, ClientPayment } from "@/lib/types";
 
 /** Trimmed, upper-cased GSTIN; null when blank; false when malformed (must be 15 letters/digits). */
@@ -16,6 +18,34 @@ function normaliseGstin(raw: FormDataEntryValue | null): string | null | false {
   const v = String(raw ?? "").trim().toUpperCase();
   if (!v) return null;
   return /^[0-9A-Z]{15}$/.test(v) ? v : false;
+}
+
+/** Whether payments can be linked to estimates yet (migration 0017). */
+async function estimateLinksReady(supabase: SupabaseClient) {
+  const { error } = await supabase.from("client_payments").select("estimate_id").limit(1);
+  return !error;
+}
+
+/**
+ * Columns for the form's "Against" choice (see lib/pay-against.ts). A payment against a bill also remembers the
+ * estimate the bill came from. Nothing is returned when the form has no such choice, so a saved link stays.
+ */
+async function againstFields(supabase: SupabaseClient, clientId: string, formData: FormData): Promise<Record<string, string | null>> {
+  const raw = formData.get("against");
+  if (raw === null || raw === KEEP_LINK) return {};
+  const [kind, id] = String(raw).split(":");
+  const ready = await estimateLinksReady(supabase);
+  if (!id) return { client_work_id: null, ...(ready ? { estimate_id: null } : {}) };
+  if (kind === "e") {
+    const { data } = await supabase.from("estimates").select("id").eq("id", id).eq("client_id", clientId).maybeSingle();
+    if (!ready || !data) throw new Error("This estimate cannot be linked.");
+    return { client_work_id: null, estimate_id: id };
+  }
+  const { data: work } = await supabase.from("client_work").select("id").eq("id", id).eq("client_id", clientId).maybeSingle();
+  if (!work) throw new Error("This bill cannot be linked.");
+  if (!ready) return { client_work_id: id };
+  const { data: est } = await supabase.from("estimates").select("id").eq("client_work_id", id).limit(1).maybeSingle();
+  return { client_work_id: id, estimate_id: est?.id ?? null };
 }
 
 export type ClientWithTotals = Client & { balance: number; totalWork: number; totalPaid: number };
@@ -39,7 +69,7 @@ export async function listClients(): Promise<ClientWithTotals[]> {
 
 export async function getClient(id: string) {
   const supabase = await createClient();
-  const [{ data: client }, { data: balance }, { data: work }, { data: payments }, { data: projects }] =
+  const [{ data: client }, { data: balance }, { data: work }, { data: payments }, { data: projects }, linksReady] =
     await Promise.all([
       supabase.from("clients").select("*").eq("id", id).single(),
       supabase.from("client_balances").select("*").eq("client_id", id).maybeSingle(),
@@ -54,6 +84,7 @@ export async function getClient(id: string) {
         .eq("client_id", id)
         .order("payment_date", { ascending: false }),
       supabase.from("projects").select("id, name").eq("client_id", id),
+      estimateLinksReady(supabase),
     ]);
 
   return {
@@ -68,6 +99,7 @@ export async function getClient(id: string) {
     work: (work ?? []) as ClientWork[],
     payments: (payments ?? []) as ClientPayment[],
     projects: projects ?? [],
+    linksReady,
   };
 }
 
@@ -210,16 +242,16 @@ export async function updateClientPayment(id: string, clientId: string, formData
   const note = String(formData.get("note") ?? "").trim() || null;
   const payment_mode = String(formData.get("payment_mode") ?? "").trim() || null;
   const project_id = String(formData.get("project_id") ?? "") || null;
-  const client_work_id = String(formData.get("client_work_id") ?? "") || null;
   if (!amount) return;
 
   const supabase = await createClient();
+  const against = await againstFields(supabase, clientId, formData);
   await updateSafely(
     supabase,
     "client_payments",
     id,
     { amount, payment_date, note, project_id },
-    { payment_mode, client_work_id }
+    { payment_mode, ...against }
   );
   revalidatePath("/admin/estimates");
   revalidatePath("/admin/invoices");
@@ -238,7 +270,6 @@ export async function addClientPayment(
   const payment_mode = String(formData.get("payment_mode") ?? "").trim() || null;
   const project_id = String(formData.get("project_id") ?? "") || null;
   const is_refund = formData.get("is_refund") === "1";
-  const client_work_id = String(formData.get("client_work_id") ?? "") || null;
   const confirmed = formData.get("confirm") === "1";
   if (!amount) return;
   if (isAfterCurrentMonth(payment_date)) return { warning: FUTURE_MONTH_WARNING };
@@ -258,9 +289,10 @@ export async function addClientPayment(
     if (isDuplicate) return { warning: duplicateWarning(amount, payment_date) };
   }
 
-  const [fy, actorEmail] = await Promise.all([
+  const [fy, actorEmail, against] = await Promise.all([
     supabase.from("financial_years").select("id").eq("is_active", true).maybeSingle(),
     currentUserEmail(supabase),
+    againstFields(supabase, clientId, formData),
   ]);
   const { data } = await insertWithActor(
     supabase,
@@ -274,12 +306,10 @@ export async function addClientPayment(
       financial_year_id: fy.data?.id ?? null,
     },
     actorEmail,
-    { payment_mode, ...(is_refund ? { is_refund: true } : {}), ...(client_work_id ? { client_work_id } : {}) }
+    { payment_mode, ...(is_refund ? { is_refund: true } : {}), ...against }
   );
-  if (client_work_id) {
-    revalidatePath("/admin/estimates");
-    revalidatePath("/admin/invoices");
-  }
+  revalidatePath("/admin/estimates");
+  revalidatePath("/admin/invoices");
   revalidatePath(`/admin/clients/${clientId}`);
   revalidatePath("/admin");
   return { id: data?.[0]?.id };
@@ -299,6 +329,8 @@ export async function deleteClientWork(id: string, clientId: string) {
 export async function deleteClientPayment(id: string, clientId: string) {
   const supabase = await createClient();
   await supabase.from("client_payments").delete().eq("id", id);
+  revalidatePath("/admin/estimates");
+  revalidatePath("/admin/invoices");
   revalidatePath(`/admin/clients/${clientId}`);
   revalidatePath("/admin");
 }

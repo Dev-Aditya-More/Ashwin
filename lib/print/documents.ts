@@ -1,12 +1,15 @@
 // Print templates ported 1:1 from the ASHWIN starter (A4 with 12.7 mm margins, pinned
 // quotation footer, detail sheet, GST tax invoice with UPI QR, party ledger).
 
-import { DEFAULT_QUOTE_TERMS, QUOTE_PAYMENT_TERM, amountInWords, inchesToFraction, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet, unitKind } from "@/lib/doc-calc";
+import { DEFAULT_QUOTE_TERMS, QUOTE_PAYMENT_TERM, amountInWords, feetDecimal, inchesToFraction, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet as sizeInFeetAs, unitKind } from "@/lib/doc-calc";
 import type { EstimateLine, QuoteLine } from "@/lib/doc-calc";
 import { arnavLogoUrl, civilLogoUrl, esc, fmt, fmtDate, logoUrl, money, printHtmlInFrame } from "@/lib/print/frame";
 import type { PrintOptions } from "@/lib/print/frame";
 import { getPrintTheme } from "@/lib/print/theme";
 import { feetSizeOf, locationOf, serialText, sqftOf, type Measurement } from "@/lib/measure";
+
+/** Every printed sheet shows feet as decimals (4.5′), never as fractions (4 1/2′). */
+const sizeInFeet = (l: EstimateLine) => sizeInFeetAs(l, feetDecimal);
 
 export type PrintParty = { name: string; phone?: string | null; address?: string | null; gstin?: string | null };
 
@@ -360,7 +363,7 @@ export function printQuotationOrEstimate(
   party: PrintParty
 ) {
   const quote = kind === "quotation";
-  if (!quote) lines = mergeForPrint(lines as EstimateLine[], { ignoreNotes: true });
+  if (!quote) lines = mergeForPrint(lines as EstimateLine[], { ignoreNotes: true, splitBy: specifyOf });
   // Civil / Interior estimates are fees only: print Sr. | Description | Amount instead of the measured-glass columns.
   const fees = !quote && lines.length > 0 && (lines as EstimateLine[]).every((l) => l.lumpSum);
   const rows = lines
@@ -388,7 +391,7 @@ export function printQuotationOrEstimate(
     : "";
   const fit = !quote && !fees; // measured estimate: columns size to their content, one line each
   const itemsTable = fit
-    ? measuredTable(lines as EstimateLine[], { head: "Size (ft)", cell: (l) => esc(sizeInFeet(l)), raw: (l) => sizeInFeet(l) }, { omit: ["Material", "Glass Type", "Shade"], notes: false })
+    ? measuredTable(lines as EstimateLine[], { head: "Size (ft)", cell: (l) => esc(sizeInFeet(l)), raw: (l) => sizeInFeet(l) }, { omit: ["Material", "Glass Type", "Shade"], notes: false, specify: true })
     : `<table class="it items"><colgroup>${colgroup}</colgroup><thead><tr>${head}</tr></thead><tbody>${rows}${fillerRow(cols)}</tbody>${closeRow(cols)}</table>`;
 
   const charges = quote ? null : chargesTable(d);
@@ -913,7 +916,7 @@ export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]
     const rows = m.items
       .map(
         (i) =>
-          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td class="c">${esc(inchesToFraction(i.height_inches))}″</td><td class="c">${esc(inchesToFraction(i.length_inches))}″</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches))}</td><td class="num">${sqftOf(i.height_inches, i.length_inches).toFixed(2)}</td><td class="d">${esc(i.notes ?? "")}</td></tr>`
+          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td class="c">${esc(inchesToFraction(i.height_inches))}″</td><td class="c">${esc(inchesToFraction(i.length_inches))}″</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches, feetDecimal))}</td><td class="num">${sqftOf(i.height_inches, i.length_inches).toFixed(2)}</td><td class="d">${esc(i.notes ?? "")}</td></tr>`
       )
       .join("");
     const total = m.items.reduce((t, i) => t + sqftOf(i.height_inches, i.length_inches), 0);

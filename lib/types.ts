@@ -83,6 +83,8 @@ export type ClientPayment = {
   is_refund?: boolean;
   /** The bill (Work / Due entry) this payment was received against; null = general payment / advance. */
   client_work_id?: string | null;
+  /** The estimate it was received against (migration 0017); also set when it is against that estimate's bill. */
+  estimate_id?: string | null;
   created_at: string;
 };
 
@@ -134,6 +136,8 @@ export type VendorBill = {
 
 export type VendorPayment = {
   id: string;
+  /** The vendor bill this payment was made against (migration 0017); null = general payment / advance. */
+  vendor_bill_id?: string | null;
   vendor_id: string;
   financial_year_id: string | null;
   amount: number;

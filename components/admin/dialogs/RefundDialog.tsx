@@ -7,7 +7,8 @@ import { FormDialog } from "@/components/admin/FormDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { PaymentModeSelect } from "@/components/admin/dialogs/shared";
+import { BillLinkSelect, PaymentModeSelect } from "@/components/admin/dialogs/shared";
+import type { BillOption } from "@/lib/pay-against";
 import { addClientPayment } from "@/lib/actions/clients";
 import { addVendorPayment } from "@/lib/actions/vendors";
 import { addLabourPayment } from "@/lib/actions/labour";
@@ -31,7 +32,7 @@ const COPY: Record<Kind, { title: string; help: string }> = {
 };
 
 /** Refund = a payment flowing the other way; stored with is_refund so balances move back up. */
-export function AddRefundDialog({ kind, id }: { kind: Kind; id: string }) {
+export function AddRefundDialog({ kind, id, bills = [] }: { kind: Kind; id: string; bills?: BillOption[] }) {
   const action = (fd: FormData) => {
     fd.set("is_refund", "1");
     return kind === "client" ? addClientPayment(id, fd) : kind === "vendor" ? addVendorPayment(id, fd) : addLabourPayment(id, fd);
@@ -60,6 +61,7 @@ export function AddRefundDialog({ kind, id }: { kind: Kind; id: string }) {
           <Input id="payment_date" name="payment_date" type="date" defaultValue={today} max={endOfCurrentMonth()} />
         </div>
       </div>
+      <BillLinkSelect bills={bills} label={kind === "vendor" ? "Against Bill" : undefined} />
       <PaymentModeSelect />
       <div className="space-y-1.5">
         <Label htmlFor="note">Note</Label>

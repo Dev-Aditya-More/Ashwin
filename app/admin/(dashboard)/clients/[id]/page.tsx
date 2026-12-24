@@ -13,7 +13,8 @@ import { PrintLedgerButton } from "@/components/admin/PrintLedgerButton";
 import { DetailSheets } from "@/components/admin/DetailSheets";
 import { ClientBills } from "@/components/admin/ClientBills";
 import { getQuoteConversions, listClientEstimates, listInvoices, listQuotations } from "@/lib/actions/documents";
-import { clientBillOptions, clientLedgerRows, clientSinceSettlement } from "@/lib/ledger-rows";
+import { clientLedgerRows, clientSinceSettlement } from "@/lib/ledger-rows";
+import { clientBillOptions } from "@/lib/pay-against";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { ClientLedgerTable } from "@/components/admin/EntityLedger";
@@ -49,9 +50,8 @@ export default async function ClientDetailPage({
   const quotes = allQuotes.filter((q) => q.client_id === id && converted[q.id]);
   const bills = allBills.filter((b) => b.client_id === id);
   const ledgerBills = current.cutoff ? bills.filter((b) => String(b.doc_date) > current.cutoff!.slice(0, 10)) : bills;
-  // Bills a payment can be recorded against (all payments count toward what is still due on each).
-  const invoiceNoFor = (billNo: string) => bills.find((b) => b.estimate_no === billNo)?.no;
-  const billOptions = clientBillOptions(work, data.payments, invoiceNoFor);
+  // Estimates and bills a payment can be recorded against (all payments count toward what is still due on each).
+  const billOptions = clientBillOptions(work, data.payments, clientEstimates, bills, data.linksReady);
 
   return (
     <div className="space-y-6">
@@ -64,7 +64,7 @@ export default async function ClientDetailPage({
         </Button>
         <PrintLedgerButton
           party={{ name: client.name, phone: client.phone, address: client.address }}
-          rows={clientLedgerRows(work, payments)}
+          rows={clientLedgerRows(work, payments, billOptions)}
         />
         <EditClientDialog client={client} />
         <DeleteRowButton
@@ -105,7 +105,7 @@ export default async function ClientDetailPage({
       <div className="flex flex-wrap items-center gap-2">
         <AddClientWorkDialog clientId={id} projects={projects} />
         <AddClientPaymentDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={billOptions} />
-        <AddRefundDialog kind="client" id={id} />
+        <AddRefundDialog kind="client" id={id} bills={billOptions} />
       </div>
 
       <div className="space-y-4">

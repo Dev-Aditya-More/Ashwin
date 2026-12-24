@@ -2,8 +2,8 @@
 
 import { todayIST } from "@/lib/today";
 
-import { Fragment, useMemo, useState, useTransition } from "react";
-import { Loader2, Pencil, Plus, Printer, Settings2, Share2, Trash2, X } from "lucide-react";
+import { Fragment, useMemo, useRef, useState, useTransition } from "react";
+import { Check, ChevronDown, ChevronUp, Loader2, Pencil, Plus, Printer, Settings2, Share2, Trash2, X } from "lucide-react";
 import { sharePdf } from "@/components/admin/docs/SharePdfButton";
 import { DataTable } from "@/components/admin/DataTable";
 import { useRouter } from "next/navigation";
@@ -17,7 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { ClientPicker, useDocClients, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
 import {
@@ -37,14 +36,11 @@ import {
   calcEstimateLine,
   cleanManual,
   measureLabel,
-  measureText,
   unitKind,
   unitNeedsSize,
-  describeInches,
   lineToInput,
   sameItemKey,
   sizeAsWritten,
-  sizeInFeet,
   type CatalogKey,
   type EstimateLineInput,
   type ManualKey,
@@ -52,8 +48,9 @@ import {
   feetText,
 } from "@/lib/doc-calc";
 import type { CatalogMap, DocClient, Estimate, Quotation } from "@/lib/doc-types";
+import { FractionButtons, withFraction } from "@/components/admin/measure/FractionButtons";
 import { ImportMeasurements } from "@/components/admin/measure/ImportMeasurements";
-import { CUSTOM as MB_CUSTOM, LOCATIONS } from "@/lib/measure";
+import { CUSTOM as MB_CUSTOM, LOCATIONS, serialText } from "@/lib/measure";
 import { printDetailSheet, printQuotationOrEstimate, type PrintDoc } from "@/lib/print/documents";
 import { fmt, money } from "@/lib/print/frame";
 import { formatDate } from "@/lib/format";
@@ -197,6 +194,12 @@ export function EstimateManager({
   /** Items / fees as last loaded or saved, to warn before throwing away changes. */
   const [loaded, setLoaded] = useState(() => JSON.stringify({ lines: init?.lines ?? [], fees: init?.fees ?? {} }));
   const [fees, setFees] = useState<Record<string, number>>(init?.fees ?? {});
+  /** Material, glass, shade … of the entry row are folded away until asked for. */
+  const [entryMore, setEntryMore] = useState(false);
+  /** The size field last tapped, which the fraction buttons fill. */
+  const [dim, setDim] = useState<{ row: "entry" | "edit"; key: SizeKey }>({ row: "entry", key: "height" });
+  const dimInput = useRef<HTMLInputElement | null>(null);
+  const entryHeight = useRef<HTMLInputElement>(null);
   const [sourceQuoteId, setSourceQuoteId] = useState("");
   const [manageOpen, setManageOpen] = useState(false);
   // The form stays folded away until New / Edit (or when opened to edit a Detail Sheet).
@@ -261,12 +264,13 @@ export function EstimateManager({
 
   function resetDraft() {
     // Keep the dropdown choices (most items on a site share material/glass/shade); clear the numbers.
-    setDraft((cur) => ({ ...cur, height: "", length: "", qty: 1, rate: 0, note: "" }));
+    setDraft((cur) => ({ ...cur, height: "", length: "", qty: 1, rate: 0, note: "", manual: undefined }));
   }
 
   function closeItem() {
     setOpenRow(null);
     setRowDraft(null);
+    setDim({ row: "entry", key: "height" });
   }
 
   /** Open the editor under row `i` (asks first if another item has unsaved changes). */
@@ -308,7 +312,23 @@ export function EstimateManager({
       setLines((ls) => [...ls, draft]);
     }
     resetDraft();
+    setDim({ row: "entry", key: "height" });
+    dimInput.current = entryHeight.current;
+    requestAnimationFrame(() => entryHeight.current?.focus());
   }
+
+  /** A fraction button: add it to the Height or Length last tapped, in the entry row or the row being edited. */
+  function addFraction(f: string) {
+    const editingRow = dim.row === "edit" && rowDraft;
+    const line = editingRow ? rowDraft : draft;
+    if (!unitNeedsSize(line.unit)) return;
+    lineEditor(line, editingRow ? patchRow : patchDraft).change({ [dim.key]: withFraction(line[dim.key], f) });
+    (editingRow ? dimInput.current : dim.key === "height" ? entryHeight.current : dimInput.current)?.focus();
+  }
+  const focusDim = (row: "entry" | "edit") => (key: SizeKey, el: HTMLInputElement) => {
+    setDim({ row, key });
+    dimInput.current = el;
+  };
 
   function removeItem(i: number) {
     setLines((ls) => ls.filter((_, idx) => idx !== i));
@@ -338,13 +358,13 @@ export function EstimateManager({
     }
     if (!byFees && !lines.length) {
       toast.error(
-        draft.height || draft.length ? "Press “Add Item” to add the item you filled in, then save." : "Add at least one item."
+        draft.height || draft.length ? "Press + to add the row you filled in, then save." : "Add at least one item."
       );
       return;
     }
     if (!byFees) {
       if (rowChanged) {
-        toast.error(`Item ${openRow! + 1} is still open: press “Save item” or Cancel first.`);
+        toast.error(`Item ${openRow! + 1} is still open: press ✓ to keep the changes or ✕ to cancel first.`);
         return;
       }
       const bad = lines.findIndex((l) => lineError(l));
@@ -352,7 +372,7 @@ export function EstimateManager({
         toast.error(`Item ${bad + 1}: ${lineError(lines[bad])}`);
         return;
       }
-      if (draftFilled && !window.confirm("The item filled in under “Add Item” hasn't been added. Save the estimate without it?")) return;
+      if (draftFilled && !window.confirm("The last row has not been added with +. Save the estimate without it?")) return;
     }
     startTransition(async () => {
       const header = {
@@ -431,6 +451,12 @@ export function EstimateManager({
   }
 
   const readOnly = readOnlyCls;
+  const entryKeys = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+      e.preventDefault();
+      addItem();
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -524,12 +550,10 @@ export function EstimateManager({
           </div>
         ) : (
           <>
-        {/* Item panel */}
-        <div className="rounded-lg border border-[var(--border)] p-4 space-y-4">
+        {/* The register: one item per row, typed in place, new rows at the bottom (like the Measurement Book). */}
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-semibold text-sm uppercase tracking-wide">
-              Add {workType} Item
-            </p>
+            <p className="font-semibold text-sm">{workType} Items</p>
             <div className="flex flex-wrap gap-2">
               <ImportMeasurements
                 clientId={clientId}
@@ -546,155 +570,154 @@ export function EstimateManager({
               </Button>
             </div>
           </div>
+          <datalist id="estimate-specify">
+            {LOCATIONS.filter((l) => l !== MB_CUSTOM).map((l) => (
+              <option key={l} value={l} />
+            ))}
+          </datalist>
 
-          <ItemFields line={draft} onPatch={patchDraft} onPick={(k, v) => pickCatalog(k, v, patchDraft)} catalog={catalog} />
-
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={addItem}>
-              <Plus className="size-4" /> Add Item
-            </Button>
-          </div>
-          <div className="text-xs text-[var(--text-muted)] space-y-1">
-            <p>Enter sizes in inches. You can type 45 3/8, 45½ or 45.375. The size prints just as you typed it.</p>
-            <p>
-              How the amount is worked out: Sq.Ft. and Rft. round each side up to the next half foot. Sq.Mtr. uses the exact
-              size. Nos. and Set charge per piece. LS means the rate is the full amount.
-            </p>
-            <p>To change an item you already added, edit its Qty or Rate in the table below, or press ✏️ to change everything.</p>
-          </div>
-        </div>
-
-        {/* Added items */}
-        <div className="rounded-lg border border-[var(--border)] overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-10">#</TableHead>
-                <TableHead>Product</TableHead>
-                <TableHead>Material / Glass</TableHead>
-                <TableHead>Size</TableHead>
-                <TableHead className="text-right">Qty</TableHead>
-                <TableHead className="text-right">Billed</TableHead>
-                <TableHead className="text-right">Rate</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead className="w-24" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {lines.map((l, i) => {
-                const c = calcEstimateLine(l);
-                const open = openRow === i;
-                return (
-                  <Fragment key={i}>
-                  <TableRow className={open ? "bg-blue-50 hover:bg-blue-50" : ""}>
-                    <TableCell>{i + 1}</TableCell>
-                    <TableCell className="font-medium">
-                      {l.productType}
-                      {l.specify?.trim() && <span className="ml-1.5 font-normal text-[var(--text-muted)]">· {l.specify}</span>}
-                      {l.site && (
-                        <span className="ml-1.5 rounded border border-[var(--border)] px-1 py-px text-[10px] font-normal text-[var(--text-muted)]" title={`Measurement Book row ${String(l.site.serial).padStart(2, "0")}: ${l.site.floor}, ${l.site.specify}, ${l.site.height} × ${l.site.length} in`}>
-                          Site #{String(l.site.serial).padStart(2, "0")}
-                        </span>
-                      )}
-                      {l.note?.trim() && (
-                        <span className="block text-xs font-normal italic text-[var(--text-muted)]">{l.note}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-[var(--text-muted)]">
-                      {[l.materialType, l.glassType].filter(Boolean).join(" · ")}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {sizeAsWritten(c)}
-                      <span className="block text-xs text-[var(--text-muted)]">{sizeInFeet(c)}</span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {open ? (
-                        c.qty
-                      ) : (
-                        <Input
-                          type="number"
-                          min="1"
-                          aria-label={`Qty of item ${i + 1}`}
-                          value={l.qty || ""}
-                          onChange={(e) => patchLine(i, { qty: Number(e.target.value) })}
-                          className="h-8 w-16 ml-auto text-right"
-                        />
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{measureText(c)}</TableCell>
-                    <TableCell className="text-right">
-                      {open ? (
-                        fmt(c.rate)
-                      ) : (
-                        <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          aria-label={`Rate of item ${i + 1}`}
-                          value={l.rate || ""}
-                          onChange={(e) => patchLine(i, { rate: Number(e.target.value) })}
-                          className="h-8 w-24 ml-auto text-right"
-                        />
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-medium">{fmt(c.amount)}</TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          type="button"
-                          variant={open ? "secondary" : "ghost"}
-                          size="icon-sm"
-                          title={open ? "Close editor" : "Edit all details of this item"}
-                          aria-expanded={open}
-                          onClick={() => openItem(i)}
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button type="button" variant="ghost" size="icon-sm" title="Remove item" onClick={() => removeItem(i)}>
-                          <X className="size-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                  {open && rowDraft && (
-                    <TableRow className="bg-blue-50/50 hover:bg-blue-50/50">
-                      <TableCell colSpan={9} className="whitespace-normal p-4">
-                        <div
-                          className="space-y-3"
-                          onKeyDown={(e) => {
-                            if (e.key === "Escape") closeItem();
-                            if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
-                              e.preventDefault();
-                              saveItem();
-                            }
-                          }}
-                        >
-                          <p className="text-sm font-semibold">Editing item {i + 1}</p>
-                          <ItemFields line={rowDraft} onPatch={patchRow} onPick={(k, v) => pickCatalog(k, v, patchRow)} catalog={catalog} />
-                          <div className="flex flex-wrap gap-2">
-                            <Button type="button" size="sm" onClick={saveItem}>
-                              Save item
-                            </Button>
-                            <Button type="button" size="sm" variant="outline" onClick={closeItem}>
-                              Cancel
-                            </Button>
-                          </div>
+          <div className="rounded-lg border border-[var(--border)] overflow-x-auto">
+            <table className="w-full min-w-[1060px] table-fixed border-collapse text-sm">
+              <colgroup>
+                {[44, 124, 112, undefined, 84, 84, 56, 84, 84, 84, 100, 76].map((width, i) => (
+                  <col key={i} style={{ width }} />
+                ))}
+              </colgroup>
+              <thead className="bg-[var(--bg-2)]">
+                <tr>
+                  <th className={`${th} sticky left-0 z-10 bg-[var(--bg-2)]`}>Sr.</th>
+                  <th className={th}>Floor</th>
+                  <th className={th}>Specify</th>
+                  <th className={th}>Product / Type</th>
+                  <th className={`${th} text-right`}>Height (in)</th>
+                  <th className={`${th} text-right`}>Length (in)</th>
+                  <th className={`${th} text-right`}>Qty</th>
+                  <th className={th}>Unit</th>
+                  <th className={`${th} text-right`}>Billed</th>
+                  <th className={`${th} text-right`}>Rate ₹</th>
+                  <th className={`${th} text-right`}>Amount ₹</th>
+                  <th className={`${th} sticky right-0 z-10 bg-[var(--bg-2)]`} />
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, i) => {
+                  if (openRow === i && rowDraft) {
+                    const keys = (e: React.KeyboardEvent) => {
+                      if (e.key === "Escape") closeItem();
+                      if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+                        e.preventDefault();
+                        saveItem();
+                      }
+                    };
+                    return (
+                      <Fragment key={i}>
+                        <tr className="border-t border-[var(--border)] bg-blue-50/60" onKeyDown={keys}>
+                          <td className={`${srCell} bg-blue-50`}>{serialText(i + 1)}</td>
+                          <ItemCells line={rowDraft} onPatch={patchRow} onPick={(k, v) => pickCatalog(k, v, patchRow)} catalog={catalog} onFocusDim={focusDim("edit")} />
+                          <td className={`${actCell} bg-blue-50`}>
+                            <div className="flex gap-1">
+                              <Button type="button" size="icon-sm" title="Keep changes (Enter)" onClick={saveItem}>
+                                <Check className="size-4" />
+                              </Button>
+                              <Button type="button" size="icon-sm" variant="ghost" title="Cancel (Esc)" onClick={closeItem}>
+                                <X className="size-4" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr className="bg-blue-50/60" onKeyDown={keys}>
+                          <td />
+                          <td colSpan={11} className="px-1.5 pb-3">
+                            <ItemDetails line={rowDraft} onPatch={patchRow} onPick={(k, v) => pickCatalog(k, v, patchRow)} catalog={catalog} />
+                          </td>
+                        </tr>
+                      </Fragment>
+                    );
+                  }
+                  const c = calcEstimateLine(l);
+                  const text = "px-2 py-1.5 align-top leading-8 break-words";
+                  const sized = unitNeedsSize(l.unit);
+                  return (
+                    <tr key={i} className="border-t border-[var(--border)]">
+                      <td className={`${srCell} bg-white`}>{serialText(i + 1)}</td>
+                      <td className={text}>{l.floorType || "–"}</td>
+                      <td className={text}>{l.specify?.trim() || "–"}</td>
+                      <td className={text}>
+                        <span className="font-medium">{l.productType}</span>
+                        {l.site && (
+                          <span className="ml-1.5 rounded border border-[var(--border)] px-1 py-px text-[10px] text-[var(--text-muted)]" title={`Measurement Book row ${serialText(l.site.serial)}: ${l.site.floor}, ${l.site.specify}, ${l.site.height} × ${l.site.length} in`}>
+                            Site #{serialText(l.site.serial)}
+                          </span>
+                        )}
+                        <span className="block text-xs leading-4 text-[var(--text-muted)]">{finishText(l)}</span>
+                        {l.note?.trim() && <span className="block text-xs leading-4 italic text-[var(--text-muted)]">{l.note}</span>}
+                        {c.sizeText && <span className="block text-xs leading-4 text-[var(--text-muted)]">Size: {c.sizeText}</span>}
+                      </td>
+                      {([["height", "heightFt"], ["length", "lengthFt"]] as const).map(([k, ft]) => (
+                        <td key={k} className={`${text} text-right tabular-nums`}>
+                          {(sized && l[k]) || "–"}
+                          {sized && c[ft] > 0 && <span className="block text-[11px] leading-4 text-[var(--text-muted)]">{feetText(c[ft])} ft</span>}
+                        </td>
+                      ))}
+                      <td className={tdCls}>
+                        <Input type="number" min="1" aria-label={`Qty of item ${i + 1}`} value={l.qty || ""} onChange={(e) => lineEditor(l, (p) => patchLine(i, p)).change({ qty: Number(e.target.value) })} className={`${numCell} px-1.5`} />
+                      </td>
+                      <td className={text}>{l.unit}</td>
+                      <td className={`${text} text-right tabular-nums`}>{unitKind(l.unit) === "count" || unitKind(l.unit) === "lump" ? c.sqft : c.sqft.toFixed(2)}</td>
+                      <td className={tdCls}>
+                        <Input type="number" min="0" step="0.01" placeholder="0" aria-label={`Rate of item ${i + 1}`} value={l.rate || ""} onChange={(e) => lineEditor(l, (p) => patchLine(i, p)).change({ rate: Number(e.target.value) })} className={`${numCell} px-1.5`} />
+                      </td>
+                      <td className={`${text} text-right font-medium tabular-nums`}>{fmt(c.amount)}</td>
+                      <td className={`${actCell} bg-white`}>
+                        <div className="flex gap-1">
+                          <Button type="button" variant="ghost" size="icon-sm" title="Edit this row" onClick={() => openItem(i)}>
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button type="button" variant="ghost" size="icon-sm" title="Remove this row" onClick={() => removeItem(i)}>
+                            <Trash2 className="size-3.5" />
+                          </Button>
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  </Fragment>
-                );
-              })}
-              {lines.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={9} className="text-center text-[var(--text-muted)] py-6">
-                    No items yet - fill in the item details above and press “Add Item”.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+                      </td>
+                    </tr>
+                  );
+                })}
+
+                {/* Entry row: always the last row. */}
+                <tr className="border-t-2 border-[var(--brand-2)]/30 bg-[var(--bg-2)]/40" onKeyDown={entryKeys}>
+                  <td className={`${srCell} bg-[#f7f8fb] text-[var(--brand-2)] font-semibold`}>{serialText(lines.length + 1)}</td>
+                  <ItemCells line={draft} onPatch={patchDraft} onPick={(k, v) => pickCatalog(k, v, patchDraft)} catalog={catalog} onFocusDim={focusDim("entry")} heightRef={entryHeight} />
+                  <td className={`${actCell} bg-[#f7f8fb]`}>
+                    <Button type="button" size="icon" title="Add this row and start the next one (Enter)" onClick={addItem}>
+                      <Plus className="size-5" />
+                    </Button>
+                  </td>
+                </tr>
+                <tr className="bg-[var(--bg-2)]/40" onKeyDown={entryKeys}>
+                  <td />
+                  <td colSpan={11} className="px-1.5 pb-2 space-y-2">
+                    <button type="button" aria-expanded={entryMore} onClick={() => setEntryMore((v) => !v)} className="flex items-center gap-1 text-left text-xs text-[var(--brand-2)] hover:underline">
+                      {entryMore ? <ChevronUp className="size-3.5 shrink-0" /> : <ChevronDown className="size-3.5 shrink-0" />}
+                      {entryMore ? "Hide details" : "Material, glass, shade, notes"}
+                      {!entryMore && <span className="text-[var(--text-muted)]">({[finishText(draft), draft.note?.trim()].filter(Boolean).join(" · ") || "not set"})</span>}
+                    </button>
+                    {entryMore && <ItemDetails line={draft} onPatch={patchDraft} onPick={(k, v) => pickCatalog(k, v, patchDraft)} catalog={catalog} />}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <FractionButtons label={`${dim.key === "height" ? "Height" : "Length"}${dim.row === "edit" && openRow !== null ? ` of row ${serialText(openRow + 1)}` : ""}`} onPick={addFraction} />
+          {/* Same as the row's "+", always in reach on a phone where the table scrolls sideways. */}
+          <Button type="button" onClick={addItem} className="w-full sm:hidden">
+            <Plus className="size-4" /> Add row {serialText(lines.length + 1)}
+          </Button>
+          <div className="text-xs text-[var(--text-muted)] space-y-1">
+            <p>Enter Height and Length in inches, like 45 3/8. Type the whole inches, then tap a fraction button.</p>
+            <p>Press + or Enter to add the row. The next row keeps the same floor, product, material and glass.</p>
+            <p>Sq.Ft. and Rft. round each side up to the next half foot. Sq.Mtr. uses the exact size. Nos. and Set charge per piece. LS means the rate is the full amount.</p>
+            <p>You can type over Billed and Amount. Press ✏️ to change anything else in a row.</p>
+          </div>
         </div>
 
           </>
@@ -796,6 +819,8 @@ export function EstimateManager({
           { id: "site", header: "Site", value: (e) => e.site_name ?? "", cell: (e) => e.site_name || "-", filter: "text", className: "text-[var(--text-muted)]" },
           { id: "work", header: "Work Type", value: (e) => e.work_type ?? "", className: "text-[var(--text-muted)]" },
           { id: "total", header: "Total", value: (e) => Number(e.total), cell: (e) => money(e.total), filter: "range", align: "right" },
+          { id: "paid", header: "Advance", value: (e) => Number(e.paid || 0), cell: (e) => money(e.paid || 0), filter: "range", align: "right" },
+          { id: "balance", header: "Balance", value: (e) => Number(e.total) - Number(e.paid || 0), cell: (e) => money(Number(e.total) - Number(e.paid || 0)), filter: "range", align: "right" },
           {
             id: "convert",
             header: "",
@@ -826,6 +851,8 @@ export function EstimateManager({
           <tr className="border-t bg-[var(--bg-2)] font-semibold">
             <td className="p-2" colSpan={5}>Total ({shown.length})</td>
             <td className="p-2 text-right">{money(shown.reduce((s, e) => s + Number(e.total || 0), 0))}</td>
+            <td className="p-2 text-right">{money(shown.reduce((s, e) => s + Number(e.paid || 0), 0))}</td>
+            <td className="p-2 text-right">{money(shown.reduce((s, e) => s + Number(e.total || 0) - Number(e.paid || 0), 0))}</td>
             <td colSpan={2} />
           </tr>
         )}
@@ -877,154 +904,220 @@ const STALE: Partial<Record<keyof EstimateLineInput | ManualKey, ManualKey[]>> =
   rate: ["amount"],
 };
 
-/**
- * Every field of one item. Used by the "add item" panel and by the editor that opens under a row in the
- * items table, so both look and behave the same.
- */
-function ItemFields({
-  line,
-  onPatch,
-  onPick,
-  catalog,
-}: {
+type SizeKey = "height" | "length";
+type ItemProps = {
   line: EstimateLineInput;
   onPatch: (p: Partial<EstimateLineInput>) => void;
   /** A dropdown changed (may be "+ Add new option…"). */
   onPick: (key: CatalogKey, value: string) => void;
   catalog: CatalogMap;
-}) {
-  const d = calcEstimateLine(line);
-  // What the line works out to without any typed values: shown in a field until something is typed over it.
-  const auto = calcEstimateLine({ ...line, manual: undefined });
+};
+
+const th = "px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] whitespace-nowrap";
+const tdCls = "px-1.5 py-1.5 align-top";
+const srCell = "sticky left-0 z-10 px-2 py-1.5 align-top font-mono text-sm leading-8 whitespace-nowrap";
+/** The row's buttons stay in view when the table scrolls sideways. */
+const actCell = `${tdCls} sticky right-0 z-10`;
+const cellSel = "h-8 w-full rounded-md border border-[var(--border)] bg-background px-1.5 text-sm";
+const numCell = "h-8 text-sm text-right";
+
+/** Material, glass and shade of an item on one line. */
+const finishText = (l: EstimateLineInput) => [l.materialType, l.glassType, l.shadeType].filter(Boolean).join(" · ");
+
+/** Changing an item: works out which hand-typed values a change makes out of date and drops them. */
+function lineEditor(line: EstimateLineInput, onPatch: (p: Partial<EstimateLineInput>) => void) {
   const manual = line.manual ?? {};
-  const edited = (k: ManualKey) => k in manual;
-  /** A field changed: patch it and drop the typed values it makes out of date. */
-  const change = (p: Partial<EstimateLineInput>) => {
-    const stale = Object.keys(p).flatMap((k) => STALE[k as keyof EstimateLineInput] ?? []);
-    if (!stale.length || !line.manual) return onPatch(p);
-    const next = { ...line.manual };
-    for (const k of stale) delete next[k];
+  const put = (next: NonNullable<EstimateLineInput["manual"]>, p: Partial<EstimateLineInput> = {}) =>
     onPatch({ ...p, manual: Object.keys(next).length ? next : undefined });
+  const edited = (k: ManualKey) => k in manual;
+  return {
+    edited,
+    /** What a calculated field shows: the value typed over it, else the calculated one. */
+    shown: (k: ManualKey, calculated: string) => (edited(k) ? String(manual[k] ?? "") : calculated),
+    /** A field changed: patch it and drop the typed values it makes out of date. */
+    change: (p: Partial<EstimateLineInput>) => {
+      const stale = Object.keys(p).flatMap((k) => STALE[k as keyof EstimateLineInput] ?? []);
+      if (!stale.length || !line.manual) return onPatch(p);
+      const next = { ...line.manual };
+      for (const k of stale) delete next[k];
+      put(next, p);
+    },
+    /** Type over a calculated value (empty while retyping); fields that depend on it are worked out again. */
+    setManual: (k: ManualKey, v: string) => {
+      const next = { ...manual, [k]: v };
+      for (const s of STALE[k] ?? []) delete next[s];
+      put(next);
+    },
+    reset: (k: ManualKey) => {
+      const next = { ...manual };
+      delete next[k];
+      put(next);
+    },
   };
-  /** Type over a calculated value (empty while retyping); fields that depend on it are worked out again. */
-  const setManual = (k: ManualKey, v: string) => {
-    const next = { ...manual, [k]: v };
-    for (const s of STALE[k] ?? []) delete next[s];
-    onPatch({ manual: next });
-  };
-  const resetManual = (k: ManualKey) => {
-    const next = { ...manual };
-    delete next[k];
-    onPatch({ manual: Object.keys(next).length ? next : undefined });
-  };
-  /** Label of a calculated field, with "edited · reset" once a value was typed over it. */
-  const calcLabel = (text: string, k: ManualKey) =>
-    edited(k) ? (
-      <span className="flex items-center gap-1.5">
-        {text}
-        <span className="text-[11px] font-normal text-amber-700">edited</span>
-        <button type="button" onClick={() => resetManual(k)} className="text-[11px] font-normal text-[var(--brand-2)] hover:underline" title="Go back to the calculated value">
-          ↺ reset
-        </button>
-      </span>
-    ) : (
-      text
-    );
-  const shown = (k: ManualKey, calculated: string) => (edited(k) ? String(manual[k] ?? "") : calculated);
-  const editedCls = (k: ManualKey) => (edited(k) ? "border-amber-400 bg-amber-50/40" : "");
+}
+
+const editedCls = (on: boolean) => (on ? "border-amber-400 bg-amber-50/40" : "");
+
+/** "edited ↺ reset" beside a calculated value that was typed over. */
+function ResetEdited({ show, onReset }: { show: boolean; onReset: () => void }) {
+  if (!show) return null;
+  return (
+    <button type="button" onClick={onReset} className="text-[11px] font-normal leading-4 text-amber-700 hover:underline" title="Typed by hand. Go back to the calculated value">
+      ↺ reset
+    </button>
+  );
+}
+
+function CatalogSelect({ k, line, catalog, onPick, className }: Pick<ItemProps, "line" | "catalog" | "onPick"> & { k: CatalogKey; className: string }) {
+  const v = line[FIELD_OF[k]] as string;
+  const options = catalog[k] ?? [];
+  return (
+    <select className={className} value={v} aria-label={CATALOG_LABEL[k]} title={v} onChange={(e) => onPick(k, e.target.value)}>
+      {options.map((o) => (
+        <option key={o}>{o}</option>
+      ))}
+      {!options.includes(v) && <option value={v}>{v || "Select"}</option>}
+      <option value={CUSTOM}>+ Add new option…</option>
+    </select>
+  );
+}
+
+/** The item's cells as inputs, Floor to Amount. Used by the entry row and by the row being edited. */
+function ItemCells({
+  line,
+  onPatch,
+  onPick,
+  catalog,
+  onFocusDim,
+  heightRef,
+}: ItemProps & {
+  /** Height or Length got the cursor (the fraction buttons fill that one). */
+  onFocusDim: (k: SizeKey, el: HTMLInputElement) => void;
+  heightRef?: React.Ref<HTMLInputElement>;
+}) {
+  const ed = lineEditor(line, onPatch);
+  const c = calcEstimateLine(line);
   const kind = unitKind(line.unit);
-  const fixed = kind === "sqft" || kind === "sqm" || kind === "rft";
-  const cat = (key: CatalogKey) => {
-    const v = line[FIELD_OF[key]] as string;
+  const decimals = kind === "sqft" || kind === "sqm" || kind === "rft";
+  const size = (k: SizeKey) => {
+    if (!unitNeedsSize(line.unit)) return <span className="block text-right leading-8 text-[var(--text-muted)]">–</span>;
+    const typed = line[k].trim();
+    const ok = k === "height" ? c.heightIn : c.lengthIn;
+    const ft = k === "height" ? c.heightFt : c.lengthFt;
     return (
-      <select className={selectCls} value={v} onChange={(e) => onPick(key, e.target.value)}>
-        {(catalog[key] ?? []).map((o) => (
-          <option key={o}>{o}</option>
-        ))}
-        {!(catalog[key] ?? []).includes(v) && v && <option>{v}</option>}
-        <option value={CUSTOM}>+ Add new option…</option>
-      </select>
+      <>
+        <Input
+          ref={k === "height" ? heightRef : undefined}
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          aria-label={k === "height" ? "Height (inches)" : "Length (inches)"}
+          placeholder={k === "height" ? (kind === "rft" ? "Optional" : "45 3/8") : "62 1/2"}
+          className={`${numCell} px-1.5`}
+          value={line[k]}
+          onFocus={(e) => onFocusDim(k, e.target)}
+          onBlur={() => {
+            const t = tidyInches(line[k]);
+            if (t !== line[k]) ed.change({ [k]: t });
+          }}
+          onChange={(e) => ed.change({ [k]: e.target.value })}
+        />
+        {typed && <span className={`block text-right text-[11px] leading-4 ${ok ? "text-[var(--text-muted)]" : "text-rose-600"}`}>{ok ? `${feetText(ft)} ft` : "Type like 45 3/8"}</span>}
+      </>
     );
   };
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-      <Field label="Material">{cat("material")}</Field>
-      <Field label="Floor Type">{cat("floor")}</Field>
-      <Field label="Product / Type">{cat("product")}</Field>
-      <Field label="Specify (where it goes)">
-        <Input value={line.specify ?? ""} list="estimate-specify" placeholder="e.g. Bedroom 1, Hall" onChange={(e) => onPatch({ specify: e.target.value })} />
-        <datalist id="estimate-specify">
-          {LOCATIONS.filter((l) => l !== MB_CUSTOM).map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-      </Field>
-      <Field label="Glass Type">{cat("glass")}</Field>
-      <Field label="Shade Type">{cat("shade")}</Field>
-      <Field label="Unit">
+    <>
+      <td className={tdCls}>
+        <CatalogSelect k="floor" line={line} catalog={catalog} onPick={onPick} className={cellSel} />
+      </td>
+      <td className={tdCls}>
+        <Input className="h-8 text-sm px-1.5" value={line.specify ?? ""} list="estimate-specify" placeholder="Bedroom 1" aria-label="Specify (where it goes)" onChange={(e) => onPatch({ specify: e.target.value })} />
+      </td>
+      <td className={tdCls}>
+        <CatalogSelect k="product" line={line} catalog={catalog} onPick={onPick} className={cellSel} />
+      </td>
+      <td className={tdCls}>{size("height")}</td>
+      <td className={tdCls}>{size("length")}</td>
+      <td className={tdCls}>
+        <Input type="number" min="1" aria-label="Qty" className={`${numCell} px-1.5`} value={line.qty || ""} placeholder="1" onChange={(e) => ed.change({ qty: Number(e.target.value) })} />
+      </td>
+      <td className={tdCls}>
         <select
-          className={selectCls}
+          className={cellSel}
+          aria-label="Unit"
           value={line.unit}
-          onChange={(e) => change(unitNeedsSize(e.target.value) ? { unit: e.target.value } : { unit: e.target.value, height: "", length: "" })}
+          onChange={(e) => ed.change(unitNeedsSize(e.target.value) ? { unit: e.target.value } : { unit: e.target.value, height: "", length: "" })}
         >
+          {!(UNITS as readonly string[]).includes(line.unit) && <option>{line.unit}</option>}
           {UNITS.map((u) => (
             <option key={u}>{u}</option>
           ))}
         </select>
-      </Field>
-      {unitNeedsSize(line.unit) && (
-        <>
-          <Field label={unitKind(line.unit) !== "rft" ? "Height (Inch)" : "Height (Inch, optional)"}>
-            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 45 3/8" value={line.height} onBlur={() => { const t = tidyInches(line.height); if (t !== line.height) change({ height: t }); }} onChange={(e) => change({ height: e.target.value })} />
-            <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.height)}</p>
-          </Field>
-          <Field label="Length (Inch)">
-            <Input type="text" inputMode="text" autoComplete="off" placeholder="e.g. 62½" value={line.length} onBlur={() => { const t = tidyInches(line.length); if (t !== line.length) change({ length: t }); }} onChange={(e) => change({ length: e.target.value })} />
-            <p className="text-[11px] text-[var(--text-muted)]">{describeInches(line.length)}</p>
-          </Field>
-          <Field label={calcLabel("Height (Ft)", "heightFt")}>
-            <Input type="text" inputMode="text" autoComplete="off" value={shown("heightFt", auto.heightIn ? feetText(auto.heightFt) : "")} onChange={(e) => setManual("heightFt", e.target.value)} className={editedCls("heightFt")} />
-          </Field>
-          <Field label={calcLabel("Length (Ft)", "lengthFt")}>
-            <Input type="text" inputMode="text" autoComplete="off" value={shown("lengthFt", auto.lengthIn ? feetText(auto.lengthFt) : "")} onChange={(e) => setManual("lengthFt", e.target.value)} className={editedCls("lengthFt")} />
-          </Field>
-          <Field label={calcLabel("Size", "size")}>
-            <Input value={shown("size", sizeAsWritten(auto))} placeholder="e.g. 132″ × 60″" onChange={(e) => setManual("size", e.target.value)} className={editedCls("size")} />
-          </Field>
-        </>
-      )}
-      <Field label="Qty">
-        <Input type="number" min="1" value={line.qty || ""} placeholder="1" onChange={(e) => change({ qty: Number(e.target.value) })} />
-      </Field>
-      <Field label={calcLabel(`Billed ${measureLabel(line.unit)}`, "sqft")}>
+      </td>
+      <td className={`${tdCls} text-right`}>
         <Input
           type="number"
           min="0"
-          step={fixed ? "0.01" : "1"}
-          value={shown("sqft", d.sqft || edited("heightFt") || edited("lengthFt") ? (fixed ? Number(d.sqft).toFixed(2) : String(d.sqft)) : "")}
-          onChange={(e) => setManual("sqft", e.target.value)}
-          className={editedCls("sqft")}
+          step={decimals ? "0.01" : "1"}
+          aria-label={`Billed ${measureLabel(line.unit)}`}
+          className={`${numCell} px-1.5 ${editedCls(ed.edited("sqft"))}`}
+          value={ed.shown("sqft", c.sqft || ed.edited("heightFt") || ed.edited("lengthFt") ? (decimals ? c.sqft.toFixed(2) : String(c.sqft)) : "")}
+          onChange={(e) => ed.setManual("sqft", e.target.value)}
         />
-      </Field>
-      <Field label="Rate ₹">
-        <Input type="number" min="0" step="0.01" placeholder="0" value={line.rate || ""} onChange={(e) => change({ rate: Number(e.target.value) })} />
-      </Field>
-      <Field label={calcLabel("Amount ₹", "amount")}>
+        <ResetEdited show={ed.edited("sqft")} onReset={() => ed.reset("sqft")} />
+      </td>
+      <td className={tdCls}>
+        <Input type="number" min="0" step="0.01" placeholder="0" aria-label="Rate ₹" className={`${numCell} px-1.5`} value={line.rate || ""} onChange={(e) => ed.change({ rate: Number(e.target.value) })} />
+      </td>
+      <td className={`${tdCls} text-right`}>
         <Input
           type="number"
           min="0"
           step="0.01"
-          value={shown("amount", d.amount ? d.amount.toFixed(2) : "")}
-          onChange={(e) => setManual("amount", e.target.value)}
-          className={`font-semibold ${editedCls("amount")}`}
+          aria-label="Amount ₹"
+          className={`${numCell} px-1.5 font-semibold ${editedCls(ed.edited("amount"))}`}
+          value={ed.shown("amount", c.amount ? c.amount.toFixed(2) : "")}
+          onChange={(e) => ed.setManual("amount", e.target.value)}
         />
-      </Field>
-      <Field label="Notes (optional)" className="sm:col-span-2 lg:col-span-3 xl:col-span-4">
-        <Input
-          value={line.note ?? ""}
-          placeholder="Anything extra for this item, e.g. with mosquito net, client to supply handles"
-          onChange={(e) => onPatch({ note: e.target.value })}
-        />
+        <ResetEdited show={ed.edited("amount")} onReset={() => ed.reset("amount")} />
+      </td>
+    </>
+  );
+}
+
+/** The rest of an item, under its row: material, glass, shade, the rounded feet, the printed size and notes. */
+function ItemDetails({ line, onPatch, onPick, catalog }: ItemProps) {
+  const ed = lineEditor(line, onPatch);
+  // What the line works out to without any typed values: shown in a field until something is typed over it.
+  const auto = calcEstimateLine({ ...line, manual: undefined });
+  const label = (text: string, k: ManualKey) => (
+    <span className="flex items-center gap-1.5">
+      {text}
+      <ResetEdited show={ed.edited(k)} onReset={() => ed.reset(k)} />
+    </span>
+  );
+  const calc = (text: string, k: "heightFt" | "lengthFt" | "size", value: string, placeholder?: string) => (
+    <Field label={label(text, k)}>
+      <Input type="text" autoComplete="off" value={ed.shown(k, value)} placeholder={placeholder} onChange={(e) => ed.setManual(k, e.target.value)} className={`h-8 ${editedCls(ed.edited(k))}`} />
+    </Field>
+  );
+  return (
+    <div className="grid grid-cols-3 lg:grid-cols-6 gap-3 rounded-md border border-[var(--border)] bg-white p-3">
+      {(["material", "glass", "shade"] as const).map((k) => (
+        <Field key={k} label={CATALOG_LABEL[k]}>
+          <CatalogSelect k={k} line={line} catalog={catalog} onPick={onPick} className={cellSel} />
+        </Field>
+      ))}
+      {unitNeedsSize(line.unit) && (
+        <>
+          {calc("Height (Ft)", "heightFt", auto.heightIn ? feetText(auto.heightFt) : "")}
+          {calc("Length (Ft)", "lengthFt", auto.lengthIn ? feetText(auto.lengthFt) : "")}
+          {calc("Size", "size", sizeAsWritten(auto), "132″ × 60″")}
+        </>
+      )}
+      <Field label="Notes (optional)" className="col-span-full">
+        <Input className="h-8" value={line.note ?? ""} placeholder="Anything extra for this item, e.g. with mosquito net" onChange={(e) => onPatch({ note: e.target.value })} />
       </Field>
     </div>
   );

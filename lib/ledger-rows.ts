@@ -1,5 +1,6 @@
 import type { ClientPayment, ClientWork, LabourPayment, VendorBill, VendorPayment } from "@/lib/types";
 import type { LabourWorkWithSite } from "@/lib/actions/labour";
+import { againstText, type BillOption } from "@/lib/pay-against";
 import type { LedgerPrintRow } from "@/lib/print/documents";
 
 type Keyed = LedgerPrintRow & { key: string };
@@ -84,42 +85,8 @@ const finish = (rows: Keyed[]): LedgerPrintRow[] =>
 /** The Due booked by a Detail Sheet is described as "Estimate / Detail Sheet <no>" - on the ledger the Bill No. says it all. */
 const AUTO_DETAIL_SHEET = /^Estimate \/ Detail Sheet\b/i;
 
-/** What a bill is called on screen: its Tax Invoice / Bill no. when it was billed, else its Bill No. or description. */
-export function workLabel(w: ClientWork, invoiceNoFor?: (billNo: string) => string | undefined): string {
-  const inv = w.bill_no ? invoiceNoFor?.(w.bill_no) : undefined;
-  if (inv) return `Bill ${inv}`;
-  if (w.bill_no) return `Bill ${w.bill_no}`;
-  return w.description || "Work";
-}
-
-/** Net money received against each bill (refunds linked to a bill count against it). */
-export function paidByWork(payments: ClientPayment[]): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const p of payments) {
-    if (!p.client_work_id) continue;
-    out.set(p.client_work_id, (out.get(p.client_work_id) ?? 0) + (p.is_refund ? -1 : 1) * (Number(p.amount) || 0));
-  }
-  return out;
-}
-
-/** The client's bills for the payment dialogs' "Against Bill" picker, newest first, with what is still due on each. */
-export function clientBillOptions(
-  work: ClientWork[],
-  payments: ClientPayment[],
-  invoiceNoFor?: (billNo: string) => string | undefined
-): { id: string; label: string; due: number }[] {
-  const paid = paidByWork(payments);
-  return [...work]
-    .sort((a, b) => `${b.work_date}${b.created_at}`.localeCompare(`${a.work_date}${a.created_at}`))
-    .map((w) => ({
-      id: w.id,
-      label: `${workLabel(w, invoiceNoFor)} (${w.work_date.split("-").reverse().join("/")})`,
-      due: Math.round((Number(w.amount) - (paid.get(w.id) ?? 0)) * 100) / 100,
-    }));
-}
-
 /** Debit = increases what the client owes (work billed, refunds); credit = payments received. */
-export function clientLedgerRows(work: ClientWork[], payments: ClientPayment[]): LedgerPrintRow[] {
+export function clientLedgerRows(work: ClientWork[], payments: ClientPayment[], options: BillOption[] = []): LedgerPrintRow[] {
   return finish([
     ...work.map((w) => ({
       key: `${w.work_date}T${w.created_at}`,
@@ -131,12 +98,12 @@ export function clientLedgerRows(work: ClientWork[], payments: ClientPayment[]):
       credit: 0,
     })),
     ...payments.map((p) => {
-      const bill = p.client_work_id ? work.find((w) => w.id === p.client_work_id) : undefined;
+      const against = options.length ? againstText(p, options) : undefined;
       const base = p.note ?? (p.is_refund ? "Refund" : "Payment received");
       return {
         key: `${p.payment_date}T${p.created_at}`,
         date: p.payment_date,
-        particulars: bill ? `${base} - against ${workLabel(bill)}` : base,
+        particulars: against ? `${base} - against ${against}` : base,
         debit: p.is_refund ? Number(p.amount) : 0,
         credit: p.is_refund ? 0 : Number(p.amount),
       };
@@ -144,7 +111,7 @@ export function clientLedgerRows(work: ClientWork[], payments: ClientPayment[]):
   ]);
 }
 
-export function vendorLedgerRows(bills: VendorBill[], payments: VendorPayment[]): LedgerPrintRow[] {
+export function vendorLedgerRows(bills: VendorBill[], payments: VendorPayment[], options: BillOption[] = []): LedgerPrintRow[] {
   return finish([
     ...bills.map((b) => ({
       key: `${b.bill_date}T${b.created_at}`,
@@ -156,7 +123,7 @@ export function vendorLedgerRows(bills: VendorBill[], payments: VendorPayment[])
     ...payments.map((p) => ({
       key: `${p.payment_date}T${p.created_at}`,
       date: p.payment_date,
-      particulars: p.note ?? (p.is_refund ? "Refund" : "Payment made"),
+      particulars: [p.note ?? (p.is_refund ? "Refund" : "Payment made"), options.length ? againstText(p, options) : ""].filter(Boolean).join(" - against "),
       debit: p.is_refund ? Number(p.amount) : 0,
       credit: p.is_refund ? 0 : Number(p.amount),
     })),

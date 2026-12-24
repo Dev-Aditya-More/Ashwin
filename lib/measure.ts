@@ -78,9 +78,9 @@ export function sqftOf(heightIn: number, lengthIn: number): number {
   return Math.round(halfFoot(heightIn) * halfFoot(lengthIn) * 100) / 100;
 }
 
-/** The rounded size in feet used for Sq. Ft., as fractions: "4′ × 7′", "3 1/2′ × 5′". */
-export function feetSizeOf(heightIn: number, lengthIn: number): string {
-  return `${feetText(halfFoot(heightIn))}′ × ${feetText(halfFoot(lengthIn))}′`;
+/** The rounded size in feet used for Sq. Ft.: "3 1/2′ × 5′" on screen; prints pass `feetDecimal` for "3.5′ × 5′". */
+export function feetSizeOf(heightIn: number, lengthIn: number, text: (n: number) => string = feetText): string {
+  return `${text(halfFoot(heightIn))}′ × ${text(halfFoot(lengthIn))}′`;
 }
 
 /** Serial number as printed in the register: 01, 02 … 10, 11 … */

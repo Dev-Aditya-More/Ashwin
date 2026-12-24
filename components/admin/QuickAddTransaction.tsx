@@ -2,7 +2,7 @@
 
 import { todayIST } from "@/lib/today";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Download, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -12,6 +12,9 @@ import { Label } from "@/components/ui/label";
 import { addClientPayment, addClientWork, createClientRecord } from "@/lib/actions/clients";
 import { addLabourPayment, addLabourWork, createLabourerRecord } from "@/lib/actions/labour";
 import { addVendorBill, addVendorPayment, createVendorRecord } from "@/lib/actions/vendors";
+import { getPayAgainstOptions } from "@/lib/actions/pay-against";
+import { BillOptions } from "@/components/admin/dialogs/shared";
+import type { BillOption } from "@/lib/pay-against";
 import { ScanBillButton } from "@/components/admin/ScanBillButton";
 import type { ScannedBill } from "@/lib/scan-bill";
 import { updateClientGstin } from "@/lib/actions/month-view";
@@ -91,6 +94,22 @@ export function QuickAddTransaction({
   const norm = (t: string) => t.trim().replace(/\s+/g, " ").toLowerCase();
   const party = useMemo(() => parties.find((p) => norm(p.name) === norm(partyName)), [parties, partyName]);
   const partyId = party?.id ?? "";
+  /** The chosen party's estimates / bills, tagged with the party they belong to. */
+  const [options, setOptions] = useState<{ party: string; list: BillOption[] }>({ party: "", list: [] });
+  const [against, setAgainst] = useState("");
+  const canLink = kind !== "due" && type !== "Labour" && !!partyId;
+  const linkable = canLink && options.party === partyId ? options.list : [];
+  const chosen = linkable.some((o) => o.id === against) ? against : "";
+  useEffect(() => {
+    if (!canLink) return;
+    let live = true;
+    getPayAgainstOptions(type as "Client" | "Vendor", partyId)
+      .then((list) => live && setOptions({ party: partyId, list }))
+      .catch(() => live && setOptions({ party: partyId, list: [] }));
+    return () => {
+      live = false;
+    };
+  }, [canLink, type, partyId]);
   const isNewParty = !party && partyName.trim() !== "";
   /** A vendor bill carries the supplier's GST details; every other kind of entry doesn't. */
   const vendorBill = type === "Vendor" && kind === "due";
@@ -174,6 +193,7 @@ export function QuickAddTransaction({
     fd.set("payment_date", date);
     fd.set("payment_mode", mode);
     if (kind === "refund") fd.set("is_refund", "1");
+    if (chosen) fd.set("against", chosen);
     return type === "Client"
       ? addClientPayment(partyId, fd)
       : type === "Labour"
@@ -213,6 +233,7 @@ export function QuickAddTransaction({
       setAmount("");
       setNote("");
       setPartyName("");
+      setAgainst("");
       setGstin("");
       setBillNo("");
       setTaxable("");
@@ -283,6 +304,15 @@ export function QuickAddTransaction({
               ))}
             </select>
           </div>
+          {linkable.length > 0 && (
+            <div className="space-y-1.5">
+              <Label>{type === "Vendor" ? "Against Bill" : "Against Estimate / Bill"}</Label>
+              <select className={selectCls} value={chosen} onChange={(e) => setAgainst(e.target.value)}>
+                <option value="">Not linked (general payment / advance)</option>
+                <BillOptions bills={linkable} />
+              </select>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label>Date</Label>
             <Input type="date" className="min-w-0 max-w-full" value={date} max={endOfCurrentMonth()} onChange={(e) => setDate(e.target.value)} />

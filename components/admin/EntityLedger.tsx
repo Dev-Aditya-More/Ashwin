@@ -12,6 +12,7 @@ import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { EditClientWorkDialog, EditClientPaymentDialog } from "@/components/admin/dialogs/ClientDialogs";
 import { EditVendorBillDialog, EditVendorPaymentDialog } from "@/components/admin/dialogs/VendorDialogs";
 import { EditLabourWorkDialog, EditLabourPaymentDialog } from "@/components/admin/dialogs/LabourDialogs";
+import { againstText, type BillOption } from "@/lib/pay-against";
 import { DataTable, type Column, type RowAction } from "@/components/admin/DataTable";
 
 type ProjectOption = { id: string; name: string };
@@ -28,6 +29,10 @@ type Base = {
   del?: { what: string; action: () => Promise<void> };
 };
 
+const againstNote = (p: Parameters<typeof againstText>[0], options: BillOption[]) => {
+  const t = againstText(p, options);
+  return t ? `Against ${t}` : undefined;
+};
 const money = (n: number) => (n ? formatMoney(n) : "");
 const balanceCell = (v: number) => (
   <span className={`font-medium ${v > 0 ? "text-amber-600" : v < 0 ? "text-emerald-600" : "text-[var(--text-muted)]"}`}>{formatMoney(v)}</span>
@@ -100,13 +105,12 @@ export function ClientLedgerTable({
   payments: ClientPayment[];
   clientId: string;
   projects: ProjectOption[];
-  /** The client's bills with what is due on each: the "Against Bill" picker, and the paid / due note on each bill. */
-  billOptions?: { id: string; label: string; due: number }[];
+  /** Estimates and bills with what is due on each: the "Against" picker, and the paid / due note on each entry. */
+  billOptions?: BillOption[];
   /** Bills already issued for this client: a Detail Sheet that was billed is struck off and the bill shown instead. */
   bills?: { no: string; doc_date: string; estimate_no: string | null; invoice_type: string; total: number }[];
 }) {
   type Row = Base & { billNo: string; particulars: string; mode: string; debit: number; credit: number; struck?: boolean; note?: string };
-  const billById = new Map(billOptions.map((b) => [b.id, b]));
   const billedFor = new Map(bills.filter((b) => b.estimate_no).map((b) => [b.estimate_no as string, b]));
 
   const rows = withRunning<Omit<Row, "balance">>(
@@ -124,9 +128,9 @@ export function ClientLedgerTable({
         struck: !!(w.bill_no && billedFor.has(w.bill_no)),
         // Bills with payments recorded against them show what was received and what is still due.
         note: (() => {
-          const b = billById.get(w.id);
-          if (!b || !payments.some((p) => p.client_work_id === w.id)) return undefined;
-          return b.due > 0 ? `Received ${formatMoney(Number(w.amount) - b.due)} · Due ${formatMoney(b.due)}` : "✓ Fully paid";
+          const b = billOptions.find((o) => o.id === `w:${w.id}`) ?? billOptions.find((o) => o.workId === w.id);
+          if (!b || !b.paid) return undefined;
+          return b.due > 0 ? `Received ${formatMoney(b.paid)} · Due ${formatMoney(b.due)}` : "✓ Fully paid";
         })(),
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditClientWorkDialog work={w} clientId={clientId} projects={projects} open={open} onOpenChange={onOpenChange} />
@@ -140,7 +144,7 @@ export function ClientLedgerTable({
         type: p.is_refund ? "Refund" : "Payment",
         billNo: "",
         particulars: p.note ?? (p.is_refund ? "Refund" : "Payment received"),
-        note: p.client_work_id ? `Against ${billById.get(p.client_work_id)?.label.replace(/ \(.*\)$/, "") ?? "a bill"}` : undefined,
+        note: againstNote(p, billOptions),
         mode: p.payment_mode ?? "",
         debit: p.is_refund ? Number(p.amount) : 0,
         credit: p.is_refund ? 0 : Number(p.amount),
@@ -198,14 +202,17 @@ export function VendorLedgerTable({
   vendorId,
   vendorName,
   projects,
+  billOptions = [],
 }: {
   bills: VendorBill[];
   payments: VendorPayment[];
   vendorId: string;
   vendorName?: string;
   projects: ProjectOption[];
+  /** The vendor's bills with what is still to be paid on each. */
+  billOptions?: BillOption[];
 }) {
-  type Row = Base & { billNo: string; item: string; mode: string; billAmount: number; payment: number };
+  type Row = Base & { billNo: string; item: string; mode: string; billAmount: number; payment: number; note?: string };
   const rows = withRunning<Omit<Row, "balance">>(
     [
       ...bills.map((b) => ({
@@ -215,6 +222,11 @@ export function VendorLedgerTable({
         type: "Bill",
         billNo: b.bill_no ?? "",
         item: b.description,
+        note: (() => {
+          const o = billOptions.find((x) => x.id === `v:${b.id}`);
+          if (!o || !o.paid) return undefined;
+          return o.due > 0 ? `Paid ${formatMoney(o.paid)} · Due ${formatMoney(o.due)}` : "✓ Fully paid";
+        })(),
         mode: "",
         billAmount: Number(b.amount),
         payment: 0,
@@ -230,11 +242,12 @@ export function VendorLedgerTable({
         type: p.is_refund ? "Refund" : "Payment",
         billNo: "",
         item: p.note ?? (p.is_refund ? "Refund" : "Payment made"),
+        note: againstNote(p, billOptions),
         mode: p.payment_mode ?? "",
         billAmount: p.is_refund ? Number(p.amount) : 0,
         payment: p.is_refund ? 0 : Number(p.amount),
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
-          <EditVendorPaymentDialog payment={p} vendorId={vendorId} open={open} onOpenChange={onOpenChange} />
+          <EditVendorPaymentDialog payment={p} vendorId={vendorId} bills={billOptions} open={open} onOpenChange={onOpenChange} />
         ),
         del: { what: "payment", action: deleteVendorPayment.bind(null, p.id, vendorId) },
       })),
@@ -244,7 +257,18 @@ export function VendorLedgerTable({
   const columns: Column<Row>[] = [
     dateCol<Row>(),
     { id: "billNo", header: "Bill No.", value: (r) => r.billNo, cell: (r) => r.billNo || "-", filter: "text", className: "text-[var(--text-muted)]" },
-    { id: "item", header: "Item / Material", value: (r) => r.item, filter: "text" },
+    {
+      id: "item",
+      header: "Item / Material",
+      value: (r) => r.item,
+      filter: "text",
+      cell: (r) => (
+        <>
+          {r.item}
+          {r.note && <span className="block text-[11px] text-[var(--text-muted)]">{r.note}</span>}
+        </>
+      ),
+    },
     typeCol<Row>(),
     { id: "bill", header: "Bill Amount", value: (r) => r.billAmount, cell: (r) => money(r.billAmount), filter: "range", align: "right" },
     { id: "payment", header: "Payment", value: (r) => r.payment, cell: (r) => money(r.payment), filter: "range", align: "right", className: "text-emerald-600" },

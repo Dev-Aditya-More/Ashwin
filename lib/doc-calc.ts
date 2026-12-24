@@ -374,15 +374,6 @@ export function amountInWords(n: number): string {
   return out.join(" ") + " Rupees only";
 }
 
-/** Short read-back of what a typed measurement was understood as, e.g. "45 3/8" → "45.375″ → 4 ft". */
-export function describeInches(value: unknown): string {
-  const raw = String(value ?? "").trim();
-  if (!raw) return "";
-  const n = parseInches(raw);
-  if (!n) return "Not understood - use e.g. 45 3/8";
-  return `${inchesToFraction(n)}″ → ${feetText(halfFoot(raw))} ft`;
-}
-
 /** 45.375 → "45 3/8", 0.5 → "1/2", 45 → "45" (nearest 1/16 inch). */
 export function inchesToFraction(n: number): string {
   if (!Number.isFinite(n)) return "";
@@ -493,9 +484,10 @@ export type PrintLine = EstimateLine & {
 /**
  * Lines with the same product, finish, rate and size in rounded feet print as ONE row with the Qty,
  * Sq.Ft. and Amount added up (e.g. 45 1/8″ × 47 2/8″ and 46 3/8″ × 43 5/8″ are both 4′ × 4′).
+ * `splitBy` keeps lines apart when it gives different text (the estimate's Specify column).
  * The exact inch sizes are kept in `sizes` so the Detail Sheet can still show every measurement.
  */
-export function mergeForPrint(lines: EstimateLine[], opts: { ignoreNotes?: boolean } = {}): PrintLine[] {
+export function mergeForPrint(lines: EstimateLine[], opts: { ignoreNotes?: boolean; splitBy?: (l: EstimateLine) => string } = {}): PrintLine[] {
   const out: PrintLine[] = [];
   const at = new Map<string, number>();
   for (const l of lines) {
@@ -503,7 +495,7 @@ export function mergeForPrint(lines: EstimateLine[], opts: { ignoreNotes?: boole
     const k = [
       l.lumpSum ? "fee" : "item",
       l.productType, l.materialType, l.glassType, l.shadeType, l.floorType,
-      l.heightFt, l.lengthFt, l.unit, Number(l.rate) || 0, l.hsn ?? "", opts.ignoreNotes ? "" : l.note ?? "",
+      l.heightFt, l.lengthFt, l.unit, Number(l.rate) || 0, l.hsn ?? "", opts.ignoreNotes ? "" : l.note ?? "", opts.splitBy?.(l) ?? "",
     ].join("|").toLowerCase();
     const i = at.get(k);
     if (i === undefined || l.lumpSum) {
@@ -522,11 +514,16 @@ export function mergeForPrint(lines: EstimateLine[], opts: { ignoreNotes?: boole
   return out;
 }
 
-/** Size in rounded feet for estimates and bills, e.g. `4′ × 5.5′` (fee lines have none). */
-export function sizeInFeet(l: Pick<EstimateLine, "heightFt" | "lengthFt" | "lumpSum">): string {
+/** Size in rounded feet, e.g. `4′ × 5 1/2′` on screen; prints pass `feetDecimal` for `4′ × 5.5′` (fee lines have none). */
+export function sizeInFeet(l: Pick<EstimateLine, "heightFt" | "lengthFt" | "lumpSum">, text: (n: number) => string = feetText): string {
   if (l.lumpSum) return "";
-  if (!l.heightFt || !l.lengthFt) return l.heightFt || l.lengthFt ? `${feetText(Number(l.heightFt || l.lengthFt))}′` : "";
-  return `${feetText(Number(l.heightFt))}′ × ${feetText(Number(l.lengthFt))}′`;
+  if (!l.heightFt || !l.lengthFt) return l.heightFt || l.lengthFt ? `${text(Number(l.heightFt || l.lengthFt))}′` : "";
+  return `${text(Number(l.heightFt))}′ × ${text(Number(l.lengthFt))}′`;
+}
+
+/** Feet as a decimal, for every printed sheet: 4.5 → "4.5", 4 → "4". */
+export function feetDecimal(n: number): string {
+  return String(Math.round((Number(n) || 0) * 100) / 100);
 }
 
 /** Feet as a fraction, like inches: 3.5 → "3 1/2", 4 → "4". */

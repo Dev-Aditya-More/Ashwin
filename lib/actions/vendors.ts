@@ -10,7 +10,26 @@ import { currentUserEmail, insertWithActor, updateSafely } from "@/lib/actions/a
 import { applyOpeningBalance } from "@/lib/actions/import";
 import { GSTIN_RE } from "@/lib/doc-calc";
 import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
+import { KEEP_LINK } from "@/lib/pay-against";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Vendor, VendorBalance, VendorBill, VendorPayment } from "@/lib/types";
+
+/** Whether payments can be linked to a vendor bill yet (migration 0017). */
+async function billLinksReady(supabase: SupabaseClient) {
+  const { error } = await supabase.from("vendor_payments").select("vendor_bill_id").limit(1);
+  return !error;
+}
+
+/** Column for the form's "Against Bill" choice; nothing when the form has no such choice, so a saved link stays. */
+async function againstFields(supabase: SupabaseClient, vendorId: string, formData: FormData): Promise<Record<string, string | null>> {
+  const raw = formData.get("against");
+  if (raw === null || raw === KEEP_LINK) return {};
+  const id = String(raw).split(":")[1];
+  if (!id) return (await billLinksReady(supabase)) ? { vendor_bill_id: null } : {};
+  const { data } = await supabase.from("vendor_bills").select("id").eq("id", id).eq("vendor_id", vendorId).maybeSingle();
+  if (!data || !(await billLinksReady(supabase))) throw new Error("This bill cannot be linked.");
+  return { vendor_bill_id: id };
+}
 
 export type VendorWithTotals = Vendor & { balance: number; totalBilled: number; totalPaid: number };
 
@@ -33,7 +52,7 @@ export async function listVendors(): Promise<VendorWithTotals[]> {
 
 export async function getVendor(id: string) {
   const supabase = await createClient();
-  const [{ data: vendor }, { data: balance }, { data: bills }, { data: payments }] = await Promise.all([
+  const [{ data: vendor }, { data: balance }, { data: bills }, { data: payments }, linksReady] = await Promise.all([
     supabase.from("vendors").select("*").eq("id", id).single(),
     supabase.from("vendor_balances").select("*").eq("vendor_id", id).maybeSingle(),
     supabase.from("vendor_bills").select("*").eq("vendor_id", id).order("bill_date", { ascending: false }),
@@ -42,6 +61,7 @@ export async function getVendor(id: string) {
       .select("*")
       .eq("vendor_id", id)
       .order("payment_date", { ascending: false }),
+    billLinksReady(supabase),
   ]);
 
   return {
@@ -55,6 +75,7 @@ export async function getVendor(id: string) {
     },
     bills: (bills ?? []) as VendorBill[],
     payments: (payments ?? []) as VendorPayment[],
+    linksReady,
   };
 }
 
@@ -198,12 +219,13 @@ export async function updateVendorPayment(id: string, vendorId: string, formData
   if (!amount) return;
 
   const supabase = await createClient();
+  const against = await againstFields(supabase, vendorId, formData);
   await updateSafely(
     supabase,
     "vendor_payments",
     id,
     { amount, payment_date, note },
-    { payment_mode }
+    { payment_mode, ...against }
   );
   revalidatePath(`/admin/vendors/${vendorId}`);
   revalidatePath("/admin");
@@ -238,9 +260,10 @@ export async function addVendorPayment(
     if (isDuplicate) return { warning: duplicateWarning(amount, payment_date) };
   }
 
-  const [fy, actorEmail] = await Promise.all([
+  const [fy, actorEmail, against] = await Promise.all([
     supabase.from("financial_years").select("id").eq("is_active", true).maybeSingle(),
     currentUserEmail(supabase),
+    againstFields(supabase, vendorId, formData),
   ]);
   const { data } = await insertWithActor(
     supabase,
@@ -253,7 +276,7 @@ export async function addVendorPayment(
       financial_year_id: fy.data?.id ?? null,
     },
     actorEmail,
-    { payment_mode, ...(is_refund ? { is_refund: true } : {}) }
+    { payment_mode, ...(is_refund ? { is_refund: true } : {}), ...against }
   );
   revalidatePath(`/admin/vendors/${vendorId}`);
   revalidatePath("/admin");
