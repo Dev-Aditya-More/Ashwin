@@ -42,6 +42,8 @@ export type FitOptions = {
   widthMm?: number;
   /** Table (e.g. ".it.fit") whose text is kept on one line per cell; its font is shrunk until it fits the page width. */
   shrink?: string;
+  /** Keep trailing item rows with the totals when the final page would otherwise contain only totals. */
+  keepLastItemsWithTail?: boolean;
 };
 
 /** Shrink the table's font in small steps until it no longer overflows the width it sits in. */
@@ -66,16 +68,22 @@ export function shrinkToFit(d: Document, selector: string) {
  */
 export function alignTotals(d: Document) {
   const items = d.querySelector("table.items") as HTMLTableElement | null;
-  if (!items) return;
-  const ths = Array.from(items.querySelectorAll("thead th")) as HTMLElement[];
-  const rate = ths.find((th) => /^rate/i.test((th.textContent || "").trim()));
-  const amount = ths[ths.length - 1];
-  if (!rate || !amount || rate === amount) return;
-
   const charges = d.querySelector("table.charges") as HTMLTableElement | null;
   const acc = d.querySelector("table.bot td.acc") as HTMLElement | null;
   const tt = d.querySelector("table.tt, table.totals") as HTMLTableElement | null;
   const totals = charges || (acc ? (d.querySelector("table.bot table.tot") as HTMLTableElement | null) : null) || tt;
+  if (totals) {
+    for (const row of Array.from(totals.rows)) {
+      const amount = row.cells[row.cells.length - 1];
+      if (amount) amount.style.textAlign = "center";
+    }
+  }
+  if (!items) return;
+
+  const ths = Array.from(items.querySelectorAll("thead th")) as HTMLElement[];
+  const rate = ths.find((th) => /^rate/i.test((th.textContent || "").trim()));
+  const amount = ths[ths.length - 1];
+  if (!rate || !amount || rate === amount) return;
   if (!totals) return;
 
   // What the labels and the amounts need, measured at their natural width.
@@ -208,7 +216,7 @@ export function fitPages(d: Document, o: FitOptions) {
   let { natural, slack, pages } = count();
   // No page may hold only the Total row / totals under an empty table: when every item row ends before the last
   // page, the last two items move on to it with the totals (a pad row before them fills the page they leave).
-  if (o.repeat && pages > 1) {
+  if (o.repeat && pages > 1 && o.keepLastItemsWithTail !== false) {
     const table = (d.querySelector(o.repeat) as HTMLElement | null)?.closest("table") as HTMLTableElement | null;
     const items = Array.from(table?.tBodies[0]?.rows ?? []).filter((r) => !r.classList.contains("fill") && !r.classList.contains("tot"));
     const top0 = content.getBoundingClientRect().top;

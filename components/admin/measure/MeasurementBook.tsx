@@ -38,7 +38,9 @@ import {
   type MeasurementItemInput,
 } from "@/lib/measure";
 import { todayIST } from "@/lib/today";
-import { inchesToFraction, tidyInches, UNITS } from "@/lib/doc-calc";
+import { addCatalogItem } from "@/lib/actions/documents";
+import { CATALOG_LABEL, inchesToFraction, tidyInches, UNITS, unitKind } from "@/lib/doc-calc";
+import type { CatalogMap } from "@/lib/doc-types";
 
 /** A row being typed: Floor / Specify are the dropdown choice, with the text typed for "Other / Custom". */
 type Draft = { floor: string; floorCustom: string; specify: string; customLocation: string; productType: string; unit: string; height: string; length: string; notes: string };
@@ -89,11 +91,15 @@ const usedText = (i: MeasurementItem) => (i.used.length ? i.used.map((u) => `E-$
 
 function InlineMeasurementRows({
   measurement,
+  catalog,
+  onProductPick,
   onPrint,
   onDelete,
   onReopen,
 }: {
   measurement: Measurement;
+  catalog: CatalogMap;
+  onProductPick: (value: string, apply: (product: string) => void) => void;
   onPrint: () => void;
   onDelete: () => void;
   onReopen: () => void;
@@ -205,7 +211,13 @@ function InlineMeasurementRows({
             {shown.map((item) => editId === item.id && editDraft ? (
               <tr key={item.id} className="border-t bg-blue-50/60">
                 <td className="sticky left-0 z-10 bg-blue-50 px-2 py-1.5 font-mono leading-8">{serialText(item.serial_number)}</td>
-                <RowInputs d={editDraft} onChange={(p) => setEditDraft((current) => current ? { ...current, ...p } : current)} onEnter={onEnter} />
+                <RowInputs
+                  d={editDraft}
+                  onChange={(p) => setEditDraft((current) => current ? { ...current, ...p } : current)}
+                  onEnter={onEnter}
+                  catalog={catalog}
+                  onProductPick={onProductPick}
+                />
                 <td className={fixedCell}>{usedText(item) || "Not used"}</td>
                 <td className="px-1.5 py-1.5">
                   <div className="flex gap-1">
@@ -239,7 +251,16 @@ function InlineMeasurementRows({
               <td className="sticky left-0 z-10 bg-[#f7f8fb] px-2 py-1.5 font-mono font-semibold leading-8 text-[var(--brand-2)]">
                 {serialText((measurement.items.reduce((max, item) => Math.max(max, item.serial_number), 0) || 0) + 1)}
               </td>
-              <RowInputs d={entry} onChange={(p) => setEntry((current) => ({ ...current, ...p }))} onEnter={onEnter} heightRef={heightRef} lengthRef={lengthRef} onFocusDim={setDim} />
+              <RowInputs
+                d={entry}
+                onChange={(p) => setEntry((current) => ({ ...current, ...p }))}
+                onEnter={onEnter}
+                heightRef={heightRef}
+                lengthRef={lengthRef}
+                onFocusDim={setDim}
+                catalog={catalog}
+                onProductPick={onProductPick}
+              />
               <td />
               <td className="px-1.5 py-1.5">
                 <Button type="button" size="icon" title="Add row" onClick={addItem} disabled={pending}>
@@ -262,6 +283,8 @@ function RowInputs({
   d,
   onChange,
   onEnter,
+  catalog,
+  onProductPick,
   heightRef,
   lengthRef,
   onFocusDim,
@@ -269,6 +292,8 @@ function RowInputs({
   d: Draft;
   onChange: (p: Partial<Draft>) => void;
   onEnter: () => void;
+  catalog: CatalogMap;
+  onProductPick: (value: string, apply: (product: string) => void) => void;
   heightRef?: React.Ref<HTMLInputElement>;
   lengthRef?: React.Ref<HTMLInputElement>;
   /** Height or Length got the cursor (the fraction buttons fill that one). */
@@ -303,10 +328,20 @@ function RowInputs({
         )}
       </td>
       <td className="px-1.5 py-1.5 align-top">
-        <Input className={`${cell} min-w-32`} placeholder="Product / type" aria-label="Product / type" value={d.productType} onChange={(e) => onChange({ productType: e.target.value })} onKeyDown={enter} />
+        <select
+          className={`${sel} min-w-32`}
+          value={d.productType}
+          aria-label="Product / type"
+          onChange={(e) => onProductPick(e.target.value, (product) => onChange({ productType: product }))}
+        >
+          <option value="">Select product</option>
+          {(catalog.product ?? []).map((product) => <option key={product} value={product}>{product}</option>)}
+          {d.productType && !(catalog.product ?? []).includes(d.productType) && <option value={d.productType}>{d.productType}</option>}
+          <option value={CUSTOM}>+ Add new product…</option>
+        </select>
       </td>
       <td className="px-1.5 py-1.5 align-top">
-        <Input ref={heightRef} type="text" inputMode="text" autoComplete="off" className={`${cell} text-right`} placeholder="45 3/8" aria-label="Height (inches)" value={d.height} onFocus={() => onFocusDim?.("height")} onBlur={() => onChange({ height: tidyInches(d.height) })} onChange={(e) => onChange({ height: e.target.value })} onKeyDown={enter} />
+        <Input ref={heightRef} type="text" inputMode="text" autoComplete="off" className={`${cell} text-right`} placeholder={unitKind(d.unit) === "rft" ? "Optional for Rft." : "45 3/8"} aria-label="Height (inches; optional for Rft.)" value={d.height} onFocus={() => onFocusDim?.("height")} onBlur={() => onChange({ height: tidyInches(d.height) })} onChange={(e) => onChange({ height: e.target.value })} onKeyDown={enter} />
       </td>
       <td className="px-1.5 py-1.5 align-top">
         <Input ref={lengthRef} type="text" inputMode="text" autoComplete="off" className={`${cell} text-right`} placeholder="62 1/2" aria-label="Length (inches)" value={d.length} onFocus={() => onFocusDim?.("length")} onBlur={() => onChange({ length: tidyInches(d.length) })} onChange={(e) => onChange({ length: e.target.value })} onKeyDown={enter} />
@@ -316,7 +351,9 @@ function RowInputs({
           {UNITS.map((unit) => <option key={unit}>{unit}</option>)}
         </select>
         <p className="text-center text-xs tabular-nums text-[var(--text-muted)] leading-5">
-          {inches(d.height) && inches(d.length) ? formatUnitQuantity(unitQuantityOf(inches(d.height), inches(d.length), d.unit), d.unit) : "–"}
+          {(unitKind(d.unit) === "rft" ? inches(d.length) : inches(d.height) && inches(d.length))
+            ? formatUnitQuantity(unitQuantityOf(inches(d.height), inches(d.length), d.unit), d.unit)
+            : "–"}
         </p>
       </td>
       <td className="px-1.5 py-1.5 align-top">
@@ -328,11 +365,13 @@ function RowInputs({
 
 export function MeasurementBook({
   initialClients,
+  initialCatalog,
   rows,
   setup,
   openId: initialOpen,
 }: {
   initialClients: DocClient[];
+  initialCatalog: CatalogMap;
   rows: Measurement[];
   setup: boolean;
   /** Session opened from the URL (?m=<id>), so a refresh comes back to it. */
@@ -340,6 +379,7 @@ export function MeasurementBook({
 }) {
   const router = useRouter();
   const { clients, addClient } = useDocClients(initialClients);
+  const [catalog, setCatalog] = useState(initialCatalog);
   const start = rows.find((r) => r.id === initialOpen) ?? null;
   const [openId, setOpenId] = useState<string | null>(start?.id ?? null);
   const [showForm, setShowForm] = useState(!!start);
@@ -359,6 +399,31 @@ export function MeasurementBook({
   const heightRef = useRef<HTMLInputElement>(null);
   const lengthRef = useRef<HTMLInputElement>(null);
   const [dim, setDim] = useState<"height" | "length">("height");
+
+  function pickProduct(value: string, apply: (product: string) => void) {
+    if (value !== CUSTOM) {
+      apply(value);
+      return;
+    }
+    const entered = window.prompt(`New ${CATALOG_LABEL.product} - enter:`);
+    const product = entered?.trim();
+    if (!product) return;
+    startTransition(async () => {
+      const result = await addCatalogItem("product", product);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setCatalog((current) => ({
+        ...current,
+        product: (current.product ?? []).some((item) => item.toLowerCase() === product.toLowerCase())
+          ? current.product ?? []
+          : [...(current.product ?? []), product],
+      }));
+      apply(product);
+      toast.success("New product option saved.");
+    });
+  }
   /** A fraction button: add it to the entry row's Height or Length (whichever was last tapped). */
   function addFraction(f: string) {
     setEntry((c) => ({ ...c, [dim]: withFraction(c[dim], f) }));
@@ -629,7 +694,7 @@ export function MeasurementBook({
                   editId === i.id && editDraft ? (
                     <tr key={i.id} className="border-t border-[var(--border)] bg-blue-50/60">
                       <td className={`${srCell} bg-blue-50`}>{serialText(i.serial_number)}</td>
-                      <RowInputs d={editDraft} onChange={(p) => setEditDraft((c) => (c ? { ...c, ...p } : c))} onEnter={saveEdit} />
+                      <RowInputs d={editDraft} onChange={(p) => setEditDraft((c) => (c ? { ...c, ...p } : c))} onEnter={saveEdit} catalog={catalog} onProductPick={pickProduct} />
                       <td className="px-1.5 py-1.5 align-top">
                         <div className="flex gap-1">
                           <Button type="button" size="icon-sm" title="Save row" onClick={saveEdit} disabled={pending}>
@@ -672,7 +737,7 @@ export function MeasurementBook({
                 {/* Entry row: always the last row. */}
                 <tr className="border-t-2 border-[var(--brand-2)]/30 bg-[var(--bg-2)]/40">
                   <td className={`${srCell} bg-[#f7f8fb] text-[var(--brand-2)] font-semibold`}>{serialText(nextSerial)}</td>
-                  <RowInputs d={entry} onChange={(p) => setEntry((c) => ({ ...c, ...p }))} onEnter={addRow} heightRef={heightRef} lengthRef={lengthRef} onFocusDim={setDim} />
+                  <RowInputs d={entry} onChange={(p) => setEntry((c) => ({ ...c, ...p }))} onEnter={addRow} heightRef={heightRef} lengthRef={lengthRef} onFocusDim={setDim} catalog={catalog} onProductPick={pickProduct} />
                   <td className="px-1.5 py-1.5 align-top">
                     <Button type="button" size="icon" title="Save this row and add the next one (Enter)" onClick={addRow} disabled={pending}>
                       {pending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-5" />}
@@ -694,7 +759,7 @@ export function MeasurementBook({
               <CheckCircle2 className="size-4" /> Save / Finish
             </Button>
             <div className="text-xs text-[var(--text-muted)] basis-full space-y-1">
-              <p>Enter Height and Length in inches, like 45 3/8. Type the whole inches, then tap a fraction button.</p>
+              <p>Enter Height and Length in inches, like 45 3/8. For Rft., only Length is required. Type the whole inches, then tap a fraction button.</p>
               <p>Press + or Enter to save the row. The next row keeps the same Floor and Specify.</p>
               <p>Product / type is saved with each row. Other estimate details can be selected later.</p>
             </div>
@@ -732,6 +797,8 @@ export function MeasurementBook({
             <InlineMeasurementRows
               key={m.id}
               measurement={m}
+              catalog={catalog}
+              onProductPick={pickProduct}
               onPrint={() => printSheet([m])}
               onDelete={() => setDeletingSession(m)}
               onReopen={() => reopen(m)}

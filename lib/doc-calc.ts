@@ -272,7 +272,7 @@ export function billedQuantity(unit: unknown, m: { h: number; len: number; hIn: 
   switch (unitKind(unit)) {
     case "sqft": return round2(m.h * m.len * m.qty);
     case "sqm": return round2(m.hIn * m.lIn * 0.00064516 * m.qty); // 1 sq. inch = 0.00064516 m²
-    case "rft": return round2((m.len || m.h) * m.qty);
+    case "rft": return round2(m.len * m.qty);
     case "lump": return 1;
     default: return m.qty;
   }

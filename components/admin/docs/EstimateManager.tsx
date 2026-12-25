@@ -882,7 +882,7 @@ function lineError(l: EstimateLineInput): string | null {
   const m = cleanManual(l.manual);
   const typedTotal = m?.sqft !== undefined || m?.amount !== undefined;
   if (!typedTotal && (kind === "sqft" || kind === "sqm") && (!c.heightIn || !c.lengthIn)) return "Enter Height and Length in inches (e.g. 45 3/8).";
-  if (!typedTotal && kind === "rft" && !c.heightIn && !c.lengthIn) return "Enter the Length in inches (e.g. 62½) for a running-feet item.";
+  if (!typedTotal && kind === "rft" && !c.lengthIn) return "Enter the Length in inches (e.g. 62½) for a running-feet item.";
   if (!(c.qty > 0)) return "Qty must be at least 1.";
   return null;
 }

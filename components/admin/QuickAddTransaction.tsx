@@ -78,6 +78,7 @@ export function QuickAddTransaction({
   const [type, setType] = useState<PartyType>("Client");
   // Party is typed (with saved names suggested); a name that isn't saved yet is added as a new party on save.
   const [partyName, setPartyName] = useState("");
+  const [customParty, setCustomParty] = useState(false);
   /** Parties added from this form, so a retried save reuses them instead of adding the same name twice. */
   const created = useRef(new Map<string, string>());
   const [amount, setAmount] = useState("");
@@ -101,13 +102,18 @@ export function QuickAddTransaction({
   const [against, setAgainst] = useState("");
   const canLink = kind !== "due" && type !== "Labour" && !!partyId;
   const linkable = canLink && options.party === partyId ? options.list : [];
+  const loadingOptions = canLink && options.party !== partyId;
   const chosen = linkable.some((o) => o.id === against) ? against : "";
   useEffect(() => {
     if (!canLink) return;
     let live = true;
     getPayAgainstOptions(type as "Client" | "Vendor", partyId)
       .then((list) => live && setOptions({ party: partyId, list }))
-      .catch(() => live && setOptions({ party: partyId, list: [] }));
+      .catch(() => {
+        if (!live) return;
+        setOptions({ party: partyId, list: [] });
+        toast.error("Could not load estimates or bills for this party.");
+      });
     return () => {
       live = false;
     };
@@ -121,6 +127,7 @@ export function QuickAddTransaction({
     const out = [...notes];
     setType("Vendor");
     setKind("due");
+    setAgainst("");
     setGstin(b.vendorGstin);
     setBillNo(b.billNo);
     setTaxable(b.taxable != null ? String(b.taxable) : "");
@@ -130,6 +137,7 @@ export function QuickAddTransaction({
     setNote(b.description);
     const v = b.vendorName ? matchVendor(vendors, b.vendorName) : null;
     setPartyName(v?.name ?? b.vendorName ?? "");
+    setCustomParty(!v);
     if (v) out.unshift(`Vendor matched: ${v.name}. You can change the name if it's wrong.`);
     else if (b.vendorName) out.unshift(`"${b.vendorName}" isn't a saved vendor yet. It will be added as a new vendor when you save (edit the name first if needed).`);
     else out.unshift("Please type or choose the vendor.");
@@ -140,6 +148,8 @@ export function QuickAddTransaction({
   function changeType(t: PartyType) {
     setType(t);
     setPartyName("");
+    setCustomParty(false);
+    setAgainst("");
     setGstin("");
     setScanNotes([]);
     if (!KINDS[t].some((k) => k.value === kind)) setKind("due");
@@ -147,7 +157,9 @@ export function QuickAddTransaction({
 
   function changeParty(name: string) {
     setPartyName(name);
+    setAgainst("");
     const match = parties.find((p) => norm(p.name) === norm(name));
+    if (match) setCustomParty(false);
     if (type === "Client" && match) setGstin(match.gstin ?? "");
   }
 
@@ -242,6 +254,7 @@ export function QuickAddTransaction({
       setAmount("");
       setNote("");
       setPartyName("");
+      setCustomParty(false);
       setAgainst("");
       setGstin("");
       setBillNo("");
@@ -283,18 +296,35 @@ export function QuickAddTransaction({
           </div>
           <div className="space-y-1.5">
             <Label>Party Name</Label>
-            <Input
-              list="quick-add-parties"
-              placeholder={`Type or choose ${type.toLowerCase()}`}
-              value={partyName}
-              autoComplete="off"
-              onChange={(e) => changeParty(e.target.value)}
-            />
-            <datalist id="quick-add-parties">
+            <select
+              className={selectCls}
+              value={customParty ? "__new__" : partyId}
+              onChange={(e) => {
+                if (e.target.value === "__new__") {
+                  setCustomParty(true);
+                  setPartyName("");
+                  setGstin("");
+                } else {
+                  setCustomParty(false);
+                  const selected = parties.find((p) => p.id === e.target.value);
+                  changeParty(selected?.name ?? "");
+                }
+              }}
+            >
+              <option value="">Select {type.toLowerCase()}</option>
               {parties.map((p) => (
-                <option key={p.id} value={p.name} />
+                <option key={p.id} value={p.id}>{p.name}</option>
               ))}
-            </datalist>
+              <option value="__new__">+ Add new {type.toLowerCase()}…</option>
+            </select>
+            {customParty && (
+              <Input
+                autoFocus
+                placeholder={`Enter ${type.toLowerCase()} name`}
+                value={partyName}
+                onChange={(e) => changeParty(e.target.value)}
+              />
+            )}
             {isNewParty && (
               <p className="text-xs text-emerald-700">New {type.toLowerCase()} - will be added when you save.</p>
             )}
@@ -316,10 +346,15 @@ export function QuickAddTransaction({
           {(linkable.length > 0 || (kind === "against_bill" && !!partyId)) && (
             <div className="space-y-1.5">
               <Label>{type === "Vendor" ? "Against Bill" : kind === "against_bill" ? "Select Estimate / Bill" : "Against Estimate / Bill"}</Label>
-              <select className={selectCls} value={chosen} onChange={(e) => setAgainst(e.target.value)}>
+              <select className={selectCls} value={chosen} onChange={(e) => setAgainst(e.target.value)} disabled={linkable.length === 0}>
                 <option value="">{kind === "against_bill" ? "Choose an estimate or bill" : "Not linked (general payment / advance)"}</option>
                 <BillOptions bills={linkable} />
               </select>
+              {kind === "against_bill" && linkable.length === 0 && (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {loadingOptions ? "Loading estimates and bills…" : "No estimates or bills are available for this party."}
+                </p>
+              )}
             </div>
           )}
           <div className="space-y-1.5">

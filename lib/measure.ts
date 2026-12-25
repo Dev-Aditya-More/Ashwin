@@ -1,7 +1,7 @@
 // Measurement Book (Glass & Aluminium site measurements): shared types, dropdown lists and helpers.
 // Measurements are recorded in inches at the site and retain the estimate unit and product/type for each row.
 
-import { billedQuantity, feetText, halfFoot, measureLabel, parseInches, UNITS } from "@/lib/doc-calc";
+import { billedQuantity, feetText, halfFoot, measureLabel, parseInches, UNITS, unitKind } from "@/lib/doc-calc";
 
 export const CUSTOM = "Other / Custom";
 
@@ -122,6 +122,10 @@ export function measurementError(r: MeasurementItemInput): string {
   if (!r.specify.trim()) return "Choose the location (Specify).";
   if (r.specify === CUSTOM && !r.customLocation.trim()) return "Type the location for Other / Custom.";
   if (!(UNITS as readonly string[]).includes(r.unit)) return "Choose a valid unit.";
+  if (unitKind(r.unit) === "rft") {
+    if (!inches(r.length)) return "Enter the Length in inches for a running-feet item.";
+    return "";
+  }
   if (!inches(r.height)) return "Enter the Height in inches.";
   if (!inches(r.length)) return "Enter the Length in inches.";
   return "";

@@ -422,7 +422,7 @@ ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0
 .meta{text-align:right;line-height:1.7}.isq .meta h2{font-size:16px}.isq .meta b{min-width:30px}.meta b{display:inline-block;min-width:66px;text-align:left}.meta h2{font-size:21px;margin:0 0 5px;text-decoration:underline;color:var(--c-title)}
 .to{line-height:1.6;margin:2mm 0 5mm;color:var(--c-client)}.to{font-size:10px}.to b.pn{font-size:14px;line-height:1.5}.intro{line-height:1.45;margin:0 0 10px}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px;align-items:stretch}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
-.charges{width:300px;border-collapse:collapse;flex:0 0 300px}.ise .charges{width:340px;flex-basis:340px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:right;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
+.charges{width:300px;border-collapse:collapse;flex:0 0 300px}.ise .charges{width:340px;flex-basis:340px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:center;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
 .esign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:8mm}.receiver{white-space:nowrap}
 .forco{text-align:right;line-height:13px}.forco b{color:var(--c-co)}.forlogo{height:28px;width:auto;vertical-align:middle;margin-left:3px}.forlogo.sq{height:40px}.signgap{height:40px}
 .address{text-align:center;border-top:1px solid #777;padding-top:5px;margin-top:8px;line-height:1.4}
@@ -446,7 +446,7 @@ ${divine ? DIVINE_QUOTE_CSS : ""}${simple ? `${SIMPLE_HEAD_CSS}${FOOT_CSS}.isq .
   printHtmlInFrame(html, {
     title,
     widthMm: 210,
-    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 : 297 - 25.4, pin: quote ? ".isq .bottom" : undefined, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210, shrink: quote ? undefined : ".it.fit" },
+    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 : 297 - 25.4, pin: quote ? ".isq .bottom" : undefined, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210, shrink: quote ? undefined : ".it.fit", keepLastItemsWithTail: quote },
   });
 }
 
@@ -479,7 +479,7 @@ export function printDetailSheet(d: PrintDoc, saved: EstimateLine[]) {
 h2{font-size:18px;margin:0 0 2mm;color:var(--c-title);text-align:right}.cl{line-height:1.6;color:var(--c-client);margin:1mm 0 5mm}.cl{font-size:10px}.cl b.pn{font-size:14px;line-height:1.5}.head{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:3mm;border-bottom:1px solid #999}.logo{width:150px;height:auto;object-fit:contain;display:block}.logo.sq{width:auto;height:80px}.qmeta{font-size:10px}
 .sz{display:block;white-space:nowrap;margin:0 -3px;padding:2px 3px}.sz+.sz{border-top:1px solid #999}.sz:first-child{padding-top:0}.sz i{font-style:normal;color:#666}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
-.charges{width:320px;border-collapse:collapse;flex:0 0 320px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:right;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
+.charges{width:320px;border-collapse:collapse;flex:0 0 320px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:center;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
 .address{text-align:center;border-top:1px solid #aaa;padding-top:5px;margin-top:8px;line-height:1.4}${PAY_CSS}${SIMPLE_HEAD_CSS}${FOOT_CSS}${divine ? DIVINE_QUOTE_CSS : ""}</style></head><body class="${divine ? "ise dvq" : ""}">${frameStart(
     divine
       ? divineHeaderHtml(companyFor(d.workType), d.workType, "Detail Sheet")
