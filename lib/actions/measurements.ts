@@ -15,7 +15,7 @@ import {
 } from "@/lib/measure";
 
 const SETUP =
-  "Database setup needed: run supabase/migrations/0016_measurement_book.sql, then supabase/migrations/0018_measurement_product_units.sql in the Supabase SQL editor.";
+  "Database setup needed: run supabase/migrations/0016_measurement_book.sql, supabase/migrations/0018_measurement_product_units.sql, and supabase/migrations/0020_measurement_rft_height.sql in the Supabase SQL editor.";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 

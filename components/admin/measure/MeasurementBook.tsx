@@ -620,7 +620,8 @@ export function MeasurementBook({
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           Database setup needed: open the Supabase SQL editor and run{" "}
           <code className="font-mono text-xs">0016_measurement_book.sql</code> followed by{" "}
-          <code className="font-mono text-xs">0018_measurement_product_units.sql</code>, then reload this page.
+          <code className="font-mono text-xs">0018_measurement_product_units.sql</code> and{" "}
+          <code className="font-mono text-xs">0020_measurement_rft_height.sql</code>, then reload this page.
         </p>
       )}
 
