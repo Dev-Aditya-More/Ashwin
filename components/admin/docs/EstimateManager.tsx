@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { ClientPicker, useDocClients, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
+import { ClientName, ClientPicker, useDocClients, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
 import {
   addCatalogItem,
   convertToDetailSheet,
@@ -817,7 +817,7 @@ export function EstimateManager({
         columns={[
           { id: "date", header: "Date", value: (e) => e.doc_date, cell: (e) => formatDate(e.doc_date), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
           { id: "no", header: "No.", value: (e) => e.no, filter: "text", className: "font-medium" },
-          { id: "client", header: "Client", value: (e) => e.client?.name ?? "" },
+          { id: "client", header: "Client", value: (e) => e.client?.name ?? "", cell: (e) => <ClientName id={e.client_id} name={e.client?.name ?? ""} /> },
           { id: "site", header: "Site", value: (e) => e.site_name ?? "", cell: (e) => e.site_name || "-", filter: "text", className: "text-[var(--text-muted)]" },
           { id: "work", header: "Work Type", value: (e) => e.work_type ?? "", className: "text-[var(--text-muted)]" },
           { id: "total", header: "Total", value: (e) => Number(e.total), cell: (e) => money(e.total), filter: "range", align: "right" },

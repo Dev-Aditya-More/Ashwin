@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { EditDocClientButton, Field, SetupNotice, selectCls } from "@/components/admin/docs/shared";
+import { ClientName, EditDocClientButton, Field, SetupNotice, selectCls } from "@/components/admin/docs/shared";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import { deleteDocument, getNextDocNo, saveInvoice, updateInvoice } from "@/lib/actions/documents";
 import type { EstimateOption, GstInvoice } from "@/lib/doc-types";
@@ -79,7 +79,7 @@ const STATUS_CLS: Record<string, string> = { Paid: "text-emerald-600", "Partly p
 const INVOICE_COLUMNS: Column<GstInvoice>[] = [
   { id: "date", header: "Date", value: (r) => r.doc_date, cell: (r) => formatDate(r.doc_date), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
   { id: "no", header: "No.", value: (r) => r.no, filter: "text", className: "font-medium whitespace-nowrap" },
-  { id: "client", header: "Client", value: (r) => r.client?.name ?? "" },
+  { id: "client", header: "Client", value: (r) => r.client?.name ?? "", cell: (r) => <ClientName id={r.client_id} name={r.client?.name ?? ""} /> },
   { id: "issuer", header: "Issued By", value: (r) => invoiceIssuer(r), className: "text-[var(--text-muted)]" },
   { id: "site", header: "Site", value: (r) => r.site_name ?? "", cell: (r) => r.site_name || "-", className: "text-[var(--text-muted)]" },
   { id: "total", header: "Total", value: (r) => Number(r.total), cell: (r) => money(r.total), filter: "range", align: "right" },

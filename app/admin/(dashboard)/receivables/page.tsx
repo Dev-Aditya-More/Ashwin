@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getReceivables } from "@/lib/actions/receivables";
 import { BUCKETS } from "@/lib/ageing";
 import { buildReminderMessage } from "@/lib/whatsapp";
+import { ClientName } from "@/components/admin/docs/shared";
 import { ReminderButtons } from "@/components/admin/ReminderButtons";
 import { formatAge, formatDate, formatMoney } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -105,7 +106,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
               return (
                 <TableRow key={r.id}>
                   <TableCell className="font-medium">
-                    <Link href={`/admin/clients/${r.id}`} className="hover:underline">{r.name}</Link>
+                    <ClientName id={r.id} name={r.name}><Link href={`/admin/clients/${r.id}`} className="hover:underline">{r.name}</Link></ClientName>
                   </TableCell>
                   <TableCell className="text-right font-semibold">{formatMoney(r.outstanding)}</TableCell>
                   {BUCKETS.map((b, i) => (

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { ClientPicker, useDocClients, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
+import { ClientName, ClientPicker, useDocClients, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import { deleteDocument, getNextDocNo, saveQuotation, updateQuotation } from "@/lib/actions/documents";
 import { DEFAULT_QUOTE_TERMS, UNITS, type QuoteLine } from "@/lib/doc-calc";
@@ -46,7 +46,7 @@ function quoteColumns(converted: Record<string, string>): Column<Quotation>[] {
   return [
     { id: "date", header: "Date", value: (q) => q.doc_date, cell: (q) => strike(q, formatDate(q.doc_date)), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
     { id: "no", header: "No.", value: (q) => q.no, cell: (q) => strike(q, q.no), filter: "text", className: "font-medium" },
-    { id: "client", header: "Client", value: (q) => q.client?.name ?? "", cell: (q) => strike(q, q.client?.name) },
+    { id: "client", header: "Client", value: (q) => q.client?.name ?? "", cell: (q) => <ClientName id={q.client_id} name={q.client?.name ?? ""}>{strike(q, q.client?.name)}</ClientName> },
     { id: "site", header: "Site", value: (q) => q.site_name ?? "", cell: (q) => strike(q, q.site_name || "-"), filter: "text", className: "text-[var(--text-muted)]" },
     { id: "work", header: "Work Type", value: (q) => q.work_type ?? "", className: "text-[var(--text-muted)]" },
     {

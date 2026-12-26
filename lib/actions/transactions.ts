@@ -7,6 +7,8 @@ export type TransactionRow = {
   id: string;
   kind: TransactionKind;
   category: "Client" | "Labour" | "Vendor";
+  /** The client, labourer or vendor it belongs to. */
+  entityId: string;
   name: string;
   description: string;
   amount: number;
@@ -93,6 +95,7 @@ export async function listTransactions(
       kind: t.kind,
       category,
       name: name ?? "Unknown",
+      entityId: t.entity_id,
       description: t.description,
       amount: Number(t.amount),
       direction,

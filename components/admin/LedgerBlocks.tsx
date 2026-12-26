@@ -23,6 +23,7 @@ import { BreakdownCell } from "@/components/admin/BreakdownCell";
 import { formatDate } from "@/lib/format";
 import { GLOSSARY, type Term } from "@/lib/glossary";
 import { InfoTip } from "@/components/admin/InfoTip";
+import { ClientName } from "@/components/admin/docs/shared";
 
 /** First and last day of a "YYYY-MM" month. */
 function monthRange(key: string) {
@@ -343,7 +344,7 @@ export function LedgerTable({
             const message = buildWhatsappMessage(contact) ?? "";
             return (
               <TableRow key={r.id}>
-                <TableCell className="font-medium">{r.name}</TableCell>
+                <TableCell className="font-medium">{category === "Client" ? <ClientName id={r.id} name={r.name} /> : r.name}</TableCell>
                 <TableCell className="text-[var(--text-muted)]">{r.phone ?? "-"}</TableCell>
                 <TableCell className={`text-right font-medium ${toneClass}`}>
                   {formatMoney(r.balance)}

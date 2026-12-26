@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import { FractionButtons, withFraction } from "@/components/admin/measure/FractionButtons";
-import { ClientPicker, Field, useDocClients } from "@/components/admin/docs/shared";
+import { ClientName, ClientPicker, EditClientButton, Field, useDocClients } from "@/components/admin/docs/shared";
 import {
   deleteMeasurement,
   deleteMeasurementItem,
@@ -575,9 +575,11 @@ export function MeasurementBook({
       header: "Client",
       value: (c) => c.name,
       cell: (c) => (
-        <button type="button" className="font-medium text-[var(--brand-2)] hover:underline text-left" onClick={() => setCollection(c.clientId)}>
-          {c.name}
-        </button>
+        <ClientName id={c.clientId} name={c.name}>
+          <button type="button" className="font-medium text-[var(--brand-2)] hover:underline text-left" onClick={() => setCollection(c.clientId)}>
+            {c.name}
+          </button>
+        </ClientName>
       ),
     },
     { id: "sites", header: "Sites", value: (c) => c.sites.join(", ") },
@@ -776,7 +778,7 @@ export function MeasurementBook({
               <Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={() => setCollection(null)}>
                 <ArrowLeft className="size-4" /> All clients
               </Button>
-              <h2 className="text-lg font-semibold">{current.name}</h2>
+              <h2 className="text-lg font-semibold flex items-center gap-1">{current.name} <EditClientButton id={current.clientId} name={current.name} /></h2>
               <p className="text-sm text-[var(--text-muted)]">
                 {current.sessions.length} measurement{current.sessions.length === 1 ? "" : "s"} · {current.rows} rows · {Object.entries(current.units).map(([unit, quantity]) => formatUnitQuantity(quantity, unit)).join(" · ")}
               </p>

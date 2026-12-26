@@ -121,6 +121,14 @@ export async function listDocClients(): Promise<DocClient[]> {
   return ((res.data ?? []) as Partial<DocClient>[]).map(toDocClient);
 }
 
+/** One client's details, for an Edit pencil on a screen that only knows the client's id. */
+export async function getDocClient(id: string): Promise<DocClient | null> {
+  const supabase = await createClient();
+  const first = await supabase.from("clients").select(CLIENT_COLS).eq("id", id).maybeSingle();
+  const res = first.error ? await supabase.from("clients").select("id, name, phone, address").eq("id", id).maybeSingle() : first;
+  return res.data ? toDocClient(res.data as Partial<DocClient>) : null;
+}
+
 export async function createDocClient(input: {
   name: string;
   phone?: string;

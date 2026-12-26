@@ -2,6 +2,7 @@
 
 import { formatDate, formatMoney, shortName } from "@/lib/format";
 import type { TransactionRow } from "@/lib/actions/transactions";
+import { ClientName } from "@/components/admin/docs/shared";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 
 const KIND_LABEL: Record<string, string> = {
@@ -31,7 +32,7 @@ const COLUMNS: Column<TransactionRow>[] = [
     value: (t) => t.category,
     cell: (t) => <span className={`rounded-full border px-2 py-0.5 text-xs ${CATEGORY_TONE[t.category]}`}>{t.category}</span>,
   },
-  { id: "name", header: "Name", value: (t) => t.name, className: "font-medium" },
+  { id: "name", header: "Name", value: (t) => t.name, cell: (t) => (t.category === "Client" ? <ClientName id={t.entityId} name={t.name} /> : t.name), className: "font-medium" },
   { id: "type", header: "Type", value: typeOf, className: muted },
   { id: "mode", header: "Mode", value: (t) => t.mode ?? "", cell: (t) => t.mode || "-", className: muted },
   { id: "description", header: "Description", value: (t) => t.description, filter: "text", className: muted },

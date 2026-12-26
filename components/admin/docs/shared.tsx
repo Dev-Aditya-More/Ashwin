@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createDocClient, deleteDocClient, updateDocClient } from "@/lib/actions/documents";
+import { createDocClient, deleteDocClient, getDocClient, updateDocClient } from "@/lib/actions/documents";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import type { DocClient } from "@/lib/doc-types";
 
@@ -147,7 +147,13 @@ export function ClientPicker({
             </option>
           ))}
         </select>
-        {selected && <EditDocClientButton client={selected} />}
+        {selected ? (
+          <EditDocClientButton client={selected} />
+        ) : (
+          <Button type="button" variant="outline" size="icon" className="shrink-0" disabled title="Select a client to edit" aria-label="Select a client to edit">
+            <Pencil className="size-4" />
+          </Button>
+        )}
         {selected && onDeleted && (
           <DeleteRowButton
             what={`client "${selected.name}" - this also deletes all their quotations, estimates, invoices, work entries and payments`}
@@ -190,6 +196,43 @@ export function EditDocClientButton({ client }: { client: DocClient }) {
       </Button>
       <DocClientDialog open={open} onOpenChange={setOpen} client={client} />
     </>
+  );
+}
+
+/** Small pencil for any place that shows a client's name: loads the client's latest details, then opens the edit form. */
+export function EditClientButton({ id, name }: { id: string; name: string }) {
+  const [client, setClient] = useState<DocClient | null>(null);
+  const [open, setOpen] = useState(false);
+  const [loading, startLoading] = useTransition();
+  function edit() {
+    startLoading(async () => {
+      try {
+        const c = await getDocClient(id);
+        if (!c) throw new Error("not found");
+        setClient(c);
+        setOpen(true);
+      } catch {
+        toast.error("Could not open the client. Please try again.");
+      }
+    });
+  }
+  return (
+    <>
+      <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 text-[var(--text-muted)] print:hidden" disabled={loading} title={`Edit client "${name}"`} aria-label={`Edit client "${name}"`} onClick={edit}>
+        {loading ? <Loader2 className="size-3.5 animate-spin" /> : <Pencil className="size-3.5" />}
+      </Button>
+      {client && <DocClientDialog open={open} onOpenChange={setOpen} client={client} />}
+    </>
+  );
+}
+
+/** A client's name in a list, with the edit pencil beside it. */
+export function ClientName({ id, name, children }: { id: string; name: string; children?: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1">
+      <span className="min-w-0 truncate">{children ?? name}</span>
+      {name && <EditClientButton id={id} name={name} />}
+    </span>
   );
 }
 

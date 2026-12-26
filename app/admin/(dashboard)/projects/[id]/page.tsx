@@ -4,6 +4,7 @@ import { getProject, deleteProject, listClientsForSelect } from "@/lib/actions/p
 import { listTransactions } from "@/lib/actions/transactions";
 import { EditProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
+import { EditClientButton } from "@/components/admin/docs/shared";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -64,7 +65,11 @@ export default async function ProjectDetailPage({
       </div>
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--text-muted)]">
-        {clientName && <span>Client: {clientName}</span>}
+        {clientName && project.client_id && (
+          <span className="inline-flex items-center gap-1">
+            Client: {clientName} <EditClientButton id={project.client_id} name={clientName} />
+          </span>
+        )}
         {project.site_address && <span>📍 {project.site_address}</span>}
         <Badge>{STATUS_LABEL[project.status]}</Badge>
       </div>

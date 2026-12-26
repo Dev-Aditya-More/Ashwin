@@ -362,17 +362,38 @@ function markLongCells(html: string) {
   );
 }
 
+/** Row shading of every printed table: navy headings, a light blue band on every second row, a line under each row. */
+const ROW_CSS =
+  "body{print-color-adjust:exact;-webkit-print-color-adjust:exact}" +
+  "tr.row>td{border-bottom:1px solid #9fb3d1!important}tr.row.alt>td{background:#e9eff8!important}";
+const HEAD_CSS = "table.items thead th,table.led thead th{background:#1b2a6b!important;color:#fff!important;font-weight:bold!important}";
+
+/**
+ * Marks the item rows of the documents' main tables (`items`, `led`), every second one `alt`. Only plain rows count:
+ * the Total row, the filler and rows added later at a page break have a class of their own, so the bands never skip.
+ */
+function markRows(html: string) {
+  return html.replace(/<table class="(?:[^"]* )?(?:items|led)(?: [^"]*)?">[\s\S]*?<\/table>/g, (table) =>
+    table.replace(/<tbody>[\s\S]*?<\/tbody>/, (body) => {
+      let n = 0;
+      return body.replace(/<tr>/g, () => (n++ % 2 ? '<tr class="row alt">' : '<tr class="row">'));
+    })
+  );
+}
+
 /** Strip scripts and add the device-independence / no-auto-link head tags every document gets. */
 export function prepareHtml(rawHtml: string, widthMm?: number): string {
   // Stop phones/PDF viewers turning phone numbers, e-mails and dates into tappable links.
-  return markLongCells(String(rawHtml))
+  // The coloured "Divine" header brings its own colour for the table headings.
+  const rowCss = ROW_CSS + (rawHtml.includes('class="dvh"') ? "" : HEAD_CSS);
+  return markRows(markLongCells(String(rawHtml)))
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(
       /<head>/i,
       '<head><meta name="format-detection" content="telephone=no,date=no,address=no,email=no">' +
         '<meta name="viewport" content="width=device-width, initial-scale=1">' +
         // Never let a logo, long word or wide table push past the page edge on any device.
-        "<style>" + (widthMm ? `html,body{width:${widthMm}mm;min-width:${widthMm}mm}` : "") + "img{max-width:100%}table{max-width:100%}td.d,th.d{text-align:center!important}td.d.long{text-align:left!important;padding-left:8px!important}td,th{overflow-wrap:anywhere}" +
+        "<style>" + (widthMm ? `html,body{width:${widthMm}mm;min-width:${widthMm}mm}` : "") + "img{max-width:100%}table{max-width:100%}td.d,th.d{text-align:center!important}td.d.long{text-align:left!important;padding-left:8px!important}" + rowCss + "td,th{overflow-wrap:anywhere}" +
         "html{-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>"
     );
 }

@@ -1,3 +1,4 @@
+import { EditClientButton } from "@/components/admin/docs/shared";
 import { Suspense, cache } from "react";
 import { Users, Truck, HardHat, Wallet, TrendingUp, UserSquare2, Hourglass, ArrowRight, FolderKanban } from "lucide-react";
 import Link from "next/link";
@@ -127,11 +128,11 @@ async function Operations() {
       <QuickAddTransaction clients={parties.clients} labourers={parties.labourers} vendors={parties.vendors} />
 
       <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={3} /></div>}>
-        <ReceivablesQuickAccess />
+        <ProjectsQuickAccess />
       </Suspense>
 
       <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={3} /></div>}>
-        <ProjectsQuickAccess />
+        <ReceivablesQuickAccess />
       </Suspense>
 
     </div>
@@ -176,12 +177,13 @@ async function ReceivablesQuickAccess() {
       {top.length > 0 && (
         <ul className="border-t border-[var(--border)] divide-y divide-[var(--border)]">
           {top.map((r) => (
-            <li key={r.id}>
-              <Link href={`/admin/clients/${r.id}`} className="flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-[var(--bg-2)]">
+            <li key={r.id} className="flex items-center pr-2 hover:bg-[var(--bg-2)]">
+              <Link href={`/admin/clients/${r.id}`} className="min-w-0 flex-1 flex items-center justify-between gap-3 pl-4 pr-2 py-2 text-sm">
                 <span className="truncate font-medium">{r.name}</span>
                 <span className="shrink-0 text-xs text-[var(--text-muted)]" title="Age of the oldest unpaid bill">{formatAge(r.oldestDays)}</span>
                 <span className="shrink-0 font-medium">{formatMoney(r.outstanding)}</span>
               </Link>
+              <EditClientButton id={r.id} name={r.name} />
             </li>
           ))}
         </ul>
