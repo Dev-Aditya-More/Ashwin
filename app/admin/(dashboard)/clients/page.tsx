@@ -41,7 +41,7 @@ export default async function ClientsPage({
       <p className="text-xs text-[var(--text-muted)]">
         Only clients with a Detail Sheet are listed here.{showAll ? "" : " Settled clients are hidden. Use Show all to see them."}
       </p>
-      <ClientsTable rows={clients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, gstin: c.gstin ?? null, address: c.address, workStatus: c.work_status ?? null, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount, balance: c.balance }))} ctx={ctx} initialSearch={q} />
+      <ClientsTable rows={clients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, notes: c.notes, gstin: c.gstin ?? null, address: c.address, workStatus: c.work_status ?? null, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount, balance: c.balance }))} ctx={ctx} initialSearch={q} />
     </div>
   );
 }

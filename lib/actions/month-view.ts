@@ -16,6 +16,20 @@ const TYPE_OF: Record<TransactionKind, PartyType> = {
   vendor_payment: "Vendor",
 };
 
+/** Changes only the name of a client, vendor or labourer (Quick Add's pencil). */
+export async function renameParty(type: PartyType, id: string, formData: FormData): Promise<{ error?: string } | void> {
+  const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ");
+  if (!name) return { error: "Name is required." };
+  const table = type === "Client" ? "clients" : type === "Vendor" ? "vendors" : "labourers";
+  const supabase = await createClient();
+  const like = name.replace(/[\\%_]/g, "\\$&");
+  const { data: dup } = await supabase.from(table).select("id").ilike("name", like).neq("id", id).limit(1);
+  if (dup?.length) return { error: `Another ${type.toLowerCase()} already has this name.` };
+  const { data, error } = await supabase.from(table).update({ name }).eq("id", id).select("id");
+  if (error || !data?.length) return { error: "Could not save the name." };
+  revalidatePath("/admin", "layout");
+}
+
 function monthRange(month: string): { from: string; to: string } | null {
   if (!/^\d{4}-\d{2}$/.test(month)) return null;
   const [y, m] = month.split("-").map(Number);

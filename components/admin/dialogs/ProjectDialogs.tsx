@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { createProject, updateProject } from "@/lib/actions/projects";
+import { AddableSelect } from "@/components/admin/dialogs/shared";
+import { createDocClient } from "@/lib/actions/documents";
 import type { Project } from "@/lib/types";
 
 function StatusSelect({ defaultValue = "ongoing" }: { defaultValue?: string }) {
@@ -31,19 +33,17 @@ function ClientSelect({
   defaultValue?: string;
 }) {
   return (
-    <select
-      id="client_id"
+    <AddableSelect
       name="client_id"
+      options={clients}
       defaultValue={defaultValue}
-      className="w-full h-9 rounded-md border border-[var(--border)] bg-background px-3 text-sm"
-    >
-      <option value="">- No client -</option>
-      {clients.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name}
-        </option>
-      ))}
-    </select>
+      none="- No client -"
+      what="client"
+      onAdd={async (name) => {
+        const res = await createDocClient({ name });
+        return res.ok ? { id: res.client.id } : { error: res.error };
+      }}
+    />
   );
 }
 
@@ -82,12 +82,19 @@ export function AddProjectDialog({ clients, small }: { clients: { id: string; na
 export function EditProjectDialog({
   project,
   clients,
+  open,
+  onOpenChange,
 }: {
-  project: Project;
+  project: Pick<Project, "id" | "name" | "client_id" | "site_address" | "status">;
   clients: { id: string; name: string }[];
+  /** Open it from outside (e.g. a list's pencil) instead of its own Edit button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={<Button variant="outline" size="sm">Edit</Button>}
       title="Edit Project"
       action={(fd) => updateProject(project.id, fd)}

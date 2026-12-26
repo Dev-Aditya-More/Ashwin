@@ -107,16 +107,17 @@ export async function createVendorRecord(formData: FormData): Promise<{ id?: str
   return { id: data.id };
 }
 
-export async function updateVendorRecord(id: string, formData: FormData) {
+export async function updateVendorRecord(id: string, formData: FormData): Promise<{ error?: string } | void> {
   const name = String(formData.get("name") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const category = String(formData.get("category") ?? "").trim() || null;
   const notes = String(formData.get("notes") ?? "").trim() || null;
 
   const supabase = await createClient();
-  await supabase.from("vendors").update({ name, phone, category, notes }).eq("id", id);
-  revalidatePath(`/admin/vendors/${id}`);
-  revalidatePath("/admin/vendors");
+  if (!name) return { error: "Name is required." };
+  const { error } = await supabase.from("vendors").update({ name, phone, category, notes }).eq("id", id);
+  if (error) throw error;
+  revalidatePath("/admin", "layout");
 }
 
 export async function deleteVendorRecord(id: string) {

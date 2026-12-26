@@ -108,7 +108,7 @@ export async function createLabourerRecord(formData: FormData): Promise<{ id?: s
   return { id: data.id };
 }
 
-export async function updateLabourerRecord(id: string, formData: FormData) {
+export async function updateLabourerRecord(id: string, formData: FormData): Promise<{ error?: string } | void> {
   const name = String(formData.get("name") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const default_rate = formData.get("default_rate")
@@ -117,9 +117,10 @@ export async function updateLabourerRecord(id: string, formData: FormData) {
   const notes = String(formData.get("notes") ?? "").trim() || null;
 
   const supabase = await createClient();
-  await supabase.from("labourers").update({ name, phone, default_rate, notes }).eq("id", id);
-  revalidatePath(`/admin/labour/${id}`);
-  revalidatePath("/admin/labour");
+  if (!name) return { error: "Name is required." };
+  const { error } = await supabase.from("labourers").update({ name, phone, default_rate, notes }).eq("id", id);
+  if (error) throw error;
+  revalidatePath("/admin", "layout");
 }
 
 export async function deleteLabourerRecord(id: string) {

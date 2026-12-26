@@ -156,6 +156,28 @@ export async function createDocClient(input: {
   return { ok: true, client: toDocClient(data as Partial<DocClient>) };
 }
 
+/** Changes a client's name, mobile, address or GSTIN from a document screen. Every document of theirs shows the new name. */
+export async function updateDocClient(
+  id: string,
+  input: { name: string; phone?: string; address?: string; gstin?: string }
+): Promise<{ ok: true; client: DocClient } | { ok: false; error: string }> {
+  const name = input.name.trim();
+  if (!name) return { ok: false, error: "Client name is required." };
+  const gstin = (input.gstin ?? "").trim().toUpperCase();
+  if (gstin && !GSTIN_RE.test(gstin)) return { ok: false, error: "GSTIN must contain exactly 15 letters/numbers." };
+  const supabase = await createClient();
+  const { data: dup } = await supabase.from("clients").select("id").ilike("name", escapeLike(name)).neq("id", id).limit(1);
+  if (dup?.length) return { ok: false, error: "Another client already has this name." };
+
+  const row = { name, phone: input.phone?.trim() || null, address: input.address?.trim() || null };
+  let { data, error } = await supabase.from("clients").update({ ...row, gstin: gstin || null }).eq("id", id).select(CLIENT_COLS).maybeSingle();
+  // No GSTIN column yet (migration 0007 pending): save the rest, unless a GSTIN was typed and would be lost.
+  if (error && !gstin) ({ data, error } = await supabase.from("clients").update(row).eq("id", id).select("id, name, phone, address").maybeSingle());
+  if (error || !data) return { ok: false, error: "Could not save the client." };
+  revalidatePath("/admin", "layout");
+  return { ok: true, client: toDocClient(data as Partial<DocClient>) };
+}
+
 /**
  * Deletes a client from a document screen's client dropdown (no redirect, unlike the Clients page's Delete).
  * The database removes the client's work, payments, quotations, estimates and invoices with it. Throws when
@@ -342,11 +364,11 @@ export async function listEstimateOptions(): Promise<EstimateOption[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("estimates")
-    .select("id, no, total, taxable, subtotal, site_name, work_type, clients(name, gstin)")
+    .select("id, no, total, taxable, subtotal, site_name, work_type, clients(id, name, phone, address, gstin)")
     .not("confirmed_at", "is", null)
     .order("created_at", { ascending: false });
   return ((data ?? []) as unknown as (Omit<EstimateOption, "client"> & {
-    clients: { name: string; gstin: string | null } | null;
+    clients: DocClient | null;
   })[]).map(({ clients, ...r }) => ({ ...r, client: clients ?? null }));
 }
 

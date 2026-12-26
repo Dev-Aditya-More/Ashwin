@@ -68,9 +68,20 @@ export function AddClientDialog() {
   );
 }
 
-export function EditClientDialog({ client }: { client: Client }) {
+export function EditClientDialog({
+  client,
+  open,
+  onOpenChange,
+}: {
+  client: Omit<Client, "created_at">;
+  /** Open it from outside (e.g. a list's pencil) instead of its own Edit button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={
         <Button variant="outline" size="sm">
           Edit
@@ -145,7 +156,7 @@ export function AddClientWorkDialog({
           <Input id="work_date" name="work_date" type="date" defaultValue={today()} max={endOfCurrentMonth()} />
         </div>
       </div>
-      <ProjectSelect projects={projects} />
+      <ProjectSelect projects={projects} clientId={clientId} />
     </FormDialog>
   );
 }
@@ -202,7 +213,7 @@ export function EditClientWorkDialog({
           <Input id="work_date" name="work_date" type="date" defaultValue={work.work_date} max={endOfCurrentMonth()} />
         </div>
       </div>
-      <ProjectSelect projects={projects} defaultValue={work.project_id ?? ""} />
+      <ProjectSelect projects={projects} clientId={clientId} defaultValue={work.project_id ?? ""} />
     </FormDialog>
   );
 }
@@ -239,7 +250,7 @@ export function AddClientPaymentDialog({
         </div>
       </div>
       <BillLinkSelect bills={bills} />
-      <ProjectSelect projects={projects} />
+      <ProjectSelect projects={projects} clientId={clientId} />
       <PaymentModeSelect />
       <div className="space-y-1.5">
         <Label htmlFor="note">Note</Label>
@@ -296,7 +307,7 @@ export function EditClientPaymentDialog({
         </div>
       </div>
       <BillLinkSelect bills={bills} payment={payment} />
-      <ProjectSelect projects={projects} defaultValue={payment.project_id ?? ""} />
+      <ProjectSelect projects={projects} clientId={clientId} defaultValue={payment.project_id ?? ""} />
       <PaymentModeSelect defaultValue={payment.payment_mode ?? ""} />
       <div className="space-y-1.5">
         <Label htmlFor="note">Note</Label>

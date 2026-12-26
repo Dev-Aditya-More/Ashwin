@@ -101,6 +101,8 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
         footer.parentNode!.insertBefore(spacer, footer);
       }
     }
+    /** Everything after this element (the totals and signatures) stays together on one page. */
+    const keepAfter = spacer;
     if (spacer) {
       spacer.style.flex = "0 0 auto";
       spacer.style.height = "0px";
@@ -131,7 +133,7 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
       const foot = fr ? { top: fr.top, bottom: fr.bottom } : null;
       // Everything above the footer is paginated; the footer is drawn on every page.
       const total = foot ? Math.floor(foot.top) - 1 : bodyH; // stop short of the footer's top rule
-      const keepFrom = spacer ? spacer.getBoundingClientRect().bottom : null;
+      const keepFrom = keepAfter ? keepAfter.getBoundingClientRect().bottom : null;
       const head = headEl ? headEl.getBoundingClientRect().bottom : 0;
       // The headings band starts at the table's top edge so it keeps the table's top rule.
       const repeats = tables.map((t) => {
@@ -189,7 +191,8 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
     }
     const pagesBefore = slices.length;
     // Over several pages the totals follow straight after the last rows: no long run of empty table on the last page.
-    if (slices.length > 1 && opts.fit) spacer = null;
+    // Only the signatures (`.signpush` is the empty block above them) go down to the foot of the last page.
+    if (slices.length > 1 && opts.fit) spacer = d.querySelector<HTMLElement>(".signpush");
     const setSpacer = (h: number) => {
       spacer!.style.height = `${Math.max(0, Math.floor(h))}px`;
       m = measure();

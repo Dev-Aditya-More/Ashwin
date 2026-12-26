@@ -289,7 +289,19 @@ export function fitPages(d: Document, o: FitOptions) {
     }
   }
   // Over several pages the totals follow straight after the last rows: no long run of empty table on the last page.
-  if (pages > 1) return;
+  // Only the signatures (`.signpush` is the empty block above them) go down to the foot of the last page.
+  if (pages > 1) {
+    const push = d.querySelector(".signpush") as HTMLElement | null;
+    const tail = push?.parentElement;
+    if (!push || !tail) return;
+    const lastStart = usable + (pages - 2) * (usable - rep);
+    const box = tail.getBoundingClientRect();
+    const top = box.top - content.getBoundingClientRect().top;
+    // A bottom block that would be cut by the page break moves to the last page whole.
+    const used = top < lastStart ? box.height : top - lastStart + rep + box.height;
+    push.style.height = Math.max(0, usable - used - slack) + "px";
+    return;
+  }
   spacer.style.height = Math.max(0, usable - natural - slack) + "px";
 }
 
@@ -335,17 +347,32 @@ export function captureDocument(run: () => void): CapturedDocument | null {
   return doc;
 }
 
+/** A sentence rather than a short label: more than three words and too long to look right centred. */
+function isSentence(cellHtml: string) {
+  return cellHtml
+    .split(/<br\s*\/?>|<div[^>]*>/i)
+    .map((part) => part.replace(/<[^>]+>/g, "").replace(/&[#\w]+;/g, "x").trim())
+    .some((t) => t.length > 24 && t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length > 3);
+}
+
+/** Description cells (`td.d`) are centred; the ones that hold a sentence are marked `long` and start from the left. */
+function markLongCells(html: string) {
+  return html.replace(/<td class="d( [^"]*)?">([\s\S]*?)<\/td>/g, (cell, more = "", text) =>
+    isSentence(text) ? `<td class="d long${more}">${text}</td>` : cell
+  );
+}
+
 /** Strip scripts and add the device-independence / no-auto-link head tags every document gets. */
 export function prepareHtml(rawHtml: string, widthMm?: number): string {
   // Stop phones/PDF viewers turning phone numbers, e-mails and dates into tappable links.
-  return String(rawHtml)
+  return markLongCells(String(rawHtml))
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(
       /<head>/i,
       '<head><meta name="format-detection" content="telephone=no,date=no,address=no,email=no">' +
         '<meta name="viewport" content="width=device-width, initial-scale=1">' +
         // Never let a logo, long word or wide table push past the page edge on any device.
-        "<style>" + (widthMm ? `html,body{width:${widthMm}mm;min-width:${widthMm}mm}` : "") + "img{max-width:100%}table{max-width:100%}td.d,th.d{text-align:center!important}td,th{overflow-wrap:anywhere}" +
+        "<style>" + (widthMm ? `html,body{width:${widthMm}mm;min-width:${widthMm}mm}` : "") + "img{max-width:100%}table{max-width:100%}td.d,th.d{text-align:center!important}td.d.long{text-align:left!important;padding-left:8px!important}td,th{overflow-wrap:anywhere}" +
         "html{-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>"
     );
 }

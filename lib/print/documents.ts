@@ -114,7 +114,7 @@ function balanceQr(payee: { pa: string; pn: string }, balance: number, note: str
   return "https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&data=" + encodeURIComponent(upi);
 }
 
-/** Bank details with the balance QR beside them, printed at the top next to the party (estimates and fee-only detail sheets). */
+/** Bank details with the balance QR beside them: under the amount in words on estimates, next to the party on fee-only detail sheets. */
 function payBlock(workType: unknown, balance: number, note: string) {
   const qr = balanceQr(upiFor(workType), balance, note);
   return `<div class="paybox">${qr ? `<div class="qrw"><img src="${qr}" alt="UPI payment QR"><div>Scan to pay<br><b>${money(balance)}</b></div></div>` : ""}<div><b>Bank Details:</b><br>${bankFor(workType).replace(/,<br>/g, ", ")}</div></div>`;
@@ -397,9 +397,8 @@ export function printQuotationOrEstimate(
   const charges = quote ? null : chargesTable(d);
   const sign = `<div class="forco"><b>For</b> ${brandLogo(d.workType, "forlogo")}<div class="signgap"></div>Authorised Signatory</div>`;
   const summary = charges
-    ? `<div class="summary"><div class="words"><div><b>In Words:</b><br>${esc(amountInWords(charges.total))}</div><div class="esign"><div class="receiver">Client’s Signature</div>${sign}</div></div>${charges.html}</div>`
+    ? `<div class="summary"><div class="words"><div><b>In Words:</b><br>${esc(amountInWords(charges.total))}</div>${payBlock(d.workType, charges.balance, "Estimate " + d.no)}</div>${charges.html}</div><div class="signpush"></div><div class="esign"><div class="receiver">Client’s Signature</div>${sign}</div>`
     : "";
-  const pay = charges ? payBlock(d.workType, charges.balance, "Estimate " + d.no) : "";
   const footer = "";
   const estimateBottom = quote
     ? ""
@@ -424,7 +423,7 @@ ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0
 .to{line-height:1.6;margin:2mm 0 5mm;color:var(--c-client)}.to{font-size:10px}.to b.pn{font-size:14px;line-height:1.5}.intro{line-height:1.45;margin:0 0 10px}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px;align-items:stretch}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
 .charges{width:300px;border-collapse:collapse;flex:0 0 300px}.ise .charges{width:340px;flex-basis:340px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:center;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
-.summary .words{display:flex;flex-direction:column}.esign{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:auto;padding-top:8px}.receiver{white-space:nowrap}.ise .receiver{min-width:130px;border-top:1px solid #777;padding-top:2px;text-align:center;line-height:13px}.ise .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:5mm;margin:1mm 0 4mm}.ise .qrow>.to{flex:1;min-width:0;margin:0}
+.summary .words{display:flex;flex-direction:column}.esign{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:10px 6px 0}.ise .paybox{margin-top:auto;padding:8px 0 0;border:0;max-width:none}.receiver{white-space:nowrap}.ise .receiver{min-width:130px;border-top:1px solid #777;padding-top:2px;text-align:center;line-height:13px}.ise .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:5mm;margin:1mm 0 4mm}.ise .qrow>.to{flex:1;min-width:0;margin:0}
 .forco{text-align:right;line-height:13px}.forco b{color:var(--c-co)}.forlogo{height:28px;width:auto;vertical-align:middle;margin-left:3px}.forlogo.sq{height:40px}.signgap{height:40px}
 .address{text-align:center;border-top:1px solid #777;padding-top:5px;margin-top:8px;line-height:1.4}
 .bottom{display:flex;flex-direction:column}.isq .frame>tfoot>tr>td{height:${QUOTE_FOOT_MM}mm}.isq .bottom{position:fixed;left:12.7mm;right:12.7mm;bottom:12.7mm;background:#fff}
@@ -438,10 +437,10 @@ ${divine ? DIVINE_QUOTE_CSS : ""}${simple ? `${SIMPLE_HEAD_CSS}${FOOT_CSS}.isq .
       : classicHead
   )}<div class="page">${
     divine
-      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${pay}${metaBlock([[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
+      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${metaBlock([[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
       : simple
-      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${pay}${docHead(docName, [[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
-      : `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${pay}</div>`
+      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${docHead(docName, [[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
+      : `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div></div>`
   }${quote ? `<p class="intro">With reference to your requirement, we are pleased to submit our quotation for the proposed work at the above-mentioned site. This quotation includes supply and installation with all necessary materials as per the agreed terms.</p>` : ""}${itemsTable}${estimateBottom}</div>${FRAME_END}${quote ? `<div class="bottom"><div class="quoteFooterTerms">${quoteTerms(d.terms)}${sign}</div><div class="quoteSignatures"><div class="receiver">Receiver’s Signature: __________________________</div></div><div class="thankyou">Thank you for your business. We look forward to working with you.</div>${footer}</div>` : ""}${simple ? pageFooter(co) : ""}</body></html>`;
   // Quotation: its fixed footer is measured (pin) and reserved on every page; estimate: the footer is part of the page flow.
   printHtmlInFrame(html, {
@@ -921,7 +920,7 @@ export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]
     const rows = m.items
       .map(
         (i) =>
-          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td>${esc(i.product_type ?? "")}</td><td class="c">${esc(inchSizeOf(i.height_inches, i.length_inches))}</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches, feetDecimal))}</td><td class="c">${esc(formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit))}</td><td class="c">${esc(i.notes ?? "")}</td></tr>`
+          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td>${esc(i.product_type ?? "")}</td><td class="c">${esc(inchSizeOf(i.height_inches, i.length_inches))}</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches, feetDecimal))}</td><td class="c">${esc(formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit))}</td><td class="d">${esc(i.notes ?? "")}</td></tr>`
       )
       .join("");
     const totals = new Map<string, number>();

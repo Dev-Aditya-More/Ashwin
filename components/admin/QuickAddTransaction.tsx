@@ -4,7 +4,7 @@ import { todayIST } from "@/lib/today";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Download, Loader2, TriangleAlert } from "lucide-react";
+import { Download, Loader2, Pencil, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,8 @@ import { BillOptions } from "@/components/admin/dialogs/shared";
 import type { BillOption } from "@/lib/pay-against";
 import { ScanBillButton } from "@/components/admin/ScanBillButton";
 import type { ScannedBill } from "@/lib/scan-bill";
-import { updateClientGstin } from "@/lib/actions/month-view";
+import { FormDialog } from "@/components/admin/FormDialog";
+import { renameParty, updateClientGstin } from "@/lib/actions/month-view";
 import { GSTIN_RE } from "@/lib/doc-calc";
 import { endOfCurrentMonth } from "@/lib/date-limits";
 import { formatMoney } from "@/lib/format";
@@ -296,8 +297,9 @@ export function QuickAddTransaction({
           </div>
           <div className="space-y-1.5">
             <Label>Party Name</Label>
+            <div className="flex gap-2">
             <select
-              className={selectCls}
+              className={`${selectCls} min-w-0 flex-1`}
               value={customParty ? "__new__" : partyId}
               onChange={(e) => {
                 if (e.target.value === "__new__") {
@@ -317,6 +319,29 @@ export function QuickAddTransaction({
               ))}
               <option value="__new__">+ Add new {type.toLowerCase()}…</option>
             </select>
+            {party && (
+              <FormDialog
+                key={party.id}
+                title={`Edit ${type} Name`}
+                action={async (fd) => {
+                  const res = await renameParty(type, party.id, fd);
+                  // The form finds the party by name, so it follows the new one.
+                  if (!res?.error) setPartyName(String(fd.get("name") ?? ""));
+                  return res;
+                }}
+                trigger={
+                  <Button type="button" variant="outline" size="icon" className="shrink-0" title={`Edit name of ${party.name}`} aria-label={`Edit name of ${party.name}`}>
+                    <Pencil className="size-4" />
+                  </Button>
+                }
+              >
+                <div className="space-y-1.5">
+                  <Label htmlFor="rename-party">Name</Label>
+                  <Input id="rename-party" name="name" defaultValue={party.name} required />
+                </div>
+              </FormDialog>
+            )}
+            </div>
             {customParty && (
               <Input
                 autoFocus

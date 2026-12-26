@@ -59,9 +59,20 @@ export function AddVendorDialog() {
   );
 }
 
-export function EditVendorDialog({ vendor }: { vendor: Vendor }) {
+export function EditVendorDialog({
+  vendor,
+  open,
+  onOpenChange,
+}: {
+  vendor: Omit<Vendor, "created_at">;
+  /** Open it from outside (e.g. a list's pencil) instead of its own Edit button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={<Button variant="outline" size="sm">Edit</Button>}
       title="Edit Vendor"
       action={(fd) => updateVendorRecord(vendor.id, fd)}

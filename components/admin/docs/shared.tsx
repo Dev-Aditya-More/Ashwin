@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Plus, TriangleAlert, Loader2, Trash2 } from "lucide-react";
+import { Pencil, Plus, TriangleAlert, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createDocClient, deleteDocClient } from "@/lib/actions/documents";
+import { createDocClient, deleteDocClient, updateDocClient } from "@/lib/actions/documents";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import type { DocClient } from "@/lib/doc-types";
 
@@ -134,26 +134,6 @@ export function ClientPicker({
 }) {
   const selected = clients.find((c) => c.id === value);
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
-  const [form, setForm] = useState({ name: "", phone: "", address: "", gstin: "" });
-  const [error, setError] = useState("");
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    startTransition(async () => {
-      const res = await createDocClient(form);
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      onCreated(res.client);
-      onChange(res.client.id);
-      setForm({ name: "", phone: "", address: "", gstin: "" });
-      setOpen(false);
-      toast.success("New client saved");
-    });
-  }
 
   return (
     <>
@@ -167,6 +147,7 @@ export function ClientPicker({
             </option>
           ))}
         </select>
+        {selected && <EditDocClientButton client={selected} />}
         {selected && onDeleted && (
           <DeleteRowButton
             what={`client "${selected.name}" - this also deletes all their quotations, estimates, invoices, work entries and payments`}
@@ -187,37 +168,109 @@ export function ClientPicker({
         </Button>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add New Client</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={submit} className="space-y-4">
-            <Field label="Client name">
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-            </Field>
-            <Field label="Mobile (optional)">
-              <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </Field>
-            <Field label="Billing address (optional)">
-              <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            </Field>
-            <Field label="GSTIN (optional)">
-              <Input
-                value={form.gstin}
-                maxLength={15}
-                onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
-              />
-            </Field>
-            {error && <p className="text-sm text-rose-600">{error}</p>}
-            <DialogFooter>
-              <Button type="submit" disabled={pending}>
-                {pending ? <Loader2 className="size-4 animate-spin" /> : null} Save Client
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <DocClientDialog
+        open={open}
+        onOpenChange={setOpen}
+        onSaved={(c) => {
+          onCreated(c);
+          onChange(c.id);
+        }}
+      />
     </>
+  );
+}
+
+/** Pencil that edits a client's name, mobile, address and GSTIN without leaving the document. */
+export function EditDocClientButton({ client }: { client: DocClient }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" variant="outline" size="icon" className="shrink-0" title={`Edit client "${client.name}"`} aria-label={`Edit client "${client.name}"`} onClick={() => setOpen(true)}>
+        <Pencil className="size-4" />
+      </Button>
+      <DocClientDialog open={open} onOpenChange={setOpen} client={client} />
+    </>
+  );
+}
+
+/** Add a client, or edit the one given. */
+function DocClientDialog({
+  open,
+  onOpenChange,
+  client,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  client?: DocClient;
+  onSaved?: (c: DocClient) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{client ? "Edit Client" : "Add New Client"}</DialogTitle>
+        </DialogHeader>
+        {/* Mounted only while open, so it always starts from the client's current details. */}
+        <DocClientForm client={client} onSaved={onSaved} onDone={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DocClientForm({ client, onSaved, onDone }: { client?: DocClient; onSaved?: (c: DocClient) => void; onDone: () => void }) {
+  const [pending, startTransition] = useTransition();
+  const [form, setForm] = useState({
+    name: client?.name ?? "",
+    phone: client?.phone ?? "",
+    address: client?.address ?? "",
+    gstin: client?.gstin ?? "",
+  });
+  const [error, setError] = useState("");
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    startTransition(async () => {
+      try {
+        const res = client ? await updateDocClient(client.id, form) : await createDocClient(form);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        onSaved?.(res.client);
+        onDone();
+        toast.success(client ? "Client updated" : "New client saved");
+      } catch {
+        setError("Could not save the client. Please try again.");
+      }
+    });
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label="Client name">
+        <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+      </Field>
+      <Field label="Mobile (optional)">
+        <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+      </Field>
+      <Field label="Billing address (optional)">
+        <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+      </Field>
+      <Field label="GSTIN (optional)">
+        <Input
+          value={form.gstin}
+          maxLength={15}
+          onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
+        />
+      </Field>
+      {error && <p className="text-sm text-rose-600">{error}</p>}
+      <DialogFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? <Loader2 className="size-4 animate-spin" /> : null} Save Client
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

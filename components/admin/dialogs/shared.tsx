@@ -1,6 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { quickAddProject } from "@/lib/actions/projects";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoney } from "@/lib/format";
@@ -46,30 +50,112 @@ export function EntryTypeSelect({ defaultValue = "Payment" }: { defaultValue?: s
   );
 }
 
+/** A form dropdown with "+ Add new" at the end: type a name, press Add, and the new entry is saved and selected. */
+export function AddableSelect({
+  name,
+  options,
+  defaultValue = "",
+  none,
+  what,
+  onAdd,
+}: {
+  name: string;
+  options: { id: string; name: string }[];
+  defaultValue?: string;
+  /** Text of the empty choice. */
+  none: string;
+  /** What is added: "project", "client" … */
+  what: string;
+  onAdd: (name: string) => Promise<{ id: string } | { error: string }>;
+}) {
+  const [value, setValue] = useState(defaultValue);
+  const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState("");
+  const [pending, startTransition] = useTransition();
+  const all = [...options, ...added.filter((a) => !options.some((o) => o.id === a.id))];
+
+  function add() {
+    const label = text.trim();
+    if (!label || pending) return;
+    startTransition(async () => {
+      try {
+        const res = await onAdd(label);
+        if ("error" in res) {
+          toast.error(res.error);
+          return;
+        }
+        setAdded((a) => [...a, { id: res.id, name: label }]);
+        setValue(res.id);
+        setText("");
+        setAdding(false);
+        toast.success(`New ${what} added`);
+      } catch {
+        toast.error(`Could not add the ${what}. Please try again.`);
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-2">
+      <select
+        id={name}
+        name={name}
+        value={value}
+        onChange={(e) => {
+          if (e.target.value === "__new__") setAdding(true);
+          else setValue(e.target.value);
+        }}
+        className="w-full h-9 rounded-md border border-[var(--border)] bg-background px-3 text-sm"
+      >
+        <option value="">{none}</option>
+        {all.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+        <option value="__new__">+ Add new {what}…</option>
+      </select>
+      {adding && (
+        <div className="flex gap-2">
+          <Input
+            autoFocus
+            aria-label={`New ${what} name`}
+            placeholder={`New ${what} name`}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault(); // adds the entry instead of saving the whole form
+              add();
+            }}
+          />
+          <Button type="button" onClick={add} disabled={pending || !text.trim()}>
+            {pending ? <Loader2 className="size-4 animate-spin" /> : "Add"}
+          </Button>
+          <Button type="button" variant="ghost" disabled={pending} onClick={() => { setAdding(false); setText(""); }}>
+            Cancel
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProjectSelect({
   projects,
   defaultValue = "",
+  clientId,
 }: {
   projects: { id: string; name: string }[];
   defaultValue?: string;
+  /** The client a project added here belongs to. */
+  clientId?: string;
 }) {
-  if (projects.length === 0) return null;
   return (
     <div className="space-y-1.5">
       <Label htmlFor="project_id">Project / Site</Label>
-      <select
-        id="project_id"
-        name="project_id"
-        defaultValue={defaultValue}
-        className="w-full h-9 rounded-md border border-[var(--border)] bg-background px-3 text-sm"
-      >
-        <option value="">- None -</option>
-        {projects.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      <AddableSelect name="project_id" options={projects} defaultValue={defaultValue} none="- None -" what="project" onAdd={(n) => quickAddProject(n, clientId)} />
     </div>
   );
 }

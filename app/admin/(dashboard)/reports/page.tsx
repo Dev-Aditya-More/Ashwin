@@ -2,6 +2,7 @@ import dynamic from "next/dynamic";
 import { listClients } from "@/lib/actions/clients";
 import { listLabourers } from "@/lib/actions/labour";
 import { listVendors } from "@/lib/actions/vendors";
+import { getClientDocCounts } from "@/lib/actions/documents";
 import { getMonthlyPerformance } from "@/lib/actions/dashboard";
 import { DocumentRegister } from "@/components/admin/DocumentRegister";
 import { GLOSSARY } from "@/lib/glossary";
@@ -16,11 +17,12 @@ const MonthlyChart = dynamic(
 );
 
 export default async function ReportsPage() {
-  const [clients, labourers, vendors, monthly] = await Promise.all([
+  const [clients, labourers, vendors, monthly, docs] = await Promise.all([
     listClients(),
     listLabourers(),
     listVendors(),
     getMonthlyPerformance(),
+    getClientDocCounts(),
   ]);
 
   const totalReceivable = clients.reduce((a, c) => a + Math.max(c.balance, 0), 0);
@@ -29,7 +31,8 @@ export default async function ReportsPage() {
   const totalRevenue = monthly.reduce((a, m) => a + m.revenue, 0);
   const totalLabourCost = monthly.reduce((a, m) => a + m.labour, 0);
   const totalVendorCost = monthly.reduce((a, m) => a + m.vendor, 0);
-  const settledClients = clients.filter((c) => Math.abs(c.balance) < 0.005);
+  // Only clients whose Detail Sheet was made: someone with no work booked also has a ₹0 balance, but nothing was settled.
+  const settledClients = clients.filter((c) => docs[c.id]?.detailSheets && Math.abs(c.balance) < 0.005);
 
   return (
     <div className="space-y-6">
@@ -54,7 +57,7 @@ export default async function ReportsPage() {
       </div>
 
       <SettledClientsTable
-        rows={settledClients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount }))}
+        rows={settledClients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, notes: c.notes, gstin: c.gstin ?? null, address: c.address, workStatus: c.work_status ?? null, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount }))}
       />
 
       <QuickAccess />

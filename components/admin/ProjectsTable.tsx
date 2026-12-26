@@ -1,15 +1,25 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
 import { formatDate } from "@/lib/format";
 import { DataTable } from "@/components/admin/DataTable";
+import { AddValue, EditableName } from "@/components/admin/EditableCell";
+import { EditProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
+import type { ProjectStatus } from "@/lib/types";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/project-status";
 
-type ProjectRow = { id: string; name: string; client_name: string | null; site_address: string | null; status: string; created_at: string };
+type ProjectRow = { id: string; name: string; client_id: string | null; client_name: string | null; site_address: string | null; status: ProjectStatus; created_at: string };
 
 
-export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
+export function ProjectsTable({ rows, clients }: { rows: ProjectRow[]; clients: { id: string; name: string }[] }) {
+  const [row, setRow] = useState<ProjectRow | null>(null);
+  const [open, setOpen] = useState(false);
+  const edit = (p: ProjectRow) => {
+    setRow(p);
+    setOpen(true);
+  };
   return (
+    <>
     <DataTable
       rows={rows}
       rowKey={(p) => p.id}
@@ -21,14 +31,10 @@ export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
           header: "Project",
           value: (p) => p.name,
           filter: "text",
-          cell: (p) => (
-            <Link href={`/admin/projects/${p.id}`} className="font-medium hover:underline">
-              {p.name}
-            </Link>
-          ),
+          cell: (p) => <EditableName href={`/admin/projects/${p.id}`} name={p.name} onEdit={() => edit(p)} />,
         },
-        { id: "client", header: "Client", value: (p) => p.client_name ?? "", cell: (p) => p.client_name ?? "-", className: "text-[var(--text-muted)]" },
-        { id: "site", header: "Site Address", value: (p) => p.site_address ?? "", cell: (p) => p.site_address ?? "-", filter: "text", className: "text-[var(--text-muted)]" },
+        { id: "client", header: "Client", value: (p) => p.client_name ?? "", cell: (p) => p.client_name || <AddValue what="client" onClick={() => edit(p)} />, className: "text-[var(--text-muted)]" },
+        { id: "site", header: "Site Address", value: (p) => p.site_address ?? "", cell: (p) => p.site_address || <AddValue what="site address" onClick={() => edit(p)} />, filter: "text", className: "text-[var(--text-muted)]" },
         {
           id: "status",
           header: "Status",
@@ -38,5 +44,7 @@ export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
         { id: "created", header: "Created", value: (p) => p.created_at, cell: (p) => formatDate(p.created_at), filter: "date", align: "right", className: "text-[var(--text-muted)]" },
       ]}
     />
+    {row && <EditProjectDialog project={row} clients={clients} open={open} onOpenChange={setOpen} />}
+    </>
   );
 }

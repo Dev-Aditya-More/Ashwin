@@ -24,7 +24,7 @@ export default async function VendorsPage({
         <AddVendorDialog />
       </div>
 
-      <VendorsTable rows={vendors.map((v) => ({ id: v.id, name: v.name, phone: v.phone, category: v.category, billed: v.totalBilled, paid: v.totalPaid, balance: v.balance }))} ctx={ctx} initialSearch={q} />
+      <VendorsTable rows={vendors.map((v) => ({ id: v.id, name: v.name, phone: v.phone, notes: v.notes, category: v.category, billed: v.totalBilled, paid: v.totalPaid, balance: v.balance }))} ctx={ctx} initialSearch={q} />
     </div>
   );
 }

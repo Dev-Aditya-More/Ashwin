@@ -500,10 +500,10 @@ export function EstimateManager({
             />
           </Field>
           <Field label="Mobile Number">
-            <Input value={client?.phone ?? ""} readOnly placeholder="Select a client" className={readOnly} />
+            <Input value={client?.phone ?? ""} readOnly placeholder={client ? "Not added. Press the pencil to add it" : "Select a client"} className={readOnly} />
           </Field>
           <Field label="Client Address">
-            <Input value={client?.address ?? ""} readOnly placeholder="Select a client" className={readOnly} />
+            <Input value={client?.address ?? ""} readOnly placeholder={client ? "Not added. Press the pencil to add it" : "Select a client"} className={readOnly} />
           </Field>
           <Field label="Work Category">
             <select className={selectCls} value={workType} onChange={(e) => setWorkType(e.target.value)}>

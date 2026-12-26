@@ -58,9 +58,20 @@ export function AddLabourerDialog() {
   );
 }
 
-export function EditLabourerDialog({ labourer }: { labourer: Labourer }) {
+export function EditLabourerDialog({
+  labourer,
+  open,
+  onOpenChange,
+}: {
+  labourer: Omit<Labourer, "created_at">;
+  /** Open it from outside (e.g. a list's pencil) instead of its own Edit button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   return (
     <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={<Button variant="outline" size="sm">Edit</Button>}
       title="Edit Labourer"
       action={(fd) => updateLabourerRecord(labourer.id, fd)}

@@ -34,7 +34,7 @@ export default async function LabourPage({
         </div>
       </div>
 
-      <LabourTable rows={labourers.map((l) => ({ id: l.id, name: l.name, phone: l.phone, rate: l.default_rate ?? null, billed: l.totalWork, paid: l.totalPaid, balance: l.balance }))} ctx={ctx} initialSearch={q} />
+      <LabourTable rows={labourers.map((l) => ({ id: l.id, name: l.name, phone: l.phone, notes: l.notes, rate: l.default_rate ?? null, billed: l.totalWork, paid: l.totalPaid, balance: l.balance }))} ctx={ctx} initialSearch={q} />
     </div>
   );
 }

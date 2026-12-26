@@ -104,7 +104,7 @@ export async function getClient(id: string) {
   };
 }
 
-export async function createClientRecord(formData: FormData): Promise<{ id?: string }> {
+export async function createClientRecord(formData: FormData): Promise<{ id?: string; error?: string }> {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return {};
   const phone = String(formData.get("phone") ?? "").trim() || null;
@@ -112,7 +112,7 @@ export async function createClientRecord(formData: FormData): Promise<{ id?: str
   const opening_balance = Number(formData.get("opening_balance") ?? 0) || 0;
   const gstin = normaliseGstin(formData.get("gstin"));
   const work_status = String(formData.get("work_status") ?? "").trim() || null;
-  if (gstin === false) return {};
+  if (gstin === false) return { error: "GSTIN must contain exactly 15 letters/numbers." };
 
   const supabase = await createClient();
   let { data, error } = await supabase
@@ -124,7 +124,7 @@ export async function createClientRecord(formData: FormData): Promise<{ id?: str
     // gstin/work_status columns missing (migration 0007 pending) - save the base row.
     ({ data, error } = await supabase.from("clients").insert({ name, phone, address }).select("id").single());
   }
-  if (error || !data) return {};
+  if (error || !data) return { error: "Could not save the client. Please try again." };
 
   if (opening_balance) {
     const [fy, actorEmail] = await Promise.all([
@@ -139,19 +139,20 @@ export async function createClientRecord(formData: FormData): Promise<{ id?: str
   return { id: data.id };
 }
 
-export async function updateClientRecord(id: string, formData: FormData) {
+export async function updateClientRecord(id: string, formData: FormData): Promise<{ error?: string } | void> {
   const name = String(formData.get("name") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const address = String(formData.get("address") ?? "").trim() || null;
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const gstin = normaliseGstin(formData.get("gstin"));
   const work_status = String(formData.get("work_status") ?? "").trim() || null;
-  if (gstin === false) return;
+  if (!name) return { error: "Client name is required." };
+  if (gstin === false) return { error: "GSTIN must contain exactly 15 letters/numbers." };
 
   const supabase = await createClient();
   await updateSafely(supabase, "clients", id, { name, phone, address, notes }, { gstin, work_status });
-  revalidatePath(`/admin/clients/${id}`);
-  revalidatePath("/admin/clients");
+  // The name shows on every screen (quotations, estimates, invoices, reports), so all of them reload.
+  revalidatePath("/admin", "layout");
 }
 
 export async function deleteClientRecord(id: string) {

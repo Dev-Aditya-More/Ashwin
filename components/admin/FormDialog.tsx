@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
-export type FormActionResult = { warning?: string; id?: string } | void;
+export type FormActionResult = { warning?: string; error?: string; id?: string } | void;
 
 export function FormDialog({
   trigger,
@@ -57,6 +57,10 @@ export function FormDialog({
     startTransition(async () => {
       try {
         const result = await action(formData);
+        if (result?.error) {
+          toast.error(result.error);
+          return;
+        }
         if (result?.warning) {
           pendingFormData.current = formData;
           setWarning(result.warning);

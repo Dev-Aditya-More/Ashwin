@@ -17,7 +17,7 @@ export default async function ProjectsPage() {
         <AddProjectDialog clients={clients} />
       </div>
 
-      <ProjectsTable rows={projects.map((p) => ({ id: p.id, name: p.name, client_name: p.client_name ?? null, site_address: p.site_address ?? null, status: p.status, created_at: p.created_at }))} />
+      <ProjectsTable clients={clients} rows={projects.map((p) => ({ id: p.id, name: p.name, client_id: p.client_id, client_name: p.client_name ?? null, site_address: p.site_address ?? null, status: p.status, created_at: p.created_at }))} />
     </div>
   );
 }

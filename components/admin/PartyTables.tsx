@@ -1,8 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
 import { formatMoney } from "@/lib/format";
 import { DataTable, type Column } from "@/components/admin/DataTable";
+import { AddValue, EditableName } from "@/components/admin/EditableCell";
+import { EditClientDialog } from "@/components/admin/dialogs/ClientDialogs";
+import { EditVendorDialog } from "@/components/admin/dialogs/VendorDialogs";
+import { EditLabourerDialog } from "@/components/admin/dialogs/LabourDialogs";
 import { QuickContactActions } from "@/components/admin/QuickContactActions";
 import type { ContactContext } from "@/lib/actions/whatsapp";
 
@@ -10,7 +14,14 @@ import type { ContactContext } from "@/lib/actions/whatsapp";
  * Clients, Vendors and Labour lists. One colour rule everywhere: amber = money still pending (they owe us /
  * we owe them), blue = advance sitting with the other side, grey = settled.
  */
-type Party = { id: string; name: string; phone: string | null; billed: number; paid: number; balance: number };
+type Party = { id: string; name: string; phone: string | null; notes: string | null; billed: number; paid: number; balance: number };
+
+/** The row whose Edit dialog is open. The row is kept while the dialog closes, so it never unmounts half open. */
+function useEditing<T>() {
+  const [row, setRow] = useState<T | null>(null);
+  const [open, setOpen] = useState(false);
+  return { row, open, setOpen, edit: (r: T) => { setRow(r); setOpen(true); } };
+}
 
 const statusOf = (b: number) => (b > 0 ? "Pending" : b < 0 ? "Advance" : "Settled");
 function BalanceBadge({ value }: { value: number }) {
@@ -30,6 +41,7 @@ function PartyTable<P extends Party>({
   ctx,
   initialSearch,
   empty,
+  onEdit,
 }: {
   rows: P[];
   extra: Column<P>[];
@@ -39,6 +51,7 @@ function PartyTable<P extends Party>({
   ctx: ContactContext;
   initialSearch?: string;
   empty: string;
+  onEdit: (row: P) => void;
 }) {
   const columns: Column<P>[] = [
     {
@@ -46,13 +59,9 @@ function PartyTable<P extends Party>({
       header: "Name",
       value: (r) => r.name,
       filter: "text",
-      cell: (r) => (
-        <Link href={`${href}/${r.id}`} className="font-medium hover:underline">
-          {r.name}
-        </Link>
-      ),
+      cell: (r) => <EditableName href={`${href}/${r.id}`} name={r.name} onEdit={() => onEdit(r)} />,
     },
-    { id: "phone", header: "Phone", value: (r) => r.phone ?? "", cell: (r) => r.phone ?? "-", filter: "text", className: "text-[var(--text-muted)]" },
+    { id: "phone", header: "Phone", value: (r) => r.phone ?? "", cell: (r) => r.phone || <AddValue what="phone" onClick={() => onEdit(r)} />, filter: "text", className: "text-[var(--text-muted)]" },
     ...extra,
     { id: "billed", header: labels.billed, value: (r) => r.billed, cell: (r) => amt(r.billed), filter: "range", align: "right", className: "text-[var(--text-muted)]" },
     { id: "paid", header: labels.paid, value: (r) => r.paid, cell: (r) => amt(r.paid), filter: "range", align: "right", className: "text-[var(--text-muted)]" },
@@ -110,8 +119,11 @@ function PartyTable<P extends Party>({
 type ClientRow = Party & { gstin: string | null; address: string | null; workStatus: string | null; discount: number };
 export function ClientsTable({ rows, ctx, initialSearch }: { rows: ClientRow[]; ctx: ContactContext; initialSearch?: string }) {
   const muted = "text-[var(--text-muted)]";
+  const { row, open, setOpen, edit } = useEditing<ClientRow>();
   return (
+    <>
     <PartyTable
+      onEdit={edit}
       rows={rows}
       href="/admin/clients"
       category="Client"
@@ -120,41 +132,50 @@ export function ClientsTable({ rows, ctx, initialSearch }: { rows: ClientRow[]; 
       labels={{ billed: "Total Billed", paid: "Total Received" }}
       empty="No clients yet. A client appears here once their Estimate is converted to a Detail Sheet."
       extra={[
-        { id: "gstin", header: "GSTIN", value: (r) => r.gstin ?? "", cell: (r) => r.gstin ?? "-", filter: "text", className: `${muted} font-mono text-xs` },
-        { id: "address", header: "Address", value: (r) => r.address ?? "", cell: (r) => r.address ?? "-", filter: "text", className: muted },
-        { id: "work", header: "Work", value: (r) => r.workStatus ?? "", cell: (r) => r.workStatus ?? "-", className: muted },
+        { id: "gstin", header: "GSTIN", value: (r) => r.gstin ?? "", cell: (r) => r.gstin || <AddValue what="GSTIN" onClick={() => edit(r)} />, filter: "text", className: `${muted} font-mono text-xs` },
+        { id: "address", header: "Address", value: (r) => r.address ?? "", cell: (r) => r.address || <AddValue what="address" onClick={() => edit(r)} />, filter: "text", className: muted },
+        { id: "work", header: "Work", value: (r) => r.workStatus ?? "", cell: (r) => r.workStatus || <AddValue what="work status" onClick={() => edit(r)} />, className: muted },
         { id: "discount", header: "Discount", value: (r) => r.discount, cell: (r) => amt(r.discount), filter: "range", align: "right", className: "text-[var(--text-muted)]" },
       ]}
     />
+    {row && <EditClientDialog client={{ ...row, work_status: row.workStatus }} open={open} onOpenChange={setOpen} />}
+    </>
   );
 }
 
-type SettledRow = { id: string; name: string; phone: string | null; billed: number; paid: number; discount: number };
-/** Reports: clients with nothing left to pay. The columns hold functions, so they must be defined in a client file. */
+type SettledRow = Omit<ClientRow, "balance">;
+/** Reports: clients with a Detail Sheet and nothing left to pay. The columns hold functions, so they must be defined in a client file. */
 export function SettledClientsTable({ rows }: { rows: SettledRow[] }) {
+  const { row, open, setOpen, edit } = useEditing<SettledRow>();
   const columns: Column<SettledRow>[] = [
-    { id: "name", header: "Client", value: (r) => r.name, filter: "text", cell: (r) => <Link className="font-medium hover:underline" href={`/admin/clients/${r.id}`}>{r.name}</Link> },
-    { id: "phone", header: "Phone", value: (r) => r.phone ?? "", filter: "text", cell: (r) => r.phone ?? "-" },
+    { id: "name", header: "Client", value: (r) => r.name, filter: "text", cell: (r) => <EditableName href={`/admin/clients/${r.id}`} name={r.name} onEdit={() => edit(r)} /> },
+    { id: "phone", header: "Phone", value: (r) => r.phone ?? "", filter: "text", cell: (r) => r.phone || <AddValue what="phone" onClick={() => edit(r)} /> },
     { id: "billed", header: "Total billed", value: (r) => r.billed, filter: "range", align: "right", cell: (r) => formatMoney(r.billed) },
     { id: "received", header: "Total received", value: (r) => r.paid, filter: "range", align: "right", cell: (r) => formatMoney(r.paid) },
     { id: "discount", header: "Discount", value: (r) => r.discount, filter: "range", align: "right", cell: (r) => formatMoney(r.discount) },
   ];
   return (
+    <>
     <DataTable
       title={`Settled Clients (${rows.length})`}
       rows={rows}
       columns={columns}
       rowKey={(r) => r.id}
-      empty="No settled clients yet."
+      empty="No settled clients with a Detail Sheet yet."
       searchPlaceholder="Search settled clients…"
     />
+    {row && <EditClientDialog client={{ ...row, work_status: row.workStatus }} open={open} onOpenChange={setOpen} />}
+    </>
   );
 }
 
 type VendorRow = Party & { category: string | null };
 export function VendorsTable({ rows, ctx, initialSearch }: { rows: VendorRow[]; ctx: ContactContext; initialSearch?: string }) {
+  const { row, open, setOpen, edit } = useEditing<VendorRow>();
   return (
+    <>
     <PartyTable
+      onEdit={edit}
       rows={rows}
       href="/admin/vendors"
       category="Vendor"
@@ -162,15 +183,20 @@ export function VendorsTable({ rows, ctx, initialSearch }: { rows: VendorRow[]; 
       initialSearch={initialSearch}
       labels={{ billed: "Total Billed", paid: "Total Paid" }}
       empty="No vendors yet."
-      extra={[{ id: "category", header: "Category", value: (r) => r.category ?? "", cell: (r) => r.category ?? "-", className: "text-[var(--text-muted)]" }]}
+      extra={[{ id: "category", header: "Category", value: (r) => r.category ?? "", cell: (r) => r.category || <AddValue what="category" onClick={() => edit(r)} />, className: "text-[var(--text-muted)]" }]}
     />
+    {row && <EditVendorDialog vendor={row} open={open} onOpenChange={setOpen} />}
+    </>
   );
 }
 
 type LabourRow = Party & { rate: number | null };
 export function LabourTable({ rows, ctx, initialSearch }: { rows: LabourRow[]; ctx: ContactContext; initialSearch?: string }) {
+  const { row, open, setOpen, edit } = useEditing<LabourRow>();
   return (
+    <>
     <PartyTable
+      onEdit={edit}
       rows={rows}
       href="/admin/labour"
       category="Labour"
@@ -179,8 +205,10 @@ export function LabourTable({ rows, ctx, initialSearch }: { rows: LabourRow[]; c
       labels={{ billed: "Total Work", paid: "Total Paid" }}
       empty="No workers yet."
       extra={[
-        { id: "rate", header: "Default Rate", value: (r) => r.rate ?? 0, cell: (r) => (r.rate ? formatMoney(r.rate) : "-"), filter: "range", className: "text-[var(--text-muted)]" },
+        { id: "rate", header: "Default Rate", value: (r) => r.rate ?? 0, cell: (r) => (r.rate ? formatMoney(r.rate) : <AddValue what="rate" onClick={() => edit(r)} />), filter: "range", className: "text-[var(--text-muted)]" },
       ]}
     />
+    {row && <EditLabourerDialog labourer={{ ...row, default_rate: row.rate }} open={open} onOpenChange={setOpen} />}
+    </>
   );
 }

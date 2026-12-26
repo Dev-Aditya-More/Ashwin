@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { Field, SetupNotice, selectCls } from "@/components/admin/docs/shared";
+import { EditDocClientButton, Field, SetupNotice, selectCls } from "@/components/admin/docs/shared";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import { deleteDocument, getNextDocNo, saveInvoice, updateInvoice } from "@/lib/actions/documents";
 import type { EstimateOption, GstInvoice } from "@/lib/doc-types";
@@ -114,7 +114,7 @@ export function InvoiceManager({
   const [deleting, setDeleting] = useState<GstInvoice | null>(null);
 
   const est = editing
-    ? ({ id: editing.estimate_id ?? "", no: editing.estimate_no ?? "", client: editing.client, taxable: editing.taxable, subtotal: editing.subtotal, total: editing.total, site_name: editing.site_name } as unknown as EstimateOption)
+    ? ({ id: editing.estimate_id ?? "", no: editing.estimate_no ?? "", client: rows.find((r) => r.id === editing.id)?.client ?? editing.client, taxable: editing.taxable, subtotal: editing.subtotal, total: editing.total, site_name: editing.site_name } as unknown as EstimateOption)
     : estimates.find((e) => e.id === estimateId);
 
   function startEdit(inv: GstInvoice) {
@@ -265,6 +265,7 @@ export function InvoiceManager({
         <p className="rounded-md border-l-4 border-amber-400 bg-amber-50 px-3 py-2 text-sm">
           {est ? (
             <>
+              {est.client && <span className="float-right ml-2"><EditDocClientButton client={est.client} /></span>}
               Client: <b>{est.client?.name}</b> · GSTIN: {est.client?.gstin || "Not entered"} · Detail Sheet: {est.no}
               <br />
               Taxable value: {money(taxable)} · GST {rate}%: {money(tax)} ·{" "}

@@ -84,7 +84,7 @@ export type EstimateOption = {
   subtotal: number;
   site_name: string | null;
   work_type?: string | null;
-  client: { name: string; gstin: string | null } | null;
+  client: DocClient | null;
 };
 
 export type CatalogMap = Record<string, string[]>;
