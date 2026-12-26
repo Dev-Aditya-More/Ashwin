@@ -1,128 +1,98 @@
 "use client";
-import { useState } from "react";
-import { motion } from "framer-motion";
+
+import { motion, useReducedMotion } from "framer-motion";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { services } from "@/lib/services-data";
 
 export default function Services() {
-  const [hovered, setHovered] = useState<number | null>(null);
-
-  const container = {
-    hidden: {},
-    show: {
-      transition: {
-        staggerChildren: 0.12,
-      },
-    },
-  };
-
-  const item = {
-    hidden: { opacity: 0, y: 30 },
-    show: { opacity: 1, y: 0 },
-  };
+  const shouldReduceMotion = useReducedMotion();
 
   return (
     <section
       id="services"
-      className="w-full pt-10 sm:pt-12 md:pt-14 pb-16 sm:pb-20 md:pb-24 px-4 sm:px-6 md:px-10 surface-warm border-t border-[var(--border)]"
+      className="w-full border-t border-[#e7e2da] bg-[#f7f5f1] px-4 py-16 sm:px-6 sm:py-20 md:px-10 md:py-24"
     >
-      <div className="max-w-7xl mx-auto">
-        
-        {/* ✅ FIXED HEADER */}
+      <div className="mx-auto max-w-7xl">
         <motion.div
-          initial={{ opacity: 0, y: 30 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.55, ease: "easeOut" }}
           viewport={{ once: true }}
-          className="mb-8 md:mb-10 pb-4 md:pb-6 border-b border-[var(--border)]"
+          className="mb-10 grid gap-5 border-b border-[#e3ded6] pb-8 sm:mb-12 sm:pb-10"
+          style={{
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 25rem), 1fr))",
+          }}
         >
-          <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl leading-tight text-[var(--text-primary)]">
-            What We <br />
-            <span className="italic text-[var(--gold-light)]">Offer</span>
+          <h2 className="font-serif text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.96] tracking-[-0.035em] text-[#171614]">
+            From the first plan
+            <span className="block italic text-[var(--gold-light)]">
+              to the final finish.
+            </span>
           </h2>
-
-          <p className="mt-4 max-w-lg text-sm text-[var(--text-secondary)] leading-relaxed">
-            Comprehensive civil, architectural, landscape, and interior design solutions tailored for residential and commercial spaces.
+          <p className="max-w-lg self-end text-sm leading-relaxed text-[#625f59] sm:text-base">
+            Civil, architectural, landscape, and interior design—coordinated
+            with on-site execution for homes and businesses.
           </p>
         </motion.div>
 
-        {/* Services list */}
-        <motion.div
-          variants={container}
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true }}
+        <div
+          className="grid gap-4"
+          style={{
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 25rem), 1fr))",
+          }}
         >
-          {services.map((s, i) => {
-            const isActive = hovered === i;
+          {services.map((service, index) => (
+            <motion.article
+              key={service.slug}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+              transition={{
+                duration: shouldReduceMotion ? 0 : 0.4,
+                delay: shouldReduceMotion ? 0 : (index % 3) * 0.06,
+                ease: "easeOut",
+              }}
+              viewport={{ once: true, amount: 0.15 }}
+              className="group flex min-h-64 flex-col justify-between border border-[#e3ded6] bg-white/70 p-6 transition-shadow duration-300 hover:shadow-[0_16px_36px_-24px_rgba(23,22,20,0.35)] sm:p-8"
+            >
+              <ArrowUpRight
+                size={18}
+                aria-hidden="true"
+                className="text-[var(--brand)] transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1"
+              />
 
-            return (
-              <motion.div
-                key={i}
-                variants={item}
-                transition={{ duration: 0.5 }}
-                onMouseEnter={() => setHovered(i)}
-                onMouseLeave={() => setHovered(null)}
-                onClick={() => setHovered(isActive ? null : i)}
-                className={`grid grid-cols-[20px_1fr] gap-4 md:gap-6 px-3 md:px-5 py-5 md:py-7 mb-3 rounded-xl border border-[var(--border)] bg-white/70 cursor-pointer card-lift ${
-                  isActive ? "!bg-white ring-1 ring-[rgba(129,60,149,0.45)]" : ""
-                }`}
+              <div className="my-8">
+                <h3 className="font-serif text-2xl tracking-[-0.02em] text-[#171614] sm:text-3xl">
+                  {service.title}
+                </h3>
+                <p className="mt-3 max-w-lg text-sm leading-relaxed text-[#625f59]">
+                  {service.shortDescription}
+                </p>
+              </div>
+
+              <Link
+                href={`/services/${service.slug}`}
+                className="inline-flex w-fit items-center gap-2 border-b border-[#b8afa3] pb-1 text-xs font-medium tracking-wide text-[#171614] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand)]"
               >
-                {/* Bullet */}
-                <div className="flex items-start justify-center mt-2">
-                  <span
-                    className={`w-2 h-2 rounded-full transition-all duration-300 ${
-                      isActive
-                        ? "bg-[var(--gold)] scale-125"
-                        : "bg-[var(--text-muted)]"
-                    }`}
-                  />
-                </div>
+                Explore {service.title}
+                <span aria-hidden="true">&rarr;</span>
+              </Link>
+            </motion.article>
+          ))}
+        </div>
 
-                {/* Content */}
-                <div>
-                  <h3
-                    className={`font-serif text-lg sm:text-xl md:text-2xl transition ${
-                      isActive
-                        ? "text-[var(--text-primary)]"
-                        : "text-[var(--text-secondary)]"
-                    }`}
-                  >
-                    {s.title}
-                  </h3>
-
-                  <div
-                    className={`transition-all duration-300 ${
-                      isActive ? "max-h-40 opacity-100" : "max-h-0 opacity-0"
-                    } overflow-hidden`}
-                  >
-                    <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-2">
-                      {s.shortDescription}
-                    </p>
-                    <Link
-                      href={`/services/${s.slug}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-block mt-2 text-xs tracking-widest uppercase text-[var(--gold)] hover:text-[var(--gold-light)] transition"
-                    >
-                      Learn more &rarr;
-                    </Link>
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })}
-        </motion.div>
-
-        {/* View All */}
-        <div className="mt-10 flex justify-center">
+        <div className="mt-10 flex justify-center sm:mt-12">
           <Link
             href="/services"
-            className="relative overflow-hidden text-xs sm:text-sm px-6 py-3 border border-[var(--text-primary)] text-[var(--text-primary)] btn-depth-outline bg-white group"
+            className="group inline-flex items-center gap-3 border-b border-[#171614] pb-2 text-sm text-[#171614] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
           >
-            <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-300 group-hover:w-full"></span>
-            <span className="relative z-10 group-hover:text-white transition">
-              View All Services
-            </span>
+            View all services
+            <ArrowUpRight
+              size={16}
+              aria-hidden="true"
+              className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            />
           </Link>
         </div>
       </div>

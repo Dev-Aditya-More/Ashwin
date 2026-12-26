@@ -1,120 +1,96 @@
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { services } from "@/lib/services-data";
-import { Logo } from "@/components/brand/Logo";
+
+const linkClass =
+  "group inline-flex items-center gap-1 text-sm text-white/65 transition-colors duration-200 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--gold-light)]";
 
 export default function Footer() {
   return (
-    <footer className="w-full border-t border-[#E5E5E5] py-12 px-4 sm:px-6 md:px-10 bg-gradient-to-b from-white to-[#f3eff6] shadow-[inset_0_20px_30px_-30px_rgba(17,17,17,0.2)]">
-      <div className="max-w-7xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-8 text-sm">
-        {/* Brand */}
-        <div className="col-span-2 sm:col-span-1">
-          <Logo className="h-20 w-auto" />
-          <p className="mt-3 text-xs text-[#777777] leading-relaxed">
-            Civil, architectural, landscape, and interior design services —
-            based in Chhatrapati Sambhajinagar, serving clients across India.
+    <footer className="w-full border-t border-white/10 bg-[#151412] px-4 py-12 text-white sm:px-6 sm:py-14 md:px-10 md:py-16">
+      <div className="mx-auto max-w-7xl">
+        <div className="flex flex-col gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-center sm:justify-between">
+          <p className="font-serif text-2xl tracking-[-0.02em] text-white">
+            Ashwin Creations
+          </p>
+          <p className="max-w-lg text-sm leading-relaxed text-white/60">
+            Civil, architectural, landscape, and interior design for homes and
+            businesses in Chhatrapati Sambhajinagar and across India.
           </p>
         </div>
 
-        {/* Quick links */}
-        <div>
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#888888] mb-3">
-            Explore
-          </p>
-          <ul className="space-y-2 text-[#555555]">
-            <li>
-              <Link href="/" className="hover:text-[var(--brand)]">
-                Home
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/portfolio"
-                className="hover:text-[var(--brand)]"
-              >
-                Portfolio
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/services"
-                className="hover:text-[var(--brand)]"
-              >
-                Services
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/#about"
-                className="hover:text-[var(--brand)]"
-              >
-                About
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/#contact"
-                className="hover:text-[var(--brand)]"
-              >
-                Contact
-              </Link>
-            </li>
-          </ul>
-        </div>
+        <div
+          className="grid gap-x-8 gap-y-10 pt-8"
+          style={{
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))",
+          }}
+        >
+          <nav aria-label="Explore">
+            <h2 className="mb-4 text-xs font-medium tracking-[0.16em] text-[var(--gold-light)]">
+              Explore
+            </h2>
+            <ul className="space-y-3">
+              <li><Link href="/" className={linkClass}>Home</Link></li>
+              <li><Link href="/portfolio" className={linkClass}>Portfolio</Link></li>
+              <li><Link href="/services" className={linkClass}>Services</Link></li>
+              <li><Link href="/blog" className={linkClass}>Journal</Link></li>
+              <li><Link href="/#about" className={linkClass}>About</Link></li>
+              <li><Link href="/#contact" className={linkClass}>Contact</Link></li>
+            </ul>
+          </nav>
 
-        {/* Services */}
-        <div>
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#888888] mb-3">
-            Services
-          </p>
-          <ul className="space-y-2 text-[#555555]">
-            {services.map((service) => (
-              <li key={service.slug}>
-                <Link
-                  href={`/services/${service.slug}`}
-                  className="hover:text-[var(--brand)]"
-                >
-                  {service.title}
-                </Link>
+          <nav aria-label="Services">
+            <h2 className="mb-4 text-xs font-medium tracking-[0.16em] text-[var(--gold-light)]">
+              Services
+            </h2>
+            <ul className="space-y-3">
+              {services.map((service) => (
+                <li key={service.slug}>
+                  <Link href={`/services/${service.slug}`} className={linkClass}>
+                    {service.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <address className="not-italic">
+            <h2 className="mb-4 text-xs font-medium tracking-[0.16em] text-[var(--gold-light)]">
+              Get in touch
+            </h2>
+            <ul className="space-y-3">
+              <li>
+                <a href="tel:+919822990577" className={linkClass}>
+                  +91 9822 990 577
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
               </li>
-            ))}
-          </ul>
-        </div>
-
-        {/* Contact */}
-        <div>
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#888888] mb-3">
-            Contact
-          </p>
-          <ul className="space-y-2 text-[#555555]">
-            <li>
-              <a
-                href="tel:+919822990577"
-                className="hover:text-[var(--brand)]"
-              >
-                +91 9822 990 577
-              </a>
-            </li>
-            <li>
-              <a
-                href="mailto:vikas@ashwincreations.com"
-                className="hover:text-[var(--brand)]"
-              >
-                vikas@ashwincreations.com
-              </a>
-            </li>
-            <li className="text-xs leading-relaxed text-[#777777]">
-              10, Ghole Complex, Near Mhaske Petrol Pump, Beed Bypass Road,
-              Chhatrapati Sambhajinagar – 431010, Maharashtra, India
-            </li>
-          </ul>
+              <li>
+                <a href="mailto:vikas@ashwincreations.com" className={linkClass}>
+                  vikas@ashwincreations.com
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
+              </li>
+              <li className="max-w-xs pt-1 text-sm leading-relaxed text-white/55">
+                10, Ghole Complex, Near Mhaske Petrol Pump, Beed Bypass Road,
+                Chhatrapati Sambhajinagar – 431010, Maharashtra, India
+              </li>
+            </ul>
+          </address>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-[#E5E5E5] flex flex-wrap items-center justify-between gap-4">
-        <p className="text-[#111111] text-xs">
+      <div className="mx-auto mt-12 flex max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
+        <p className="text-xs text-white/50">
           &copy; {new Date().getFullYear()} Ashwin Creations. All rights
           reserved.
         </p>
+        <Link
+          href="/#home"
+          className="text-xs text-white/50 transition-colors hover:text-[var(--gold-light)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--gold-light)]"
+        >
+          Back to top ↑
+        </Link>
       </div>
     </footer>
   );

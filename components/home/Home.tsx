@@ -1,11 +1,12 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import SocialLinks from "../ui/SocialLinks";
 import Image from "next/image";
-import { Logo } from "@/components/brand/Logo";
+import { ArrowUpRight, Phone } from "lucide-react";
 
 export default function Home() {
+  const shouldReduceMotion = useReducedMotion();
   const phoneNumber = "+919822990577";
 
   const handleCallClick = () => {
@@ -20,8 +21,6 @@ export default function Home() {
       window.location.href = `tel:${phoneNumber}`;
     } else {
       navigator.clipboard.writeText(phoneNumber);
-
-      // optional but clean feedback
       alert(`Number copied: ${phoneNumber}`);
     }
   };
@@ -29,75 +28,79 @@ export default function Home() {
   return (
     <section
       id="home"
-      className="relative w-full min-h-[88vh] md:h-[94vh] flex items-center justify-center overflow-hidden"
+      className="relative flex min-h-[92svh] w-full items-end overflow-hidden bg-[#111111] md:min-h-[94vh]"
     >
-      {/* Background */}
-      <Image
-        src="/gallery/bedroom-09.jpeg"
-        alt="Modern bedroom interior designed by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad)"
-        fill
-        priority
-        className="object-cover object-[50%_60%] z-0 saturate-[1.1]"
-      />
+      <motion.div
+        className="absolute inset-0 z-0"
+        initial={shouldReduceMotion ? false : { scale: 1.04 }}
+        animate={{ scale: 1 }}
+        transition={
+          shouldReduceMotion
+            ? { duration: 0 }
+            : { duration: 1.4, ease: "easeOut" }
+        }
+      >
+        <Image
+          src="/gallery/living-room-02.jpeg"
+          alt="Contemporary living room interior designed by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad)"
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-[55%_50%] saturate-[1.02]"
+        />
+      </motion.div>
 
-      <div className="absolute inset-0 z-[1] bg-gradient-to-b from-black/50 via-black/10 to-black/55" />
-      <div className="absolute inset-0 z-[1] bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(0,0,0,0.38)_100%)]" />
-      <div className="absolute inset-x-0 bottom-0 h-32 z-[2] bg-gradient-to-b from-transparent to-white" />
+      <div className="absolute inset-0 z-[1] bg-gradient-to-r from-black/80 via-black/45 to-black/10" />
+      <div className="absolute inset-0 z-[1] bg-gradient-to-t from-black/70 via-transparent to-black/15" />
 
-      {/* Content */}
-      <div className="relative z-10 flex justify-center px-4 sm:px-6 md:px-10">
-        <div className="relative text-center px-6 py-8 sm:px-12 sm:py-12 rounded-3xl bg-white/95 backdrop-blur-xl ring-1 ring-[rgba(201,166,107,0.6)] shadow-[0_40px_100px_-20px_rgba(0,0,0,0.7),0_0_0_8px_rgba(255,255,255,0.12)] max-w-xl w-full">
-          {/* ✅ SEO Heading (invisible visually if needed) */}
-          <h1 className="sr-only">
-            Ashwin Creations — Interior Designer &amp; Architect in
-            Chhatrapati Sambhajinagar (Aurangabad)
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 pb-7 pt-32 sm:px-8 md:px-10 md:pb-9">
+        <motion.div
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 22 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            shouldReduceMotion
+              ? { duration: 0 }
+              : { duration: 0.7, delay: 0.15, ease: "easeOut" }
+          }
+          className="max-w-5xl"
+        >
+          <h1 className="font-serif text-[clamp(3rem,7vw,7rem)] leading-[0.94] tracking-[-0.045em] text-white">
+            Built around
+            <span className="mt-1 block italic text-[var(--gold-light)]">
+              the way you live.
+            </span>
           </h1>
 
-          {/* Logo */}
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: "easeOut" }}
-            className="flex justify-center"
-          >
-            <Logo className="h-32 sm:h-40 w-auto" />
-          </motion.div>
+          <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">
+            Interiors, architecture, and end-to-end execution for homes and
+            businesses in Chhatrapati Sambhajinagar.
+          </p>
 
-          {/* Buttons */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4, duration: 0.6 }}
-            className="mt-7 flex flex-col sm:flex-row gap-4 justify-center"
-          >
+          <div className="mt-8 flex flex-wrap items-center gap-3 sm:gap-4">
+            <a
+              href="https://wa.me/919822990577?text=Hi%20Ashwin%20Creations,%20I%20am%20interested%20in%20your%20services.%20Can%20we%20discuss%20further?"
+              className="group inline-flex min-h-12 items-center justify-center gap-3 rounded-sm bg-[var(--brand)] px-6 py-3 text-sm font-medium text-white shadow-[0_8px_24px_-12px_rgba(0,0,0,0.65)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[var(--brand-dark)]"
+            >
+              Chat on WhatsApp
+              <ArrowUpRight
+                size={17}
+                aria-hidden="true"
+                className="transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              />
+            </a>
             <button
               onClick={handleCallClick}
               data-lead="call_click"
-              className="relative overflow-hidden text-xs sm:text-sm px-5 sm:px-6 py-2.5 sm:py-3 text-white border border-transparent bg-[var(--brand-2)] btn-depth group text-center w-full sm:w-auto"
+              className="inline-flex min-h-12 items-center justify-center gap-3 rounded-sm border border-white/70 bg-black/15 px-6 py-3 text-sm font-medium text-white backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-[#111111]"
             >
-              <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-300 group-hover:w-full"></span>
-
-              <span className="relative z-10 group-hover:text-white transition">
-                Call Now
-              </span>
+              <Phone size={16} aria-hidden="true" />
+              Call Now
             </button>
-
-            <a
-              href="https://wa.me/919822990577?text=Hi%20Ashwin%20Creations,%20I%20am%20interested%20in%20your%20services.%20Can%20we%20discuss%20further?"
-              className="relative overflow-hidden text-xs sm:text-sm px-5 sm:px-6 py-2.5 sm:py-3 bg-[#111111] text-white btn-depth group text-center w-full sm:w-auto"
-            >
-              <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-500 group-hover:w-full"></span>
-              <span className="relative z-10 group-hover:text-white transition">
-                Chat on WhatsApp
-              </span>
-            </a>
-          </motion.div>
-
-          {/* Social Links */}
-          <div className="mt-6 flex flex-col items-center">
-            <div className="w-12 h-[1px] bg-black/50 mb-4 opacity-60" />
-            <SocialLinks />
           </div>
+        </motion.div>
+
+        <div className="mt-10 border-t border-white/25 pt-4 md:mt-14">
+          <SocialLinks />
         </div>
       </div>
     </section>

@@ -23,7 +23,7 @@ const hrefOf = (slug: string) => (slug === ALL ? "/portfolio" : `/portfolio/${sl
 /** Homepage preview: the best couple of shots from every category, so the mix reads at a glance. */
 const FEATURED = GALLERY_CATEGORIES.flatMap((c) =>
   GALLERY_IMAGES.filter((img) => img.category === c.slug).slice(0, c.slug === "living-room" || c.slug === "bedroom" ? 2 : 1)
-);
+).filter((img) => img.src !== "/gallery/living-room-02.jpeg");
 
 export default function Projects({ isFullPage = false, category: pageCategory }: Props) {
   // Full pages are one category per URL; the homepage filters in place.
@@ -68,7 +68,11 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
   return (
     <section
       id="portfolio"
-      className="w-full py-16 sm:py-20 md:py-24 px-4 sm:px-6 md:px-10 border-t border-[#E5E5E5] surface-white"
+      className={
+        isFullPage
+          ? "w-full py-16 sm:py-20 md:py-24 px-4 sm:px-6 md:px-10 border-t border-[#E5E5E5] surface-white"
+          : "w-full bg-[#f7f5f1] py-16 sm:py-20 md:py-24 px-4 sm:px-6 md:px-10 border-t border-[#e7e2da]"
+      }
     >
       <div className="max-w-7xl mx-auto">
         {/* Heading (only on homepage) */}
@@ -78,12 +82,14 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
             viewport={{ once: true }}
-            className="mb-8 sm:mb-10"
+            className="mb-10 flex flex-col gap-4 sm:mb-12 md:flex-row md:items-end md:justify-between"
           >
-            <h2 className="font-serif text-2xl sm:text-3xl md:text-5xl text-[#111111]">Portfolio</h2>
-            <span className="block w-10 h-[2px] bg-[var(--gold)] mt-3"></span>
-            <p className="text-[#555555] text-xs sm:text-sm mt-3">
-              Browse our work by room — living rooms, bedrooms, kitchens and more
+            <h2 className="font-serif text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.96] tracking-[-0.035em] text-[#171614]">
+              Selected spaces
+            </h2>
+            <p className="max-w-lg text-sm leading-relaxed text-[#625f59] sm:text-base">
+              A closer look at finished interiors, designed for everyday living
+              in Chhatrapati Sambhajinagar.
             </p>
           </motion.div>
         )}
@@ -91,20 +97,42 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
         {/* Category filter — scrolls sideways on phones instead of wrapping into a wall of chips */}
         <nav
           aria-label="Portfolio categories"
-          className="-mx-4 px-4 sm:mx-0 sm:px-0 mb-6 sm:mb-8 flex gap-2 overflow-x-auto sm:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`-mx-4 px-4 sm:mx-0 sm:px-0 mb-6 sm:mb-8 flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            isFullPage
+              ? "gap-2 overflow-x-auto"
+              : "flex-wrap gap-5 border-b border-[#e3ded6]"
+          }`}
         >
           {[{ slug: ALL, label: "All Work" }, ...GALLERY_CATEGORIES].map((c) => {
             const active = category === c.slug;
             const n = c.slug === ALL ? GALLERY_IMAGES.length : counts[c.slug];
-            const cls = `shrink-0 rounded-full border px-4 py-2 text-xs sm:text-sm transition ${
-              active
-                ? "bg-[var(--brand)] border-[var(--brand)] text-white shadow-[0_6px_16px_-6px_rgba(129,60,149,0.6)]"
-                : "bg-white border-[#E5E5E5] text-[#444] hover:border-[var(--brand)] hover:text-[var(--brand)]"
-            }`;
+            const cls = isFullPage
+              ? `shrink-0 rounded-full border px-4 py-2 text-xs sm:text-sm transition ${
+                  active
+                    ? "bg-[var(--brand)] border-[var(--brand)] text-white shadow-[0_6px_16px_-6px_rgba(129,60,149,0.6)]"
+                    : "bg-white border-[#E5E5E5] text-[#444] hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                }`
+              : `shrink-0 border-b-2 px-0.5 pb-3 pt-2 text-xs sm:text-sm transition ${
+                  active
+                    ? "relative border-transparent text-[#171614]"
+                    : "border-transparent text-[#77736c] hover:text-[#171614]"
+                }`;
             const inner = (
               <>
                 {c.label}
-                <span className={`ml-1.5 text-[10px] sm:text-xs ${active ? "text-white/75" : "text-[#999]"}`}>{n}</span>
+                <span
+                  className={`ml-1.5 text-[10px] sm:text-xs ${
+                    isFullPage
+                      ? active
+                        ? "text-white/75"
+                        : "text-[#999]"
+                      : active
+                        ? "text-[var(--brand)]"
+                        : "text-[#a19b91]"
+                  }`}
+                >
+                  {n}
+                </span>
               </>
             );
             // Full pages: crawlable links to each category page. Homepage: instant in-place filter.
@@ -113,58 +141,102 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
                 {inner}
               </Link>
             ) : (
-              <button
+              <motion.button
                 key={c.slug}
                 type="button"
                 aria-pressed={active}
+                whileTap={{ scale: 0.96 }}
                 onClick={() => {
                   setHomeCategory(c.slug);
                   setVisibleCount(PAGE);
                 }}
-                className={cls}
+                className={`${cls} relative focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand)]`}
               >
                 {inner}
-              </button>
+                {active && (
+                  <motion.span
+                    layoutId="homepage-portfolio-active-category"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[var(--brand)]"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                )}
+              </motion.button>
             );
           })}
         </nav>
 
         {/* Grid — 2-up even on the smallest phones */}
         <motion.div
-          key={category}
+          key={isFullPage ? category : "homepage-featured"}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3 }}
-          className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5 md:gap-6"
+          className={
+            isFullPage
+              ? "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5 md:gap-6"
+              : "grid gap-4"
+          }
+          style={
+            isFullPage
+              ? undefined
+              : {
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(42vw, 19rem), 1fr))",
+                }
+          }
         >
-          {shown.map((img, index) => (
+          <AnimatePresence mode="popLayout">
+            {shown.map((img, index) => (
             <motion.div
               key={img.src}
+              layout={!isFullPage}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: (index % PAGE) * 0.04 }}
-              className="group relative overflow-hidden rounded-lg sm:rounded-xl card-lift"
+              exit={isFullPage ? undefined : { opacity: 0, y: -8, scale: 0.98 }}
+              transition={{
+                duration: 0.3,
+                delay: (index % PAGE) * 0.035,
+                layout: { type: "spring", stiffness: 360, damping: 32 },
+              }}
+              className={`group relative overflow-hidden card-lift ${
+                isFullPage ? "rounded-lg sm:rounded-xl" : "rounded-sm"
+              }`}
             >
               <button
                 type="button"
                 onClick={() => setSelected(index)}
                 aria-label={`Open ${labelOf(img.category)} photo`}
-                className="relative block w-full aspect-[4/5] sm:aspect-[3/4] md:aspect-[4/3] lg:aspect-[5/4] cursor-pointer text-left"
+                className={`relative block w-full cursor-pointer text-left ${
+                  isFullPage
+                    ? "aspect-[4/5] sm:aspect-[3/4] md:aspect-[4/3] lg:aspect-[5/4]"
+                    : "aspect-[4/3]"
+                }`}
               >
                 <Image
                   src={img.src}
                   alt={`${altOf(img.category)} – Ashwin Creations, Chhatrapati Sambhajinagar (photo ${index + 1})`}
                   fill
-                  sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                  sizes={
+                    isFullPage
+                      ? "(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                      : "(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 33vw"
+                  }
                   className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                 />
-                <span className="pointer-events-none absolute left-2 bottom-2 sm:left-3 sm:bottom-3 rounded-full bg-black/55 backdrop-blur px-2.5 py-1 text-[10px] sm:text-xs text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                <span
+                  className={`pointer-events-none absolute text-white transition ${
+                    isFullPage
+                      ? "left-2 bottom-2 sm:left-3 sm:bottom-3 rounded-full bg-black/55 backdrop-blur px-2.5 py-1 text-[10px] sm:text-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
+                      : "inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-4 pb-4 pt-12 text-xs tracking-wide"
+                  }`}
+                >
                   {labelOf(img.category)}
                 </span>
               </button>
               <SaveButton src={img.src} className="absolute top-2 right-2 sm:top-3 sm:right-3" />
             </motion.div>
-          ))}
+            ))}
+          </AnimatePresence>
         </motion.div>
 
         {/* Load More (full page) */}
@@ -187,13 +259,16 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
           <div className="mt-10 flex justify-center">
             <Link
               href={hrefOf(category)}
-              className="relative overflow-hidden text-xs sm:text-sm px-6 py-3 border border-[var(--brand)] text-[var(--brand)] btn-depth-outline bg-white group"
+              className="group inline-flex items-center gap-3 border-b border-[#171614] pb-2 text-sm text-[#171614] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
             >
-              <span className="absolute inset-0 w-0 bg-[var(--brand)] transition-all duration-300 group-hover:w-full"></span>
-              <span className="relative z-10 group-hover:text-white transition">
-                {category === ALL
-                  ? `View All ${GALLERY_IMAGES.length} Photos`
-                  : `View All ${labelOf(category)} (${counts[category]})`}
+              {category === ALL
+                ? `View all ${GALLERY_IMAGES.length} photos`
+                : `View all ${labelOf(category)} (${counts[category]})`}
+              <span
+                aria-hidden="true"
+                className="transition-transform group-hover:translate-x-1"
+              >
+                &rarr;
               </span>
             </Link>
           </div>
