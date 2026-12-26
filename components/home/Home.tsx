@@ -28,7 +28,7 @@ export default function Home() {
   return (
     <section
       id="home"
-      className="relative flex min-h-[92svh] w-full items-end overflow-hidden bg-[#111111] md:min-h-[94vh]"
+      className="relative flex min-h-[92svh] w-full items-end overflow-hidden bg-[#111111] md:min-h-[94vh] md:portrait:min-h-[85vw]"
     >
       <motion.div
         className="absolute inset-0 z-0"
