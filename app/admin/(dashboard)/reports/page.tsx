@@ -53,6 +53,10 @@ export default async function ReportsPage() {
         <SummaryTile label="Total Labour Paid" value={totalLabourCost} tone="blue" info={GLOSSARY.totalLabourPaid} />
       </div>
 
+      <SettledClientsTable
+        rows={settledClients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount }))}
+      />
+
       <QuickAccess />
 
       <div className="rounded-xl border border-[var(--border)] bg-white p-4">
@@ -69,9 +73,6 @@ export default async function ReportsPage() {
         category="Client"
         rows={clients.filter((c) => c.balance > 0)}
         tone="emerald"
-      />
-      <SettledClientsTable
-        rows={settledClients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount }))}
       />
       <LedgerTable
         title="Labour Ledger"
