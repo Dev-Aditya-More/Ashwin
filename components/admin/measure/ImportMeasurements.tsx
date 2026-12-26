@@ -11,7 +11,7 @@ import { listClientMeasurements } from "@/lib/actions/measurements";
 import { CATALOG_LABEL, UNITS, inchesToFraction, type CatalogKey, type EstimateLineInput } from "@/lib/doc-calc";
 import type { CatalogMap } from "@/lib/doc-types";
 import { formatDate } from "@/lib/format";
-import { locationOf, serialText, sqftOf, type Measurement, type MeasurementItem } from "@/lib/measure";
+import { locationOf, serialText, sqftOf, unusedMeasurements, type Measurement, type MeasurementItem } from "@/lib/measure";
 
 /** Product details chosen for the imported rows (the site only recorded where and how big). */
 const SPEC_KEYS: CatalogKey[] = ["product", "material", "glass", "shade"];
@@ -55,6 +55,8 @@ export function ImportMeasurements({
   clientName,
   site,
   catalog,
+  estimateId,
+  onEstimate,
   onImport,
 }: {
   clientId: string;
@@ -62,11 +64,17 @@ export function ImportMeasurements({
   /** The estimate's Site Name: that site's measurements are picked first. */
   site: string;
   catalog: CatalogMap;
+  /** The saved estimate being edited, if any: rows used only by it can come back once taken off it. */
+  estimateId: string | null;
+  /** Measurement rows already on this estimate, saved or not. */
+  onEstimate: string[];
   /** Adds the items; `siteName` fills the estimate's Site Name when it is still empty. */
   onImport: (lines: EstimateLineInput[], siteName: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Measurement[]>([]);
+  /** How many rows were left out because an estimate already uses them. */
+  const [hidden, setHidden] = useState(0);
   const [sessionId, setSessionId] = useState("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [spec, setSpec] = useState<Spec>(() => ({
@@ -92,11 +100,16 @@ export function ImportMeasurements({
       if (!res.ok) {
         toast.error(res.error);
         setRows([]);
+        setHidden(0);
         return;
       }
-      setRows(res.rows);
-      // Start on the estimate's site when it has been measured, else show every site.
-      const match = res.rows.find((m) => m.site_name.trim().toLowerCase() === site.trim().toLowerCase() && site.trim());
+      // Only rows no estimate uses yet, so the same opening is never billed twice.
+      const unused = unusedMeasurements(res.rows, estimateId, onEstimate);
+      const count = (list: Measurement[]) => list.reduce((n, m) => n + m.items.length, 0);
+      setRows(unused);
+      setHidden(count(res.rows) - count(unused));
+      // Start on the estimate's site when it has unused rows, else show every site.
+      const match = unused.find((m) => m.site_name.trim().toLowerCase() === site.trim().toLowerCase() && site.trim());
       setSessionId(match ? match.id : "all");
     });
   }
@@ -111,12 +124,12 @@ export function ImportMeasurements({
       else next.add(id);
       return next;
     });
-  const setAll = (on: boolean, onlyUnused = false) =>
+  const setAll = (on: boolean) =>
     setPicked((cur) => {
       const next = new Set(cur);
       for (const { i } of shownItems) {
-        if (on && (!onlyUnused || !i.used.length)) next.add(i.id);
-        else if (!on) next.delete(i.id);
+        if (on) next.add(i.id);
+        else next.delete(i.id);
       }
       return next;
     });
@@ -160,7 +173,9 @@ export function ImportMeasurements({
             </p>
           ) : !rows.length ? (
             <p className="py-8 text-center text-sm text-[var(--text-muted)]">
-              No measurements saved for this client yet. Record them in the Measurement Book first.
+              {hidden
+                ? "All measurements for this client are already used in estimates. Add new ones in the Measurement Book."
+                : "No measurements saved for this client yet. Record them in the Measurement Book first."}
             </p>
           ) : (
             <div className="space-y-4">
@@ -176,8 +191,8 @@ export function ImportMeasurements({
                   </select>
                 </Field>
                 <div className="flex gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setAll(true, true)}>
-                    Select unused
+                  <Button type="button" size="sm" variant="outline" onClick={() => setAll(true)}>
+                    Select all
                   </Button>
                   <Button type="button" size="sm" variant="ghost" onClick={() => setAll(false)}>
                     Clear
@@ -200,7 +215,6 @@ export function ImportMeasurements({
                       <th className={`${th} text-right`}>L (in)</th>
                       <th className={`${th} text-right`}>Sq.Ft.</th>
                       <th className={th}>Notes</th>
-                      <th className={th}>Used</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -217,18 +231,16 @@ export function ImportMeasurements({
                         <td className="px-2 py-1.5 text-right tabular-nums">{num(i.length_inches)}</td>
                         <td className="px-2 py-1.5 text-right tabular-nums">{sqftOf(i.height_inches, i.length_inches).toFixed(2)}</td>
                         <td className="px-2 py-1.5">{i.notes}</td>
-                        <td className="px-2 py-1.5 whitespace-nowrap">
-                          {i.used.length ? (
-                            <span className="text-xs text-emerald-700">{i.used.map((u) => `E-${u.estimate_no}`).join(", ")}</span>
-                          ) : (
-                            <span className="text-xs text-[var(--text-muted)]">Not used</span>
-                          )}
-                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {hidden > 0 && (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {hidden} row{hidden === 1 ? " is" : "s are"} hidden because {hidden === 1 ? "it is" : "they are"} already used in an estimate.
+                </p>
+              )}
 
               <div className="rounded-lg border border-[var(--border)] p-3 space-y-3">
                 <p className="text-sm font-semibold">Product for the selected rows</p>

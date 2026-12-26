@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
+import { services } from "@/lib/services-data";
 
 export default function Contact() {
   const shouldReduceMotion = useReducedMotion();
@@ -253,10 +254,9 @@ export default function Contact() {
                     className="min-h-12 w-full cursor-pointer appearance-none border border-[#e3ded6] bg-[#faf9f7] px-4 py-3 text-sm text-[#171614] outline-none transition focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15"
                   >
                     <option value="">Select a service</option>
-                    <option>Civil Planning</option>
-                    <option>Architectural Design</option>
-                    <option>Interior Design</option>
-                    <option>Site Execution</option>
+                    {services.map((s) => (
+                      <option key={s.slug}>{s.title}</option>
+                    ))}
                     <option>Complete Project</option>
                   </select>
                 </div>

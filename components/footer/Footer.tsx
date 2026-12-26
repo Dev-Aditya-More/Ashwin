@@ -14,8 +14,8 @@ export default function Footer() {
             Ashwin Creations
           </p>
           <p className="max-w-lg text-sm leading-relaxed text-white/60">
-            Civil, architectural, landscape, and interior design for homes and
-            businesses in Chhatrapati Sambhajinagar and across India.
+            Interior design, architecture, civil planning, and glass and aluminium
+            work in Chhatrapati Sambhajinagar (Aurangabad).
           </p>
         </div>
 

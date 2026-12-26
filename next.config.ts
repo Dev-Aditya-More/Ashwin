@@ -32,6 +32,13 @@ const nextConfig: NextConfig = {
         destination: "https://ashwincreations.com/:path*",
         permanent: true,
       },
+      // One address for Google: the www copy of every page goes to the main one.
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www\\.ashwincreations\\.com" }],
+        destination: "https://ashwincreations.com/:path*",
+        permanent: true,
+      },
     ];
   },
 };

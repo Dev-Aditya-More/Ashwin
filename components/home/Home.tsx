@@ -54,17 +54,12 @@ export default function Home() {
       <div className="absolute inset-0 z-[1] bg-gradient-to-t from-black/70 via-transparent to-black/15" />
 
       <div className="relative z-10 mx-auto w-full max-w-7xl px-6 pb-7 pt-32 sm:px-8 md:px-10 md:pb-9">
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 22 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={
-            shouldReduceMotion
-              ? { duration: 0 }
-              : { duration: 0.7, delay: 0.15, ease: "easeOut" }
-          }
-          className="max-w-5xl"
-        >
+        {/* Not animated in: on slow phones the headline and buttons must show before scripts load. */}
+        <div className="max-w-5xl">
           <h1 className="font-serif text-[clamp(3rem,7vw,7rem)] leading-[0.94] tracking-[-0.045em] text-white">
+            <span className="mb-5 block font-sans text-sm font-medium leading-snug tracking-normal text-white/90 sm:text-base">
+              Interior Designer &amp; Architect in Chhatrapati Sambhajinagar (Aurangabad)
+            </span>
             Built around
             <span className="mt-1 block italic text-[var(--gold-light)]">
               the way you live.
@@ -72,8 +67,8 @@ export default function Home() {
           </h1>
 
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">
-            Interiors, architecture, and end-to-end execution for homes and
-            businesses in Chhatrapati Sambhajinagar.
+            Interiors, architecture, and glass and aluminium work for homes and
+            businesses, from the first plan to the finished site.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3 sm:gap-4">
@@ -97,7 +92,7 @@ export default function Home() {
               Call Now
             </button>
           </div>
-        </motion.div>
+        </div>
 
         <div className="mt-10 border-t border-white/25 pt-4 md:mt-14">
           <SocialLinks />

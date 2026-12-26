@@ -107,6 +107,9 @@ export default async function ServiceDetailPage({
         {/* Header */}
         <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-[#111111]">
           {service.title}
+          <span className="block mt-2 text-lg sm:text-xl md:text-2xl text-[#666]">
+            in Chhatrapati Sambhajinagar (Aurangabad)
+          </span>
         </h1>
         <span className="block w-12 h-[2px] bg-[var(--gold)] mt-5 mb-8"></span>
 
@@ -136,6 +139,23 @@ export default async function ServiceDetailPage({
             ))}
           </ul>
         </div>
+
+        {/* Common questions */}
+        {service.faq && (
+          <div className="mt-12">
+            <h2 className="font-serif text-xl sm:text-2xl text-[#111111] mb-4">
+              Common Questions
+            </h2>
+            <div className="space-y-6">
+              {service.faq.map((f) => (
+                <div key={f.q}>
+                  <h3 className="text-sm sm:text-base font-medium text-[#111111]">{f.q}</h3>
+                  <p className="mt-2 text-sm text-[#555555] leading-relaxed">{f.a}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* CTA */}
         <div className="mt-12 border border-[var(--brand)] p-6 md:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

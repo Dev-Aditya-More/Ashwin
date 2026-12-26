@@ -10,7 +10,7 @@ import { SITE_URL, BUSINESS, BUSINESS_ID, OG_IMAGE } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Interior & Architecture Projects in Sambhajinagar (Aurangabad)",
   description:
-    "Photos of completed interior and architectural projects by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad) — homes, flats, offices and commercial spaces since 2016.",
+    "Photos of completed interior and architectural projects by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad): homes, flats, offices and commercial spaces since 2016.",
   alternates: {
     canonical: `${SITE_URL}/portfolio`,
   },
@@ -61,10 +61,13 @@ export default function PortfolioPage() {
       <div className="max-w-7xl mx-auto mb-12 text-center">
         <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-[#111]">
           Our Work
+          <span className="block mt-2 text-lg sm:text-xl md:text-2xl text-[#666]">
+            Interiors in Chhatrapati Sambhajinagar (Aurangabad)
+          </span>
         </h1>
         <p className="mt-4 text-sm sm:text-base text-[#555] max-w-xl mx-auto">
-          {GALLERY_IMAGES.length} photos of our interior work, sorted by room —
-          pick a category below to see just what you&apos;re planning.
+          {GALLERY_IMAGES.length} photos of our interior work, sorted by room.
+          Pick a category below to see just what you&apos;re planning.
         </p>
         <span className="block w-12 h-[2px] bg-[var(--gold)] mx-auto mt-5"></span>
       </div>

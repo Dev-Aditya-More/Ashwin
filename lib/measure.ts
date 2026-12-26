@@ -75,6 +75,17 @@ export function locationOf(i: Pick<MeasurementItem, "specify" | "custom_location
 }
 
 /**
+ * Sessions with only the rows still free to import. A row is taken when it is already on the open estimate
+ * (saved or not) or when any other estimate uses it. Sessions with nothing left are dropped.
+ */
+export function unusedMeasurements(rows: Measurement[], estimateId: string | null, onEstimate: string[]): Measurement[] {
+  const taken = new Set(onEstimate);
+  return rows
+    .map((m) => ({ ...m, items: m.items.filter((i) => !taken.has(i.id) && i.used.every((u) => u.estimate_id === estimateId)) }))
+    .filter((m) => m.items.length);
+}
+
+/**
  * Sq. Ft. worked out the same way as on the Estimate: each side is rounded up to the next half foot, then
  * Height × Length. E.g. 45 5/8″ × 78 7/8″ → 4′ × 7′ = 28 Sq. Ft.
  */

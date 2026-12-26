@@ -560,6 +560,8 @@ export function EstimateManager({
                 clientName={client?.name ?? ""}
                 site={site}
                 catalog={catalog}
+                estimateId={editingId}
+                onEstimate={lines.flatMap((l) => (l.site?.itemId ? [l.site.itemId] : []))}
                 onImport={(imported, siteName) => {
                   setLines((ls) => [...ls, ...imported]);
                   if (!site.trim() && siteName) setSite(siteName);

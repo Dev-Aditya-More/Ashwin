@@ -18,8 +18,6 @@ export const BUSINESS = {
     postalCode: "431010",
     addressCountry: "IN",
   },
-  // Approximate — replace with the exact pin from the Google Business Profile.
-  geo: { latitude: 19.8762, longitude: 75.3433 },
   sameAs: [
     "https://www.instagram.com/ashwin__creations/",
     "https://www.facebook.com/1040255155841760?ref=PROFILE_EDIT_xav_ig_profile_page_web",
@@ -60,9 +58,8 @@ export const businessJsonLd = {
   foundingDate: BUSINESS.foundingYear,
   priceRange: "₹₹₹",
   description:
-    "Interior design, architectural design, civil planning and site execution in Chhatrapati Sambhajinagar (Aurangabad), Maharashtra. Established 2016.",
+    "Interior design, architectural design, civil planning, site execution, and glass and aluminium work in Chhatrapati Sambhajinagar (Aurangabad), Maharashtra. Established 2016.",
   address: { "@type": "PostalAddress", ...BUSINESS.address },
-  geo: { "@type": "GeoCoordinates", ...BUSINESS.geo },
   areaServed: AREA_SERVED,
   knowsAbout: [
     "Interior design",
@@ -71,6 +68,9 @@ export const businessJsonLd = {
     "Landscape design",
     "Space planning",
     "Site execution",
+    "Aluminium windows",
+    "Glass railings",
+    "Glass partitions",
   ],
   openingHoursSpecification: [
     {

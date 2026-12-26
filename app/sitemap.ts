@@ -6,7 +6,7 @@ import { GALLERY_CATEGORIES } from "@/lib/gallery-data";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = SITE_URL;
-  const lastModified = new Date("2026-12-11");
+  const lastModified = new Date("2026-12-26");
 
   return [
     {

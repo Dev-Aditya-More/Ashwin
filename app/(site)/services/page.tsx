@@ -5,9 +5,9 @@ import { SITE_URL, BUSINESS, OG_IMAGE } from "@/lib/seo";
 import { services } from "@/lib/services-data";
 
 export const metadata: Metadata = {
-  title: "Interior Design & Architecture Services in Sambhajinagar (Aurangabad)",
+  title: "Interior, Architecture & Glass Work in Sambhajinagar (Aurangabad)",
   description:
-    "Interior design, architecture, civil planning, landscape, space planning and site execution in Chhatrapati Sambhajinagar (Aurangabad) — all under one roof at Ashwin Creations.",
+    "Interior design, architecture, civil planning, aluminium windows, glass railings and partitions in Chhatrapati Sambhajinagar (Aurangabad), all from Ashwin Creations.",
   alternates: {
     canonical: `${SITE_URL}/services`,
   },
@@ -59,10 +59,13 @@ export default function ServicesPage() {
       <div className="max-w-7xl mx-auto mb-12 text-center">
         <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-[#111]">
           Our Services
+          <span className="block mt-2 text-lg sm:text-xl md:text-2xl text-[#666]">
+            in Chhatrapati Sambhajinagar (Aurangabad)
+          </span>
         </h1>
         <p className="mt-4 text-sm sm:text-base text-[#555] max-w-xl mx-auto">
-          Civil, architectural, landscape, and interior design services for
-          residential and commercial spaces — for clients across India.
+          Interior design, architecture, civil planning, and glass and
+          aluminium work for homes, offices and shops.
         </p>
         <span className="block w-12 h-[2px] bg-[var(--gold)] mx-auto mt-5"></span>
       </div>
