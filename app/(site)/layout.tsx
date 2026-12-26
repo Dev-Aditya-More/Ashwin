@@ -31,7 +31,7 @@ const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 const DEFAULT_TITLE =
   "Interior Designer & Architect in Sambhajinagar (Aurangabad) | Ashwin Creations";
 const DEFAULT_DESCRIPTION =
-  "Interior designer and architect in Chhatrapati Sambhajinagar (Aurangabad) since 2016. Homes, offices, modular kitchens, and glass and aluminium work. Call +91 98229 90577.";
+  "Interior designer and architect in Chhatrapati Sambhajinagar (Aurangabad) since 2016. House plans, civil planning, home interiors and site execution. Call +91 98229 90577.";
 
 /* ✅ VIEWPORT — must be separate from metadata in Next.js 14+ */
 export const viewport: Viewport = {

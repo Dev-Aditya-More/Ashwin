@@ -67,7 +67,7 @@ export default function Home() {
           </h1>
 
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">
-            Interiors, architecture, and glass and aluminium work for homes and
+            Interiors, architecture and civil planning for homes and
             businesses, from the first plan to the finished site.
           </p>
 

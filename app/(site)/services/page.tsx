@@ -5,9 +5,9 @@ import { SITE_URL, BUSINESS, OG_IMAGE } from "@/lib/seo";
 import { services } from "@/lib/services-data";
 
 export const metadata: Metadata = {
-  title: "Interior, Architecture & Glass Work in Sambhajinagar (Aurangabad)",
+  title: "Interior Design & Architecture Services in Sambhajinagar (Aurangabad)",
   description:
-    "Interior design, architecture, civil planning, aluminium windows, glass railings and partitions in Chhatrapati Sambhajinagar (Aurangabad), all from Ashwin Creations.",
+    "Interior design, architecture, civil planning, landscape design and site execution in Chhatrapati Sambhajinagar (Aurangabad), all from Ashwin Creations.",
   alternates: {
     canonical: `${SITE_URL}/services`,
   },
@@ -64,8 +64,8 @@ export default function ServicesPage() {
           </span>
         </h1>
         <p className="mt-4 text-sm sm:text-base text-[#555] max-w-xl mx-auto">
-          Interior design, architecture, civil planning, and glass and
-          aluminium work for homes, offices and shops.
+          Civil, architectural, landscape and interior design for homes,
+          offices and shops.
         </p>
         <span className="block w-12 h-[2px] bg-[var(--gold)] mx-auto mt-5"></span>
       </div>

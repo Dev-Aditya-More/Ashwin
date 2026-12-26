@@ -58,7 +58,7 @@ export const businessJsonLd = {
   foundingDate: BUSINESS.foundingYear,
   priceRange: "₹₹₹",
   description:
-    "Interior design, architectural design, civil planning, site execution, and glass and aluminium work in Chhatrapati Sambhajinagar (Aurangabad), Maharashtra. Established 2016.",
+    "Interior design, architectural design, civil planning and site execution in Chhatrapati Sambhajinagar (Aurangabad), Maharashtra. Established 2016.",
   address: { "@type": "PostalAddress", ...BUSINESS.address },
   areaServed: AREA_SERVED,
   knowsAbout: [
@@ -68,9 +68,6 @@ export const businessJsonLd = {
     "Landscape design",
     "Space planning",
     "Site execution",
-    "Aluminium windows",
-    "Glass railings",
-    "Glass partitions",
   ],
   openingHoursSpecification: [
     {

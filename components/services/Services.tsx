@@ -31,8 +31,8 @@ export default function Services() {
             </span>
           </h2>
           <p className="max-w-lg self-end text-sm leading-relaxed text-[#625f59] sm:text-base">
-            Interior design, architecture, civil planning, and glass and
-            aluminium work for homes and businesses, managed on site by us.
+            Civil, architectural, landscape and interior design for homes and
+            businesses, with on-site execution managed by us.
           </p>
         </motion.div>
 

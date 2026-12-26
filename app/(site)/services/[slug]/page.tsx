@@ -140,23 +140,6 @@ export default async function ServiceDetailPage({
           </ul>
         </div>
 
-        {/* Common questions */}
-        {service.faq && (
-          <div className="mt-12">
-            <h2 className="font-serif text-xl sm:text-2xl text-[#111111] mb-4">
-              Common Questions
-            </h2>
-            <div className="space-y-6">
-              {service.faq.map((f) => (
-                <div key={f.q}>
-                  <h3 className="text-sm sm:text-base font-medium text-[#111111]">{f.q}</h3>
-                  <p className="mt-2 text-sm text-[#555555] leading-relaxed">{f.a}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* CTA */}
         <div className="mt-12 border border-[var(--brand)] p-6 md:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <p className="text-sm sm:text-base text-[#111111]">
