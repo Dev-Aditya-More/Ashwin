@@ -405,6 +405,7 @@ export function tidyInches(value: string): string {
 /** One dimension as the user wrote it, always as a fraction (decimals typed earlier are shown as fractions). */
 function dimAsWritten(text: string | undefined, inches: number | undefined): string {
   const t = String(text ?? "").trim().replace(/\s+/g, " ").replace(/[″"]+$/, "").trim();
+  if (/^0+(\.0+)?$/.test(t)) return ""; // no such side (running-feet items): never print 0″
   if (t && /\d\.\d/.test(t)) return tidyInches(t);
   if (t) return t;
   return inches != null && Number(inches) ? inchesToFraction(Number(inches)) : "";

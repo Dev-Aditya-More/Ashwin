@@ -281,7 +281,7 @@ export function DataTable<T>({
         </Button>
         {toolbar}
       </div>
-      <div className={`overflow-x-auto ${wrap ? "" : "[&_td]:whitespace-nowrap [&_td]:max-w-72 [&_td]:truncate"}`}>
+      <div className={`overflow-x-auto [&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4 ${wrap ? "" : "[&_td]:whitespace-nowrap [&_td]:max-w-72 [&_td]:truncate"}`}>
         <Table>
           <TableHeader>
             <TableRow>

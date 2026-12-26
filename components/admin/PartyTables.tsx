@@ -129,6 +129,28 @@ export function ClientsTable({ rows, ctx, initialSearch }: { rows: ClientRow[]; 
   );
 }
 
+type SettledRow = { id: string; name: string; phone: string | null; billed: number; paid: number; discount: number };
+/** Reports: clients with nothing left to pay. The columns hold functions, so they must be defined in a client file. */
+export function SettledClientsTable({ rows }: { rows: SettledRow[] }) {
+  const columns: Column<SettledRow>[] = [
+    { id: "name", header: "Client", value: (r) => r.name, filter: "text", cell: (r) => <Link className="font-medium hover:underline" href={`/admin/clients/${r.id}`}>{r.name}</Link> },
+    { id: "phone", header: "Phone", value: (r) => r.phone ?? "", filter: "text", cell: (r) => r.phone ?? "-" },
+    { id: "billed", header: "Total billed", value: (r) => r.billed, filter: "range", align: "right", cell: (r) => formatMoney(r.billed) },
+    { id: "received", header: "Total received", value: (r) => r.paid, filter: "range", align: "right", cell: (r) => formatMoney(r.paid) },
+    { id: "discount", header: "Discount", value: (r) => r.discount, filter: "range", align: "right", cell: (r) => formatMoney(r.discount) },
+  ];
+  return (
+    <DataTable
+      title={`Settled Clients (${rows.length})`}
+      rows={rows}
+      columns={columns}
+      rowKey={(r) => r.id}
+      empty="No settled clients yet."
+      searchPlaceholder="Search settled clients…"
+    />
+  );
+}
+
 type VendorRow = Party & { category: string | null };
 export function VendorsTable({ rows, ctx, initialSearch }: { rows: VendorRow[]; ctx: ContactContext; initialSearch?: string }) {
   return (

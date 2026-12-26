@@ -13,14 +13,11 @@ export default async function ClientsPage({
 }) {
   const { q = "", all } = await searchParams;
   const [allClients, ctx, docs] = await Promise.all([listClients(), getContactContext(), getClientDocCounts()]);
-  // A client appears here once a Detail Sheet exists for them. Anyone who already has bills or ledger money
-  // stays visible too, so existing records never disappear.
-  const isActive = (c: (typeof allClients)[number]) => {
-    const d = docs[c.id];
-    return !!(d?.detailSheets || d?.bills || c.totalWork || c.totalPaid);
-  };
-  const active = allClients.filter((c) => isActive(c) && Math.abs(c.balance) >= 0.005);
-  const clients = all === "1" ? allClients : active;
+  // Only clients with a Detail Sheet are listed, and settled ones stay hidden until "Show all" (or a search
+  // from the top bar, which must be able to find them).
+  const withSheet = allClients.filter((c) => docs[c.id]?.detailSheets);
+  const showAll = all === "1" || !!q;
+  const clients = showAll ? withSheet : withSheet.filter((c) => Math.abs(c.balance) >= 0.005);
 
   return (
     <div className="space-y-4">
@@ -33,15 +30,17 @@ export default async function ClientsPage({
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant="outline">
-            <Link href={all === "1" ? "/admin/clients" : "/admin/clients?all=1"}>
-              {all === "1" ? "Hide settled" : `Show all (${allClients.length})`}
+            <Link href={showAll ? "/admin/clients" : "/admin/clients?all=1"}>
+              {showAll ? "Hide settled" : `Show all (${withSheet.length})`}
             </Link>
           </Button>
           <AddClientDialog />
         </div>
       </div>
 
-      {all !== "1" && <p className="text-xs text-[var(--text-muted)]">Settled clients are listed in Reports. Use Show all to view them here.</p>}
+      <p className="text-xs text-[var(--text-muted)]">
+        Only clients with a Detail Sheet are listed here.{showAll ? "" : " Settled clients are hidden. Use Show all to see them."}
+      </p>
       <ClientsTable rows={clients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, gstin: c.gstin ?? null, address: c.address, workStatus: c.work_status ?? null, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount, balance: c.balance }))} ctx={ctx} initialSearch={q} />
     </div>
   );

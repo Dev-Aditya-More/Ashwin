@@ -6,9 +6,7 @@ import { getMonthlyPerformance } from "@/lib/actions/dashboard";
 import { DocumentRegister } from "@/components/admin/DocumentRegister";
 import { GLOSSARY } from "@/lib/glossary";
 import { SummaryTile, QuickAccess, MonthlyPerformance, LedgerTable } from "@/components/admin/LedgerBlocks";
-import { DataTable, type Column } from "@/components/admin/DataTable";
-import Link from "next/link";
-import { formatMoney } from "@/lib/format";
+import { SettledClientsTable } from "@/components/admin/PartyTables";
 
 // recharts is one of the heaviest client bundles in the app - split it
 // into its own chunk so it doesn't delay the rest of the page.
@@ -72,19 +70,8 @@ export default async function ReportsPage() {
         rows={clients.filter((c) => c.balance > 0)}
         tone="emerald"
       />
-      <DataTable
-        title={`Settled Clients (${settledClients.length})`}
-        rows={settledClients}
-        rowKey={(c) => c.id}
-        empty="No settled clients yet."
-        searchPlaceholder="Search settled clients…"
-        columns={[
-          { id: "name", header: "Client", value: (c) => c.name, filter: "text", cell: (c) => <Link className="font-medium hover:underline" href={`/admin/clients/${c.id}`}>{c.name}</Link> },
-          { id: "phone", header: "Phone", value: (c) => c.phone ?? "", filter: "text", cell: (c) => c.phone ?? "–" },
-          { id: "billed", header: "Total billed", value: (c) => c.totalWork, align: "right", cell: (c) => formatMoney(c.totalWork) },
-          { id: "received", header: "Total received", value: (c) => c.totalPaid, align: "right", cell: (c) => formatMoney(c.totalPaid) },
-          { id: "discount", header: "Discount", value: (c) => c.totalDiscount, align: "right", cell: (c) => formatMoney(c.totalDiscount) },
-        ] satisfies Column<(typeof clients)[number]>[]}
+      <SettledClientsTable
+        rows={settledClients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount }))}
       />
       <LedgerTable
         title="Labour Ledger"

@@ -1,7 +1,7 @@
 // Measurement Book (Glass & Aluminium site measurements): shared types, dropdown lists and helpers.
 // Measurements are recorded in inches at the site and retain the estimate unit and product/type for each row.
 
-import { billedQuantity, feetText, halfFoot, measureLabel, parseInches, UNITS, unitKind } from "@/lib/doc-calc";
+import { billedQuantity, feetText, halfFoot, inchesToFraction, measureLabel, parseInches, UNITS, unitKind } from "@/lib/doc-calc";
 
 export const CUSTOM = "Other / Custom";
 
@@ -102,9 +102,14 @@ export function unitsTextOf(i: Pick<MeasurementItem, "height_inches" | "length_i
   return formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit);
 }
 
-/** The rounded size in feet used for Sq. Ft.: "3 1/2′ × 5′" on screen; prints pass `feetDecimal` for "3.5′ × 5′". */
+/** The rounded size in feet used for Sq. Ft.: "3 1/2′ × 5′" on screen; prints pass `feetDecimal` for "3.5′ × 5′". A side of 0 is left out. */
 export function feetSizeOf(heightIn: number, lengthIn: number, text: (n: number) => string = feetText): string {
-  return `${text(halfFoot(heightIn))}′ × ${text(halfFoot(lengthIn))}′`;
+  return [heightIn, lengthIn].filter((n) => n > 0).map((n) => `${text(halfFoot(n))}′`).join(" × ");
+}
+
+/** The measured size in inches on one line: `57 1/2″ × 44 3/8″`. A side of 0 is left out (running-feet items): `876″`. */
+export function inchSizeOf(heightIn: number, lengthIn: number): string {
+  return [heightIn, lengthIn].filter((n) => n > 0).map((n) => `${inchesToFraction(n)}″`).join(" × ");
 }
 
 /** Serial number as printed in the register: 01, 02 … 10, 11 … */

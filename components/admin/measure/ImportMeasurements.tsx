@@ -17,7 +17,8 @@ import { locationOf, serialText, sqftOf, type Measurement, type MeasurementItem 
 const SPEC_KEYS: CatalogKey[] = ["product", "material", "glass", "shade"];
 type Spec = { product: string; specify: string; material: string; glass: string; shade: string; unit: string; rate: string };
 
-const num = (n: number) => inchesToFraction(n);
+/** Inches as a fraction; blank when there is no such side (running-feet items). */
+const num = (n: number) => (n > 0 ? inchesToFraction(n) : "");
 
 /** One estimate item per measurement row, with a snapshot of the row (later edits there never change it). */
 function toLine(m: Measurement, i: MeasurementItem, s: Spec): EstimateLineInput {

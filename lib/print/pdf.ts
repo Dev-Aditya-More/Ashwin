@@ -60,6 +60,11 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = `position:fixed;left:-20000px;top:0;width:${pageWpx}px;height:${pageHpx}px;border:0;opacity:0;pointer-events:none`;
   document.body.appendChild(frame);
+  // html2canvas finds each font's baseline with a tiny inline image placed in the app's own page. The app's CSS makes
+  // images `display:block`, which gives a wrong baseline and draws all text too low in its box.
+  const inlineProbe = document.createElement("style");
+  inlineProbe.textContent = 'body>div>img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"]{display:inline!important}';
+  document.head.appendChild(inlineProbe);
 
   try {
     const d = frame.contentWindow!.document;
@@ -298,6 +303,7 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
 
     return { file: new File([pdf.output("blob")], fileName, { type: "application/pdf" }), pages };
   } finally {
+    inlineProbe.remove();
     frame.remove();
   }
 }

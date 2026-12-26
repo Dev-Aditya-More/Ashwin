@@ -77,13 +77,14 @@ const fromItem = (i: MeasurementItem): Draft => {
     customLocation: LOCATIONS.includes(i.specify) ? i.custom_location ?? "" : i.custom_location || i.specify,
     productType: i.product_type ?? "",
     unit: i.unit || "Sq.Ft.",
-    height: inchesToFraction(i.height_inches),
-    length: inchesToFraction(i.length_inches),
+    height: num(i.height_inches),
+    length: num(i.length_inches),
     notes: i.notes ?? "",
   };
 };
 
-const num = (n: number) => inchesToFraction(n);
+/** Inches as a fraction; blank when there is no such side (running-feet items). */
+const num = (n: number) => (n > 0 ? inchesToFraction(n) : "");
 
 const cell = "h-8 text-sm";
 const sel = "h-8 w-full rounded-md border border-[var(--border)] bg-background px-1.5 text-sm";

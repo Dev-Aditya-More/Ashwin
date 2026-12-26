@@ -1,12 +1,12 @@
 // Print templates ported 1:1 from the ASHWIN starter (A4 with 12.7 mm margins, pinned
 // quotation footer, detail sheet, GST tax invoice with UPI QR, party ledger).
 
-import { DEFAULT_QUOTE_TERMS, QUOTE_PAYMENT_TERM, amountInWords, feetDecimal, inchesToFraction, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet as sizeInFeetAs, unitKind } from "@/lib/doc-calc";
+import { DEFAULT_QUOTE_TERMS, QUOTE_PAYMENT_TERM, amountInWords, feetDecimal, hsnFor, isFeeWork, measureText, mergeForPrint, sizeAsWritten, sizeInFeet as sizeInFeetAs, unitKind } from "@/lib/doc-calc";
 import type { EstimateLine, QuoteLine } from "@/lib/doc-calc";
 import { arnavLogoUrl, civilLogoUrl, esc, fmt, fmtDate, logoUrl, money, printHtmlInFrame } from "@/lib/print/frame";
 import type { PrintOptions } from "@/lib/print/frame";
 import { getPrintTheme } from "@/lib/print/theme";
-import { formatUnitQuantity, locationOf, serialText, unitQuantityOf, type Measurement } from "@/lib/measure";
+import { feetSizeOf, formatUnitQuantity, inchSizeOf, locationOf, serialText, unitQuantityOf, type Measurement } from "@/lib/measure";
 
 /** Every printed sheet shows feet as decimals (4.5′), never as fractions (4 1/2′). */
 const sizeInFeet = (l: EstimateLine) => sizeInFeetAs(l, feetDecimal);
@@ -341,7 +341,7 @@ function partyBlock(d: PrintDoc, party?: PrintParty, extra: string[] = []) {
 }
 
 /** Item tables: fixed column widths, and every value wraps inside its cell instead of spilling past it. */
-const ITEMS_CSS = `.it tr.tot td{border-top:1px solid #777;background:#f3f4f7;break-inside:avoid}.it{border:1px solid #777}.it tbody td{border-top:0;border-bottom:0}.it tbody tr.tot td{border-top:1px solid #777;border-bottom:1px solid #777}table{font-size:var(--fs)}.it{width:100%;border-collapse:collapse;table-layout:fixed}.it th,.it td{border:1px solid #777;padding:4px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;line-height:1.3}.it th{background:#f3f4f7;font-weight:bold}.it .r{text-align:center}.it .c{text-align:center}.it .num{text-align:center;white-space:nowrap}.it tbody td:first-child{vertical-align:top}.it tr.fill td{padding:0;border-top:0}.it tr{break-inside:avoid}.it tr.fill{break-inside:auto}.it.fit{table-layout:auto}.it.fit th,.it.fit td{white-space:nowrap;overflow-wrap:normal}.it thead{display:table-header-group}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
+const ITEMS_CSS = `.it tr.tot td{border-top:1px solid #777;background:#f3f4f7;break-inside:avoid}.it{border:1px solid #777}.it tbody td{border-top:0;border-bottom:0}.it tbody tr.tot td{border-top:1px solid #777;border-bottom:1px solid #777}table{font-size:var(--fs)}.it{width:100%;border-collapse:collapse;table-layout:fixed}.it th,.it td{border:1px solid #777;padding:4px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;line-height:1.3}.it th{background:#f3f4f7;font-weight:bold}.it .r{text-align:center}.it .c{text-align:center}.it .num{text-align:center;white-space:nowrap}.it tr.fill td{padding:0;border-top:0}.it tr{break-inside:avoid}.it tr.fill{break-inside:auto}.it.fit{table-layout:auto}.it.fit th,.it.fit td{white-space:nowrap;overflow-wrap:normal}.it thead{display:table-header-group}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
 
 /** Quotation overrides for the Divine look: accent table header, accent headings, accent footer line. */
 const DIVINE_QUOTE_CSS = `.dvq .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm;margin:1mm 0 5mm}.dvq .qrow .to{margin:0;flex:1}.dvq .qmeta{font-size:10px}
@@ -477,7 +477,7 @@ export function printDetailSheet(d: PrintDoc, saved: EstimateLine[]) {
   const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${divine ? divineHeaderCss() : ""}${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:9px;--ink:#333;--c-title:#000;--c-client:#1B2A6B}body{font:var(--fs) ${FONT};color:var(--ink);margin:0}
 .frame>thead>tr>td{height:8mm}.frame>thead>tr>td.ph{padding-top:8mm}.frame>tfoot>tr>td{height:11mm}.page{min-height:270mm;display:flex;flex-direction:column}
 h2{font-size:18px;margin:0 0 2mm;color:var(--c-title);text-align:right}.cl{line-height:1.6;color:var(--c-client);margin:1mm 0 5mm}.cl{font-size:10px}.cl b.pn{font-size:14px;line-height:1.5}.head{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:3mm;border-bottom:1px solid #999}.logo{width:150px;height:auto;object-fit:contain;display:block}.logo.sq{width:auto;height:80px}.qmeta{font-size:10px}
-.sz{display:block;white-space:nowrap;margin:0 -3px;padding:2px 3px}.sz+.sz{border-top:1px solid #999}.sz:first-child{padding-top:0}.sz i{font-style:normal;color:#666}
+.sz{display:block;white-space:nowrap;margin:0 -3px;padding:2px 3px}.sz+.sz{border-top:1px solid #999}.sz i{font-style:normal;color:#666}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
 .charges{width:320px;border-collapse:collapse;flex:0 0 320px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:center;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
 .address{text-align:center;border-top:1px solid #aaa;padding-top:5px;margin-top:8px;line-height:1.4}${PAY_CSS}${SIMPLE_HEAD_CSS}${FOOT_CSS}${divine ? DIVINE_QUOTE_CSS : ""}</style></head><body class="${divine ? "ise dvq" : ""}">${frameStart(
@@ -575,7 +575,7 @@ ${META_CSS}
 .items{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px}
 .items th{background:var(--ac);color:#fff;font-size:9px;padding:5px 3px;border:1px solid var(--ac);font-weight:bold}
 .items td{border:1px solid #888;border-top:0;padding:4px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;line-height:1.3}.items tbody tr:first-child td{border-top:1px solid #888}
-.items td.d,.items th.d{text-align:left;padding-left:5px}.items tbody td:last-child{font-weight:bold}.items .num{white-space:nowrap}
+.items tbody td:last-child{font-weight:bold}.items .num{white-space:nowrap}
 .items tbody td{border-bottom:0}.items tr.fill td{padding:0;border-top:0;border-bottom:0}.items tr.tot td{background:var(--ac);color:#fff;font-weight:bold;border-color:var(--ac)}
 .items thead{display:table-header-group}.items tr{break-inside:avoid}.items tr.fill{break-inside:auto}
 .low{display:grid;grid-template-columns:1fr 38%;column-gap:8mm;margin-top:5mm;break-inside:avoid;align-items:stretch}.low>div{display:flex;flex-direction:column}.low>div:last-child .sg,.low>div:first-child .rs{margin-top:auto}
@@ -629,7 +629,6 @@ ${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${SIMPLE_HEAD_CSS}${FOOT_CSS}${ITEMS_CSS}
 .page{display:flex;flex-direction:column;min-height:240mm;width:100%}.spacer{flex:1 1 auto;min-height:0}
 h4{margin:0 0 1.5mm;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.5px;color:#222}
 .info{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10mm;align-items:start;margin:1mm 0 5mm}.info .bt{line-height:1.5}.info>div:first-child .bt>b:first-child{font-size:13px;color:#1B2A6B}
-.it td.d{padding-left:5px}
 .low{display:grid;grid-template-columns:1fr 38%;column-gap:8mm;margin-top:5mm;break-inside:avoid;align-items:stretch}.low>div{display:flex;flex-direction:column}.low>div:last-child .sg,.low>div:first-child .rs{margin-top:auto}
 .blk{margin-bottom:3.5mm;line-height:1.5;font-size:9px}
 .pay{display:flex;gap:3mm;align-items:flex-start}.pay .qrw{flex:none;text-align:center;font-size:8px;line-height:1.25}.pay img{display:block;width:22mm;height:22mm;object-fit:contain;margin:0 auto 1px}.pay div{line-height:1.5}
@@ -909,19 +908,19 @@ ${frameEnd(COMPANY.enterprises)}</body></html>`;
 // ------------------------------------------------------------ Measurement Sheet (Measurement Book)
 
 /**
- * Site measurements for one client: one table per site visit (Sr. No., Floor, Specify, sizes in inches as
- * fractions, product/type, and the billed quantity in the selected estimate unit. No prices.
+ * Site measurements for one client: one table per site visit (Sr. No., Floor, Specify, product/type, the size in
+ * inches as fractions, the size in feet, and the billed quantity in the selected estimate unit. No prices.
  */
 export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]) {
   const one = sessions.length === 1;
   const latest = sessions.reduce((d, m) => (m.measurement_date > d ? m.measurement_date : d), "");
-  const head = `<tr><th class="c">Sr.</th><th>Floor</th><th class="d">Specify</th><th>Product / Type</th><th class="c">Height (in)</th><th class="c">Length (in)</th><th class="c">Units</th><th class="c">Notes</th></tr>`;
-  const cols = `<colgroup><col style="width:6%"><col style="width:10%"><col style="width:13%"><col style="width:14%"><col style="width:10%"><col style="width:10%"><col style="width:14%"><col></colgroup>`;
+  const head = `<tr><th class="c">Sr.</th><th>Floor</th><th class="d">Specify</th><th>Product / Type</th><th class="c">Size (inches)</th><th class="c">Size (ft)</th><th class="c">Units</th><th class="c">Notes</th></tr>`;
+  const cols = `<colgroup><col style="width:5%"><col style="width:12%"><col style="width:13%"><col style="width:17%"><col style="width:17%"><col style="width:12%"><col style="width:12%"><col></colgroup>`;
   const section = (m: Measurement) => {
     const rows = m.items
       .map(
         (i) =>
-          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td>${esc(i.product_type ?? "")}</td><td class="c">${esc(inchesToFraction(i.height_inches))}″</td><td class="c">${esc(inchesToFraction(i.length_inches))}″</td><td class="c">${esc(formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit))}</td><td class="c">${esc(i.notes ?? "")}</td></tr>`
+          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td>${esc(i.product_type ?? "")}</td><td class="c">${esc(inchSizeOf(i.height_inches, i.length_inches))}</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches, feetDecimal))}</td><td class="c">${esc(formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit))}</td><td class="c">${esc(i.notes ?? "")}</td></tr>`
       )
       .join("");
     const totals = new Map<string, number>();
@@ -938,7 +937,7 @@ export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]
   const title = `${party.name} Measurements`;
   const html = `<html><head><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}${FRAME_CSS}${PAGE_HEAD_CSS}${META_CSS}${ITEMS_CSS}*{box-sizing:border-box}:root{--fs:10px;--c-client:#1B2A6B}body{font:var(--fs) ${FONT};color:#222;margin:0}
 .page{display:flex;flex-direction:column}.cl{line-height:1.6;color:var(--c-client);font-size:10px}.cl b.pn{font-size:14px;line-height:1.5}
-.it td.d,.it th.d{text-align:left}.ms{font-size:12px;margin:5mm 0 2mm}.ms span{font-weight:normal;color:#444}${SIMPLE_HEAD_CSS}${FOOT_CSS}</style></head><body>${frameStart(
+.ms{font-size:12px;margin:5mm 0 2mm}.ms span{font-weight:normal;color:#444}${SIMPLE_HEAD_CSS}${FOOT_CSS}</style></head><body>${frameStart(
     simpleHeader(brandLogo("Glass & Aluminium", "lg"))
   )}<div class="page"><div class="qrow"><div class="cl">${partyHtml}</div>${docHead("MEASUREMENT SHEET", [["Date:", esc(fmtDate(latest))]])}</div>${sessions.map(section).join("")}</div>${frameEnd(co)}</body></html>`;
   printHtmlInFrame(html, {
