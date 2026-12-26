@@ -13,9 +13,13 @@ export default function Navbar() {
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
+    onScroll();
     window.addEventListener("scroll", onScroll);
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // See-through only over the home page photo; on white pages the light menu text needs the dark bar.
+  const solid = scrolled || menuOpen || pathname !== "/";
 
   // "page" links are real routes Google can crawl directly.
   // "anchor" links only exist as sections on the homepage.
@@ -52,7 +56,7 @@ export default function Navbar() {
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-        scrolled
+        solid
           ? "bg-black border-b border-white/10 shadow-[0_8px_30px_-10px_rgba(0,0,0,0.6)]"
           : "bg-gradient-to-b from-black/80 via-black/40 to-transparent"
       }`}
@@ -66,7 +70,7 @@ export default function Navbar() {
         </div>
 
         {/* Desktop Nav (centered) */}
-        <nav className="hidden md:flex items-center gap-8 lg:gap-10 px-6 py-2">
+        <nav className="hidden lg:flex items-center gap-10 px-6 py-2">
           {links.map((link) => (
             <Link
               key={link.label}
@@ -76,7 +80,7 @@ export default function Navbar() {
                   ? (e) => handleAnchorClick(e, link.href)
                   : () => setMenuOpen(false)
               }
-              className="group relative text-[11px] tracking-[0.22em] uppercase text-white/60 hover:text-white transition"
+              className="group relative text-[11px] tracking-[0.22em] uppercase text-white/80 hover:text-white transition"
             >
               <span className="relative">
                 {link.label}
@@ -89,17 +93,20 @@ export default function Navbar() {
         {/* Right side */}
         <div className="flex-1 flex justify-end">
           <button
-            className="md:hidden text-white"
+            type="button"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            className="lg:hidden -mr-3 flex size-12 items-center justify-center text-white"
             onClick={() => setMenuOpen(!menuOpen)}
           >
-            {menuOpen ? <X size={24} /> : <Menu size={24} />}
+            {menuOpen ? <X size={28} /> : <Menu size={28} />}
           </button>
         </div>
       </div>
 
       {/* Mobile Menu */}
       {menuOpen && (
-        <div className="md:hidden bg-black/95 backdrop-blur-lg px-6 py-6 flex flex-col gap-6">
+        <div className="lg:hidden max-h-[calc(100svh-70px)] overflow-y-auto border-t border-white/10 bg-black px-6 py-4 md:px-10 grid grid-cols-1 sm:grid-cols-2 sm:gap-x-10">
           {links.map((link) => (
             <Link
               key={link.label}
@@ -109,7 +116,7 @@ export default function Navbar() {
                   ? (e) => handleAnchorClick(e, link.href)
                   : () => setMenuOpen(false)
               }
-              className="text-sm uppercase tracking-widest text-white/80 hover:text-[var(--gold-light)] transition"
+              className="border-b border-white/10 py-4 text-sm uppercase tracking-widest text-white/80 hover:text-[var(--gold-light)] transition"
             >
               {link.label}
             </Link>

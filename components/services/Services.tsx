@@ -19,10 +19,7 @@ export default function Services() {
           whileInView={{ opacity: 1, y: 0 }}
           transition={{ duration: shouldReduceMotion ? 0 : 0.55, ease: "easeOut" }}
           viewport={{ once: true }}
-          className="mb-10 grid gap-5 border-b border-[#e3ded6] pb-8 sm:mb-12 sm:pb-10"
-          style={{
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 25rem), 1fr))",
-          }}
+          className="mb-10 grid gap-5 border-b border-[#e3ded6] pb-8 sm:mb-12 sm:pb-10 md:grid-cols-2"
         >
           <h2 className="font-serif text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.96] tracking-[-0.035em] text-[#171614]">
             From the first plan
@@ -37,10 +34,7 @@ export default function Services() {
         </motion.div>
 
         <div
-          className="grid gap-4"
-          style={{
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 25rem), 1fr))",
-          }}
+          className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
         >
           {services.map((service, index) => (
             <motion.article
@@ -54,7 +48,7 @@ export default function Services() {
                 ease: "easeOut",
               }}
               viewport={{ once: true, amount: 0.15 }}
-              className="group flex min-h-64 flex-col justify-between border border-[#e3ded6] bg-white/70 p-6 transition-shadow duration-300 hover:shadow-[0_16px_36px_-24px_rgba(23,22,20,0.35)] sm:p-8"
+              className="group flex flex-col md:min-h-64 justify-between border border-[#e3ded6] bg-white/70 p-6 transition-shadow duration-300 hover:shadow-[0_16px_36px_-24px_rgba(23,22,20,0.35)] sm:p-8"
             >
               <ArrowUpRight
                 size={18}
@@ -62,7 +56,7 @@ export default function Services() {
                 className="text-[var(--brand)] transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1"
               />
 
-              <div className="my-8">
+              <div className="my-8 flex-1">
                 <h3 className="font-serif text-2xl tracking-[-0.02em] text-[#171614] sm:text-3xl">
                   {service.title}
                 </h3>

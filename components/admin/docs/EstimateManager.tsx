@@ -544,7 +544,7 @@ export function EstimateManager({
               ))}
             </div>
             <p className="text-xs text-[var(--text-muted)]">
-              {workType} estimates are charged as fees. Choose “Glass &amp; Aluminium” as the Work Category to enter measured
+              {workType}{" "}estimates are charged as fees. Choose “Glass &amp; Aluminium” as the Work Category to enter measured
               items instead.
             </p>
           </div>

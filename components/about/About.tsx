@@ -26,10 +26,7 @@ export default function About() {
       className="w-full border-t border-[#e7e2da] bg-[#f7f5f1] px-4 py-16 sm:px-6 sm:py-20 md:px-10 md:py-24"
     >
       <div
-        className="mx-auto grid max-w-7xl items-center gap-10"
-        style={{
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 27rem), 1fr))",
-        }}
+        className="mx-auto grid max-w-7xl items-center gap-10 md:grid-cols-2"
       >
         <motion.div
           initial={shouldReduceMotion ? false : { opacity: 0, x: -24 }}
@@ -42,12 +39,12 @@ export default function About() {
             aria-hidden="true"
             className="pointer-events-none absolute -left-3 -top-3 bottom-3 right-3 border border-[var(--brand)] sm:-left-5 sm:-top-5 sm:bottom-5 sm:right-5"
           />
-          <div className="relative aspect-[4/3] overflow-hidden rounded-sm shadow-[0_24px_54px_-28px_rgba(23,22,20,0.42)]">
+          <div className="relative aspect-[4/3] md:aspect-[4/5] lg:aspect-[4/3] overflow-hidden rounded-sm shadow-[0_24px_54px_-28px_rgba(23,22,20,0.42)]">
             <Image
               src="/gallery/living-room-03.jpeg"
               alt="Living room interior with a textured feature wall designed by Ashwin Creations"
               fill
-              sizes="(max-width: 768px) 100vw, 50vw"
+              sizes="(max-width: 767px) 100vw, (max-width: 1023px) 80vw, 50vw"
               className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
             />
           </div>

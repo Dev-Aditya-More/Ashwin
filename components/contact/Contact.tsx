@@ -55,10 +55,7 @@ export default function Contact() {
           whileInView={{ opacity: 1, y: 0 }}
           transition={{ duration: shouldReduceMotion ? 0 : 0.55, ease: "easeOut" }}
           viewport={{ once: true, amount: 0.15 }}
-          className="mb-10 grid gap-5 border-b border-[#e3ded6] pb-8 sm:mb-12 sm:pb-10"
-          style={{
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 25rem), 1fr))",
-          }}
+          className="mb-10 grid gap-5 border-b border-[#e3ded6] pb-8 sm:mb-12 sm:pb-10 md:grid-cols-2"
         >
           <h2 className="font-serif text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.96] tracking-[-0.035em] text-[#171614]">
             Let&apos;s talk about
@@ -73,10 +70,7 @@ export default function Contact() {
         </motion.div>
 
         <div
-          className="grid items-start gap-8 sm:gap-10"
-          style={{
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 23rem), 1fr))",
-          }}
+          className="grid items-start gap-8 sm:gap-10 md:grid-cols-[2fr_3fr] lg:grid-cols-2"
         >
           <motion.div
             initial={shouldReduceMotion ? false : { opacity: 0, x: -20 }}
@@ -100,7 +94,7 @@ export default function Contact() {
               </p>
               <a
                 href="mailto:vikas@ashwincreations.com"
-                className="break-all text-base tracking-wide text-[#171614] transition-colors hover:text-[var(--brand)] sm:text-lg"
+                className="break-all text-base tracking-wide text-[#171614] transition-colors hover:text-[var(--brand)] lg:text-lg"
               >
                 vikas@ashwincreations.com
               </a>
@@ -156,7 +150,7 @@ export default function Contact() {
               ease: "easeOut",
             }}
             viewport={{ once: true, amount: 0.15 }}
-            className="w-full border border-[#e3ded6] bg-white p-6 sm:p-8 md:p-10"
+            className="w-full border border-[#e3ded6] bg-white p-6 sm:p-8 lg:p-10"
           >
             <h3 className="mb-2 font-serif text-2xl text-[#171614] sm:text-3xl">
               Send us a message
@@ -210,7 +204,7 @@ export default function Contact() {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
                   <div className="flex flex-col gap-2">
                     <label htmlFor="contact-phone" className="text-sm text-[#44413c]">
                       Phone <span className="text-[var(--brand)]">*</span>

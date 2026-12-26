@@ -61,7 +61,7 @@ export default async function ServiceDetailPage({
   const workExamples = GALLERY_CATEGORIES.filter((c) => c.services.includes(service.slug));
 
   return (
-    <main className="pt-24 pb-16 px-4 sm:px-6 md:px-10">
+    <main className="pt-28 md:pt-32 pb-16 px-4 sm:px-6 md:px-10">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -176,7 +176,7 @@ export default async function ServiceDetailPage({
                   href={`/portfolio/${c.slug}`}
                   className="text-sm text-[#555555] hover:text-[var(--brand)] border-b border-[var(--border)] py-3 transition-colors"
                 >
-                  {c.heading} &rarr;
+                  {c.heading}{" "}&rarr;
                 </Link>
               ))}
             </div>
@@ -195,7 +195,7 @@ export default async function ServiceDetailPage({
                 href={`/services/${s.slug}`}
                 className="text-sm text-[#555555] hover:text-[var(--brand)] border-b border-[var(--border)] py-3 transition-colors"
               >
-                {s.title} &rarr;
+                {s.title}{" "}&rarr;
               </Link>
             ))}
           </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { Logo } from "@/components/brand/Logo";
 import { services } from "@/lib/services-data";
 
 const linkClass =
@@ -9,10 +10,10 @@ export default function Footer() {
   return (
     <footer className="w-full border-t border-white/10 bg-[#151412] px-4 py-12 text-white sm:px-6 sm:py-14 md:px-10 md:py-16">
       <div className="mx-auto max-w-7xl">
-        <div className="flex flex-col gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-center sm:justify-between">
-          <p className="font-serif text-2xl tracking-[-0.02em] text-white">
-            Ashwin Creations
-          </p>
+        <div className="flex flex-col gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-center sm:justify-between sm:gap-10">
+          <Link href="/" aria-label="Ashwin Creations home" className="w-fit shrink-0">
+            <Logo variant="light" className="h-20 w-auto sm:h-24" />
+          </Link>
           <p className="max-w-lg text-sm leading-relaxed text-white/60">
             Civil, architectural, landscape and interior design for homes and
             businesses in Chhatrapati Sambhajinagar (Aurangabad).
@@ -20,10 +21,7 @@ export default function Footer() {
         </div>
 
         <div
-          className="grid gap-x-8 gap-y-10 pt-8"
-          style={{
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))",
-          }}
+          className="grid grid-cols-2 gap-x-8 gap-y-10 pt-8 md:grid-cols-[1fr_1.4fr_1.6fr]"
         >
           <nav aria-label="Explore">
             <h2 className="mb-4 text-xs font-medium tracking-[0.16em] text-[var(--gold-light)]">
@@ -54,7 +52,7 @@ export default function Footer() {
             </ul>
           </nav>
 
-          <address className="not-italic">
+          <address className="col-span-2 not-italic md:col-span-1">
             <h2 className="mb-4 text-xs font-medium tracking-[0.16em] text-[var(--gold-light)]">
               Get in touch
             </h2>

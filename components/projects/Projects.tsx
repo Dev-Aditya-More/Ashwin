@@ -82,9 +82,9 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
             viewport={{ once: true }}
-            className="mb-10 flex flex-col gap-4 sm:mb-12 md:flex-row md:items-end md:justify-between"
+            className="mb-10 flex flex-col gap-4 sm:mb-12 md:flex-row md:items-end md:justify-between md:gap-12"
           >
-            <h2 className="font-serif text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.96] tracking-[-0.035em] text-[#171614]">
+            <h2 className="shrink-0 font-serif text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.96] tracking-[-0.035em] text-[#171614]">
               Selected spaces
             </h2>
             <p className="max-w-lg text-sm leading-relaxed text-[#625f59] sm:text-base">
@@ -99,8 +99,8 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
           aria-label="Portfolio categories"
           className={`-mx-4 px-4 sm:mx-0 sm:px-0 mb-6 sm:mb-8 flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             isFullPage
-              ? "gap-2 overflow-x-auto"
-              : "flex-wrap gap-5 border-b border-[#e3ded6]"
+              ? "gap-2 overflow-x-auto sm:flex-wrap"
+              : "flex-wrap gap-x-5 gap-y-1 border-b border-[#e3ded6]"
           }`}
         >
           {[{ slug: ALL, label: "All Work" }, ...GALLERY_CATEGORIES].map((c) => {
@@ -173,16 +173,8 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
           transition={{ duration: 0.3 }}
           className={
             isFullPage
-              ? "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5 md:gap-6"
-              : "grid gap-4"
-          }
-          style={
-            isFullPage
-              ? undefined
-              : {
-                  gridTemplateColumns:
-                    "repeat(auto-fit, minmax(min(42vw, 19rem), 1fr))",
-                }
+              ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5 md:gap-6"
+              : "grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
           }
         >
           <AnimatePresence mode="popLayout">
@@ -208,7 +200,7 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
                 aria-label={`Open ${labelOf(img.category)} photo`}
                 className={`relative block w-full cursor-pointer text-left ${
                   isFullPage
-                    ? "aspect-[4/5] sm:aspect-[3/4] md:aspect-[4/3] lg:aspect-[5/4]"
+                    ? "aspect-[4/5] sm:aspect-[4/3] lg:aspect-[5/4]"
                     : "aspect-[4/3]"
                 }`}
               >
@@ -218,15 +210,15 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
                   fill
                   sizes={
                     isFullPage
-                      ? "(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                      : "(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 33vw"
+                      ? "(max-width: 639px) 85vw, (max-width: 1023px) 34vw, 28vw"
+                      : "(max-width: 1023px) 50vw, 25vw"
                   }
                   className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                 />
                 <span
                   className={`pointer-events-none absolute text-white transition ${
                     isFullPage
-                      ? "left-2 bottom-2 sm:left-3 sm:bottom-3 rounded-full bg-black/55 backdrop-blur px-2.5 py-1 text-[10px] sm:text-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
+                      ? "left-2 bottom-2 sm:left-3 sm:bottom-3 rounded-full bg-black/55 backdrop-blur px-2.5 py-1 text-[10px] sm:text-xs opacity-90 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
                       : "inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-4 pb-4 pt-12 text-xs tracking-wide"
                   }`}
                 >
@@ -303,6 +295,7 @@ export default function Projects({ isFullPage = false, category: pageCategory }:
                 alt={`${altOf(current.category)} – Ashwin Creations, Chhatrapati Sambhajinagar`}
                 width={current.width}
                 height={current.height}
+                quality={85}
                 className="mx-auto w-auto h-auto max-h-[80vh] max-w-full object-contain rounded-lg shadow-2xl"
                 priority
               />

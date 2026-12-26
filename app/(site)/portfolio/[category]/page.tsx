@@ -58,7 +58,7 @@ export default async function PortfolioCategoryPage({ params }: Params) {
   );
 
   return (
-    <main className="pt-24 pb-16">
+    <main className="pt-28 md:pt-32 pb-16">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -162,7 +162,7 @@ export default async function PortfolioCategoryPage({ params }: Params) {
                   href={`/services/${s.slug}`}
                   className="text-sm text-[#555555] hover:text-[var(--brand)] border-b border-[var(--border)] py-3 transition-colors"
                 >
-                  {s.title} &rarr;
+                  {s.title}{" "}&rarr;
                 </Link>
               ))}
             </div>
@@ -179,7 +179,7 @@ export default async function PortfolioCategoryPage({ params }: Params) {
                 href={`/portfolio/${o.slug}`}
                 className="text-sm text-[#555555] hover:text-[var(--brand)] border-b border-[var(--border)] py-3 transition-colors"
               >
-                {o.heading} &rarr;
+                {o.heading}{" "}&rarr;
               </Link>
             ))}
           </div>

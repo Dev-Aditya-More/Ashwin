@@ -132,7 +132,7 @@ export default function SavedTray() {
                 <div>
                   <p className="font-serif text-xl text-[#111]">My picks</p>
                   <p className="text-xs text-[#888]">
-                    {count} saved · send them to us and we&apos;ll suggest something similar for your home
+                    {count}{" "}saved · send them to us and we&apos;ll suggest something similar for your home
                   </p>
                 </div>
                 <button

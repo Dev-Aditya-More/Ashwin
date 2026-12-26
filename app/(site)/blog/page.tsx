@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default function BlogPage() {
   const [featured, ...rest] = posts;
   return (
-    <main className="pt-24 pb-16 px-4 sm:px-6 md:px-10">
+    <main className="pt-28 md:pt-32 pb-16 px-4 sm:px-6 md:px-10">
       <JsonLd
         data={{
           "@context": "https://schema.org",

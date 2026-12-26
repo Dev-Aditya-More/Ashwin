@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   turbopack: { root: process.cwd() },
+  // 85 is for the large photos (home page and full-size view); everything else uses 75.
+  images: { qualities: [75, 85] },
   // Scan Bill sends a (browser-shrunk) photo to a server action.
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   // The site moved from ashwin.world to ashwincreations.com. A permanent (308) redirect

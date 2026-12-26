@@ -29,7 +29,7 @@ export const metadata: Metadata = {
 
 export default function PortfolioPage() {
   return (
-    <main className="pt-24 pb-16 px-4 sm:px-6 md:px-10">
+    <main className="pt-28 md:pt-32 pb-16 px-4 sm:px-6 md:px-10">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -66,7 +66,7 @@ export default function PortfolioPage() {
           </span>
         </h1>
         <p className="mt-4 text-sm sm:text-base text-[#555] max-w-xl mx-auto">
-          {GALLERY_IMAGES.length} photos of our interior work, sorted by room.
+          {GALLERY_IMAGES.length}{" "}photos of our interior work, sorted by room.
           Pick a category below to see just what you&apos;re planning.
         </p>
         <span className="block w-12 h-[2px] bg-[var(--gold)] mx-auto mt-5"></span>
@@ -76,25 +76,28 @@ export default function PortfolioPage() {
       <div className="max-w-7xl mx-auto mb-4">
         <h2 className="font-serif text-xl sm:text-2xl text-[#111] mb-5">Browse by room</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
-          {GALLERY_CATEGORIES.map((c) => {
+          {GALLERY_CATEGORIES.map((c, i) => {
             const imgs = GALLERY_IMAGES.filter((img) => img.category === c.slug);
             return (
               <Link
                 key={c.slug}
                 href={`/portfolio/${c.slug}`}
-                className="group relative block overflow-hidden rounded-lg sm:rounded-xl card-lift aspect-[4/3]"
+                className={`group relative block overflow-hidden rounded-lg sm:rounded-xl card-lift ${
+                  // Seven rooms: a double-width first card fills the last gap in both layouts.
+                  i === 0 ? "col-span-2 aspect-[8/3] md:aspect-auto" : "aspect-[4/3]"
+                }`}
               >
                 <Image
                   src={imgs[0].src}
                   alt={c.photoAlt}
                   fill
-                  sizes="(max-width: 768px) 50vw, 25vw"
+                  sizes={i === 0 ? "(max-width: 767px) 100vw, 50vw" : "(max-width: 767px) 50vw, 25vw"}
                   className="object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
                 <span className="absolute left-3 right-3 bottom-3 text-white">
                   <span className="block font-serif text-base sm:text-lg leading-tight">{c.label}</span>
-                  <span className="block text-[11px] sm:text-xs text-white/75">{imgs.length} photos &rarr;</span>
+                  <span className="block text-[11px] sm:text-xs text-white/75">{imgs.length}{" "}photos &rarr;</span>
                 </span>
               </Link>
             );
@@ -103,7 +106,9 @@ export default function PortfolioPage() {
       </div>
 
       {/* All photos */}
-      <Projects isFullPage />
+      <div className="-mx-4 sm:-mx-6 md:-mx-10">
+        <Projects isFullPage />
+      </div>
 
       {/* Cross-links */}
       <div className="max-w-7xl mx-auto mt-16 text-center">

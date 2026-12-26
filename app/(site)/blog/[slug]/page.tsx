@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /** A photo with its caption; tapping it opens the full image. */
-function Figure({ p, sizes, priority = false }: { p: BlogPhoto; sizes: string; priority?: boolean }) {
+function Figure({ p, sizes, priority = false, grid = false }: { p: BlogPhoto; sizes: string; priority?: boolean; /** Same shape for every photo in a grid, so rows line up. */ grid?: boolean }) {
   const { width, height } = size(p.photo);
   return (
     <figure className="relative">
@@ -58,7 +58,7 @@ function Figure({ p, sizes, priority = false }: { p: BlogPhoto; sizes: string; p
           height={height}
           sizes={sizes}
           priority={priority}
-          className="w-full h-auto max-h-[560px] object-cover transition-transform duration-500 hover:scale-[1.02]"
+          className={`w-full object-cover transition-transform duration-500 hover:scale-[1.02] ${grid ? "aspect-square" : "h-auto max-h-[560px]"}`}
         />
       </a>
       <SaveButton src={photoSrc(p.photo)} className="absolute top-3 right-3" />
@@ -77,7 +77,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   const photos = [post.cover, ...post.sections.flatMap((s) => [...(s.image ? [s.image] : []), ...(s.gallery ?? [])])];
 
   return (
-    <main className="pt-24 pb-16 px-4 sm:px-6 md:px-10">
+    <main className="pt-28 md:pt-32 pb-16 px-4 sm:px-6 md:px-10">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -175,9 +175,9 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             )}
 
             {s.gallery && (
-              <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4">
+              <div className={`mt-6 grid grid-cols-2 gap-3 sm:gap-4 ${s.gallery.length % 3 === 0 ? "sm:grid-cols-3" : ""}`}>
                 {s.gallery.map((g) => (
-                  <Figure key={g.photo} p={g} sizes="(max-width: 768px) 50vw, 384px" />
+                  <Figure key={g.photo} p={g} grid sizes="(max-width: 768px) 67vw, 512px" />
                 ))}
               </div>
             )}
@@ -193,7 +193,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
 
             {s.link && (
               <Link href={s.link.href} className="mt-5 inline-block text-sm text-[var(--brand)] underline underline-offset-4">
-                {s.link.label} &rarr;
+                {s.link.label}{" "}&rarr;
               </Link>
             )}
           </section>

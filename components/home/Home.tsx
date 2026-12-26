@@ -45,7 +45,9 @@ export default function Home() {
           alt="Contemporary living room interior designed by Ashwin Creations in Chhatrapati Sambhajinagar (Aurangabad)"
           fill
           priority
-          sizes="100vw"
+          quality={85}
+          // The photo fills the height too, so tall screens need a wider file than their own width.
+          sizes="max(100vw, 126vh)"
           className="object-cover object-[55%_50%] saturate-[1.02]"
         />
       </motion.div>
