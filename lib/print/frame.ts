@@ -42,9 +42,39 @@ export type FitOptions = {
   widthMm?: number;
   /** Table (e.g. ".it.fit") whose text is kept on one line per cell; its font is shrunk until it fits the page width. */
   shrink?: string;
-  /** Keep trailing item rows with the totals when the final page would otherwise contain only totals. */
-  keepLastItemsWithTail?: boolean;
 };
+
+/** Closer and closer spacing (rows, totals, letterhead) tried on a document that runs just over a page. */
+const TIGHT_ROWS = [2.5, 1.5, 0.5];
+export const TIGHT_LEVELS = TIGHT_ROWS.length;
+
+/** Sets the spacing level: 0 is the normal look, TIGHT_LEVELS the closest. */
+export function setTightness(d: Document, level: number) {
+  d.getElementById("tight")?.remove();
+  if (!level) return;
+  const st = d.createElement("style");
+  st.id = "tight";
+  st.textContent =
+    `.items tbody tr:not(.tot):not(.fill)>td{padding-top:${TIGHT_ROWS[level - 1]}px!important;padding-bottom:${TIGHT_ROWS[level - 1]}px!important}` +
+    ".charges td,.tt td,.totals td,.tot td{padding-top:2px!important;padding-bottom:2px!important}" +
+    ".frame .phc{padding-bottom:1mm!important}.sh{padding-bottom:2mm!important}.qrow,.info{margin-bottom:3mm!important}" +
+    (level > 1 ? ".items tbody td{line-height:1.2!important}.ise .signgap{height:26px!important}.low{margin-top:3mm!important}.blk,.tax{margin-bottom:2mm!important}.thx{margin-top:7mm!important}" : "");
+  d.head.appendChild(st);
+}
+
+/**
+ * Uses closer spacing only when that saves a page: the loosest level that brings the page count down is kept,
+ * otherwise the document stays as it was.
+ */
+export function tightenToSavePage(d: Document, countPages: () => number) {
+  const normal = countPages();
+  if (normal < 2) return;
+  for (let level = 1; level <= TIGHT_LEVELS; level++) {
+    setTightness(d, level);
+    if (countPages() < normal) return;
+  }
+  setTightness(d, 0);
+}
 
 /** Shrink the table's font in small steps until it no longer overflows the width it sits in. */
 export function shrinkToFit(d: Document, selector: string) {
@@ -189,9 +219,8 @@ export function fitPages(d: Document, o: FitOptions) {
   content.style.minHeight = "0px";
   spacer.style.flex = "0 0 auto";
   spacer.style.height = "0px";
-  const head = o.header ? (d.querySelector(o.header) as HTMLElement | null)?.getBoundingClientRect().height ?? 0 : 0;
   let foot = o.footer && d.querySelector(o.footer.selector) ? (o.footer.mm * 96) / 25.4 : 0;
-  const pin = o.pin ? (d.querySelector(o.pin) as HTMLElement | null) : null;
+  let pin = o.pin ? (d.querySelector(o.pin) as HTMLElement | null) : null;
   if (pin) {
     // Reserve what the pinned block really takes (its bottom offset already includes any company footer).
     const bottom = parseFloat(d.defaultView?.getComputedStyle(pin).bottom || "0") || 0;
@@ -199,10 +228,13 @@ export function fitPages(d: Document, o: FitOptions) {
     d.querySelectorAll<HTMLElement>(".frame>tfoot>tr>td").forEach((td) => td.style.setProperty("height", reserve + "px", "important"));
     foot = reserve;
   }
-  const usable = (o.usableMm * 96) / 25.4 - head - foot;
+  const usableNow = () => {
+    const head = o.header ? (d.querySelector(o.header) as HTMLElement | null)?.getBoundingClientRect().height ?? 0 : 0;
+    return (o.usableMm * 96) / 25.4 - head - foot;
+  };
+  let usable = usableNow();
   if (o.shrink) shrinkToFit(d, o.shrink);
   alignTotals(d);
-  if (o.repeat) keepRowsWhole(d, content, o.repeat, usable);
   // The small allowance covers rows that jump to the next page instead of splitting.
   const rep = o.repeat ? (d.querySelector(o.repeat) as HTMLElement | null)?.getBoundingClientRect().height ?? 0 : 0;
   const count = () => {
@@ -213,10 +245,32 @@ export function fitPages(d: Document, o: FitOptions) {
     while (natural + (pages - 1) * rep + slack + 6 > pages * usable) pages++;
     return { natural, slack, pages };
   };
+  tightenToSavePage(d, () => {
+    usable = usableNow();
+    return count().pages;
+  });
+  usable = usableNow();
+  if (pin && count().pages > 1) {
+    // Browsers do not repeat a footer this tall on every page, so the pinned block would print on top of the rows.
+    // Over several pages it follows the last row instead, and only the margin and company footer are reserved.
+    const margin = (12.7 * 96) / 25.4;
+    foot = margin + (o.footer && d.querySelector(o.footer.selector) ? (o.footer.mm * 96) / 25.4 : 0);
+    d.querySelectorAll<HTMLElement>(".frame>tfoot>tr>td").forEach((td) => td.style.setProperty("height", foot + "px", "important"));
+    pin.style.cssText += ";position:static;margin-top:5mm;break-inside:avoid";
+    content.appendChild(pin);
+    pin = null;
+    setTightness(d, 0);
+    tightenToSavePage(d, () => {
+      usable = usableNow();
+      return count().pages;
+    });
+    usable = usableNow();
+  }
+  if (o.repeat) keepRowsWhole(d, content, o.repeat, usable);
   let { natural, slack, pages } = count();
   // No page may hold only the Total row / totals under an empty table: when every item row ends before the last
   // page, the last two items move on to it with the totals (a pad row before them fills the page they leave).
-  if (o.repeat && pages > 1 && o.keepLastItemsWithTail !== false) {
+  if (o.repeat && pages > 1) {
     const table = (d.querySelector(o.repeat) as HTMLElement | null)?.closest("table") as HTMLTableElement | null;
     const items = Array.from(table?.tBodies[0]?.rows ?? []).filter((r) => !r.classList.contains("fill") && !r.classList.contains("tot"));
     const top0 = content.getBoundingClientRect().top;
@@ -234,12 +288,9 @@ export function fitPages(d: Document, o: FitOptions) {
       }
     }
   }
-  // Stretch the table to the foot of its LAST page too: when the totals move on to a new page, the table carries
-  // on there (column headings repeated) down to them instead of stopping half way down the page before.
-  // More pages mean more rounding between screen and paper; an overshoot would push the totals onto a page of
-  // their own and leave a page of empty column lines, so keep extra room per extra page.
-  const extra = pages > 1 ? 24 * (pages - 1) + natural * 0.01 : 0;
-  spacer.style.height = Math.max(0, pages * usable - (pages - 1) * rep - natural - slack - extra) + "px";
+  // Over several pages the totals follow straight after the last rows: no long run of empty table on the last page.
+  if (pages > 1) return;
+  spacer.style.height = Math.max(0, usable - natural - slack) + "px";
 }
 
 const ZWSP = "\u200B";

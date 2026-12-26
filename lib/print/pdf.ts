@@ -1,7 +1,7 @@
 // Turns any print template into a real PDF file in the browser (no server, no print dialog),
 // so documents can be shared straight to WhatsApp / e-mail as a PDF attachment.
 
-import { alignTotals, captureDocument, prepareHtml, shrinkToFit, type CapturedDocument } from "@/lib/print/frame";
+import { alignTotals, captureDocument, prepareHtml, shrinkToFit, tightenToSavePage, type CapturedDocument } from "@/lib/print/frame";
 
 const PX_PER_MM = 96 / 25.4;
 const MARGIN_MM = 12.7; // same 0.5 inch margin the printed documents use
@@ -85,7 +85,7 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
       // The company footer is fixed to every printed page; here it is laid out once at the very end and copied onto
       // each PDF page below. The frame's <tfoot> then only needs the plain bottom margin.
       `.pfoot{position:static!important;margin:0 ${MARGIN_MM}mm!important}.frame>tfoot>tr>td{height:${MARGIN_MM}mm!important}` +
-      `.isq .bottom{position:static!important;margin:0 ${MARGIN_MM}mm!important;padding-bottom:${MARGIN_MM}mm!important}` +
+      `.isq .bottom{position:static!important;margin:5mm ${MARGIN_MM}mm 0!important;padding-bottom:${MARGIN_MM}mm!important}` +
       ".isq .frame>tfoot>tr>td{height:0!important}";
     d.head.appendChild(fix);
     singleLines(d);
@@ -153,7 +153,14 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
     };
     /** Room kept free above the bottom margin of every page for the company footer. */
     const footFor = () => (m.foot ? m.foot.bottom - m.foot.top + footGap : 0);
-    let slices = paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
+    const split = () => paginate(m.total, m.rows, pageHpx, marginCss, m.keepFrom, topFor, footFor());
+    if (opts.fit)
+      tightenToSavePage(d, () => {
+        m = measure();
+        return split().length;
+      });
+    m = measure();
+    let slices = split();
     // Growing the spacer can move a page break, so settle it in a few passes.
     // The table runs down to the totals on the last page too, however many pages there are, but the filler
     // must never add a page (that would leave a page of empty column lines): if it does, it is cut back to the
@@ -181,6 +188,8 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
       }
     }
     const pagesBefore = slices.length;
+    // Over several pages the totals follow straight after the last rows: no long run of empty table on the last page.
+    if (slices.length > 1 && opts.fit) spacer = null;
     const setSpacer = (h: number) => {
       spacer!.style.height = `${Math.max(0, Math.floor(h))}px`;
       m = measure();

@@ -114,12 +114,12 @@ function balanceQr(payee: { pa: string; pn: string }, balance: number, note: str
   return "https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&data=" + encodeURIComponent(upi);
 }
 
-/** Bank details with the balance QR beside them (estimates and detail sheets). */
+/** Bank details with the balance QR beside them, printed at the top next to the party (estimates and fee-only detail sheets). */
 function payBlock(workType: unknown, balance: number, note: string) {
   const qr = balanceQr(upiFor(workType), balance, note);
-  return `<div class="paybox">${qr ? `<div class="qrw"><img src="${qr}" alt="UPI payment QR"><div>Scan to pay<br><b>${money(balance)}</b></div></div>` : ""}<div><b>Bank Details:</b><br>${bankFor(workType)}</div></div>`;
+  return `<div class="paybox">${qr ? `<div class="qrw"><img src="${qr}" alt="UPI payment QR"><div>Scan to pay<br><b>${money(balance)}</b></div></div>` : ""}<div><b>Bank Details:</b><br>${bankFor(workType).replace(/,<br>/g, ", ")}</div></div>`;
 }
-const PAY_CSS = `.paybox{display:flex;gap:8px;align-items:center;margin-top:6px;padding-top:5px;border-top:1px dashed #999;line-height:1.45}.paybox .qrw{text-align:center;flex:none;font-size:.85em;line-height:1.25}.paybox .qrw img{display:block;width:72px;height:72px;object-fit:contain;margin:0 auto 2px}`;
+const PAY_CSS = `.paybox{display:flex;gap:8px;align-items:center;flex:0 0 auto;max-width:310px;padding:5px 7px;border:1px solid #999;font-size:8.5px;line-height:1.4;color:#222}.paybox .qrw{text-align:center;flex:none;font-size:.85em;line-height:1.25}.paybox .qrw img{display:block;width:72px;height:72px;object-fit:contain;margin:0 auto 2px}`;
 
 /** A4 height minus the 12.7 mm margins; the letterhead repeated on every page (`.phc`) is taken off too. */
 const PIN_PAGE = { content: ".page", spacer: ".spacer", usableMm: 297 - 25.4, repeat: ".items thead", header: ".phc", footer: { selector: ".pfoot", mm: 14 }, widthMm: 210 };
@@ -132,7 +132,7 @@ const FRAME_CSS = `.frame{width:100%;border-collapse:collapse;border:0;font-size
  * table cut off mid-way. The cell's top padding is the 12.7 mm page margin; `.phc` is the header itself (measured
  * by fitPages and the PDF export).
  */
-const PAGE_HEAD_CSS = `.frame>thead>tr>td.ph{height:auto;padding:12.7mm 12.7mm 0;vertical-align:top}.frame .phc{padding-bottom:4mm}tfoot.close{display:table-footer-group}tfoot.close td{height:0!important;padding:0!important;border:0!important;border-top:1px solid #777!important;background:none!important}`;
+const PAGE_HEAD_CSS = `.frame>thead>tr>td.ph{height:auto;padding:12.7mm 12.7mm 0;vertical-align:top}.frame .phc{padding-bottom:3mm}tfoot.close{display:table-footer-group}tfoot.close td{height:0!important;padding:0!important;border:0!important;border-top:1px solid #777!important;background:none!important}`;
 function frameStart(header = "") {
   return `<table class="frame"><thead><tr>${header ? `<td class="ph"><div class="phc">${header}</div></td>` : "<td></td>"}</tr></thead><tbody><tr><td>`;
 }
@@ -159,7 +159,7 @@ function simpleHeader(logo: string) {
 function docHead(title: string, meta: [string, string][]) {
   return `<div class="dh"><h2>${esc(title)}</h2>${metaBlock(meta)}</div>`;
 }
-const SIMPLE_HEAD_CSS = `.sh{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:6mm}.sh .sl img{display:block;width:150px;height:auto;max-height:68px;object-fit:contain;margin:0}.sh .sl img.sq{width:auto;height:76px;max-height:76px}
+const SIMPLE_HEAD_CSS = `.sh{display:flex;justify-content:space-between;align-items:flex-end;gap:10mm;padding-bottom:3mm}.sh .sl img{display:block;width:150px;height:auto;max-height:68px;object-fit:contain;margin:0}.sh .sl img.sq{width:auto;height:76px;max-height:76px}
 .dh{flex:none;text-align:right}.dh h2{margin:0 0 2mm;font-size:18px;line-height:1.1;font-weight:bold;letter-spacing:.6px;color:#000;text-decoration:none;text-align:right}.dh .qmeta{font-size:10px}
 .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm;margin:1mm 0 5mm}.qrow>.to,.qrow>.cl{margin:0;flex:1;min-width:0}`;
 
@@ -395,14 +395,15 @@ export function printQuotationOrEstimate(
     : `<table class="it items"><colgroup>${colgroup}</colgroup><thead><tr>${head}</tr></thead><tbody>${rows}${fillerRow(cols)}</tbody>${closeRow(cols)}</table>`;
 
   const charges = quote ? null : chargesTable(d);
-  const summary = charges
-    ? `<div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}${payBlock(d.workType, charges.balance, "Estimate " + d.no)}</div>${charges.html}</div>`
-    : "";
   const sign = `<div class="forco"><b>For</b> ${brandLogo(d.workType, "forlogo")}<div class="signgap"></div>Authorised Signatory</div>`;
+  const summary = charges
+    ? `<div class="summary"><div class="words"><div><b>In Words:</b><br>${esc(amountInWords(charges.total))}</div><div class="esign"><div class="receiver">Client’s Signature</div>${sign}</div></div>${charges.html}</div>`
+    : "";
+  const pay = charges ? payBlock(d.workType, charges.balance, "Estimate " + d.no) : "";
   const footer = "";
   const estimateBottom = quote
     ? ""
-    : `<div class="tail">${summary}<div class="esign"><div class="receiver">Client’s Signature: ______________________</div>${sign}</div>${footer}</div>`;
+    : `<div class="tail">${summary}${footer}</div>`;
   const toExtra = !quote && d.workType ? [`Work: ${esc(d.workType)}`] : [];
 
   const title = docTitle(d.client, (quote ? "Q-" : "E-") + d.no);
@@ -423,7 +424,7 @@ ${PAY_CSS}.ise .logo{margin-top:0}.ise .logo.sq{margin-top:0}.ise .to{margin:0 0
 .to{line-height:1.6;margin:2mm 0 5mm;color:var(--c-client)}.to{font-size:10px}.to b.pn{font-size:14px;line-height:1.5}.intro{line-height:1.45;margin:0 0 10px}
 .tail{margin-top:auto;break-inside:avoid}.summary{display:flex;gap:10px;align-items:stretch}.summary .words{flex:1;border:1px solid #777;border-top:0;padding:6px;line-height:1.5}
 .charges{width:300px;border-collapse:collapse;flex:0 0 300px}.ise .charges{width:340px;flex-basis:340px}.charges td{border:1px solid #777;border-top:0;padding:4px 6px;vertical-align:middle}.charges .num{text-align:center;white-space:nowrap}.charges .grand td{font-weight:bold;font-size:10px;background:#f3f4f7}
-.esign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:8mm}.receiver{white-space:nowrap}
+.summary .words{display:flex;flex-direction:column}.esign{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:auto;padding-top:8px}.receiver{white-space:nowrap}.ise .receiver{min-width:130px;border-top:1px solid #777;padding-top:2px;text-align:center;line-height:13px}.ise .qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:5mm;margin:1mm 0 4mm}.ise .qrow>.to{flex:1;min-width:0;margin:0}
 .forco{text-align:right;line-height:13px}.forco b{color:var(--c-co)}.forlogo{height:28px;width:auto;vertical-align:middle;margin-left:3px}.forlogo.sq{height:40px}.signgap{height:40px}
 .address{text-align:center;border-top:1px solid #777;padding-top:5px;margin-top:8px;line-height:1.4}
 .bottom{display:flex;flex-direction:column}.isq .frame>tfoot>tr>td{height:${QUOTE_FOOT_MM}mm}.isq .bottom{position:fixed;left:12.7mm;right:12.7mm;bottom:12.7mm;background:#fff}
@@ -437,16 +438,16 @@ ${divine ? DIVINE_QUOTE_CSS : ""}${simple ? `${SIMPLE_HEAD_CSS}${FOOT_CSS}.isq .
       : classicHead
   )}<div class="page">${
     divine
-      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${metaBlock([[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
+      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${pay}${metaBlock([[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
       : simple
-      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${docHead(docName, [[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
-      : `<div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>`
+      ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${pay}${docHead(docName, [[`${quote ? "Quotation" : "Estimate"} No.:`, esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
+      : `<div class="qrow"><div class="to">To,<br>${partyBlock(d, party, toExtra)}</div>${pay}</div>`
   }${quote ? `<p class="intro">With reference to your requirement, we are pleased to submit our quotation for the proposed work at the above-mentioned site. This quotation includes supply and installation with all necessary materials as per the agreed terms.</p>` : ""}${itemsTable}${estimateBottom}</div>${FRAME_END}${quote ? `<div class="bottom"><div class="quoteFooterTerms">${quoteTerms(d.terms)}${sign}</div><div class="quoteSignatures"><div class="receiver">Receiver’s Signature: __________________________</div></div><div class="thankyou">Thank you for your business. We look forward to working with you.</div>${footer}</div>` : ""}${simple ? pageFooter(co) : ""}</body></html>`;
   // Quotation: its fixed footer is measured (pin) and reserved on every page; estimate: the footer is part of the page flow.
   printHtmlInFrame(html, {
     title,
     widthMm: 210,
-    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 : 297 - 25.4, pin: quote ? ".isq .bottom" : undefined, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210, shrink: quote ? undefined : ".it.fit", keepLastItemsWithTail: quote },
+    fit: { content: ".page", spacer: ".spacer", usableMm: quote ? 297 - 12.7 : 297 - 25.4, pin: quote ? ".isq .bottom" : undefined, repeat: ".items thead", header: ".phc", footer: FOOT_FIT, widthMm: 210, shrink: quote ? undefined : ".it.fit" },
   });
 }
 
@@ -467,7 +468,7 @@ export function printDetailSheet(d: PrintDoc, saved: EstimateLine[]) {
     : measuredTable(lines, { head: "Size (inches)", cell: sizeCell, raw: (l) => sizeAsWritten(l) }, { omit: ["Rate (₹)", "Amount (₹)"], notes: false, specify: true, feet: true });
   // A measured Detail Sheet is for the work itself: no money totals, bank details or QR. Fee-only sheets keep them.
   const tail = fees
-    ? `<div class="tail"><div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}${payBlock(d.workType, charges.balance, "Detail Sheet " + d.no)}</div>${charges.html}</div></div>`
+    ? `<div class="tail"><div class="summary"><div class="words"><b>In Words:</b><br>${esc(amountInWords(charges.total))}</div>${charges.html}</div></div>`
     : "";
 
   const title = docTitle(d.client, "D-" + d.no);
@@ -487,7 +488,7 @@ h2{font-size:18px;margin:0 0 2mm;color:var(--c-title);text-align:right}.cl{line-
   )}<div class="page">${
     divine
       ? `<div class="qrow"><div class="to">To,<br>${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>${metaBlock([["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
-      : `<div class="qrow"><div class="cl">${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>${docHead("DETAIL SHEET", [["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
+      : `<div class="qrow"><div class="cl">${partyBlock(d, undefined, d.workType ? [`Work Type: ${esc(d.workType)}`] : [])}</div>${fees ? payBlock(d.workType, charges.balance, "Detail Sheet " + d.no) : ""}${docHead("DETAIL SHEET", [["No.:", esc(d.no)], ["Date:", esc(fmtDate(d.date))]])}</div>`
   }${table}${tail}</div>${frameEnd(companyFor(d.workType))}</body></html>`;
   printHtmlInFrame(html, {
     title,
@@ -915,7 +916,7 @@ export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]
   const one = sessions.length === 1;
   const latest = sessions.reduce((d, m) => (m.measurement_date > d ? m.measurement_date : d), "");
   const head = `<tr><th class="c">Sr.</th><th>Floor</th><th class="d">Specify</th><th>Product / Type</th><th class="c">Size (inches)</th><th class="c">Size (ft)</th><th class="c">Units</th><th class="c">Notes</th></tr>`;
-  const cols = `<colgroup><col style="width:5%"><col style="width:12%"><col style="width:13%"><col style="width:17%"><col style="width:17%"><col style="width:12%"><col style="width:12%"><col></colgroup>`;
+  const cols = `<colgroup><col style="width:5%"><col style="width:12%"><col style="width:13%"><col style="width:16%"><col style="width:17%"><col style="width:11%"><col style="width:14%"><col></colgroup>`;
   const section = (m: Measurement) => {
     const rows = m.items
       .map(
@@ -925,9 +926,9 @@ export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]
       .join("");
     const totals = new Map<string, number>();
     for (const i of m.items) totals.set(i.unit, (totals.get(i.unit) ?? 0) + unitQuantityOf(i.height_inches, i.length_inches, i.unit));
-    const totalText = [...totals].map(([unit, quantity]) => formatUnitQuantity(quantity, unit)).join(" · ");
+    const totalText = [...totals].map(([unit, quantity]) => formatUnitQuantity(quantity, unit)).map(esc).join("<br>");
     const title = one ? "" : `<h3 class="ms">${esc(m.site_name || "Site")} <span>· ${esc(fmtDate(m.measurement_date))}</span></h3>`;
-    return `${title}<table class="it items">${cols}<thead>${head}</thead><tbody>${rows || '<tr><td colspan="8" class="c">No rows</td></tr>'}${one ? fillerRow(8) : ""}<tr class="tot"><td colspan="6" class="r"><b>Total (${m.items.length} rows)</b></td><td class="c"><b>${esc(totalText)}</b></td><td></td></tr></tbody>${closeRow(8)}</table>`;
+    return `${title}<table class="it items">${cols}<thead>${head}</thead><tbody>${rows || '<tr><td colspan="8" class="c">No rows</td></tr>'}${one ? fillerRow(8) : ""}<tr class="tot"><td colspan="6" class="r"><b>Total (${m.items.length} rows)</b></td><td class="c" style="white-space:nowrap"><b>${totalText}</b></td><td></td></tr></tbody>${closeRow(8)}</table>`;
   };
   const extra = one && sessions[0].site_name ? [`Site: ${esc(sessions[0].site_name)}`] : [];
   const partyHtml = [`<b class="pn">${esc(party.name)}</b>`, party.phone ? `Mobile: ${esc(party.phone)}` : "", party.address ? `Address: ${addrLines(party.address)}` : "", ...extra]
