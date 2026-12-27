@@ -357,11 +357,28 @@ function isSentence(cellHtml: string) {
     .some((t) => t.length > 24 && t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length > 3);
 }
 
-/** Description cells (`td.d`) are centred; the ones that hold a sentence are marked `long` and start from the left. */
+const TEXT_CELL = /<td class="d( [^"]*)?">([\s\S]*?)<\/td>/g;
+
+/**
+ * Description cells (`td.d`) are centred. When any entry of a column holds a sentence, the whole column is marked
+ * `long` and starts from the left, so one column never mixes the two. A row's nth `td.d` is the table's nth such column.
+ */
 function markLongCells(html: string) {
-  return html.replace(/<td class="d( [^"]*)?">([\s\S]*?)<\/td>/g, (cell, more = "", text) =>
-    isSentence(text) ? `<td class="d long${more}">${text}</td>` : cell
-  );
+  // Innermost tables only: the page frame is a table around everything else.
+  return html.replace(/<table(?:(?!<table)[\s\S])*?<\/table>/g, (table) => {
+    const rows = table.split(/(?=<tr)/);
+    const long = new Set<number>();
+    for (const row of rows) [...row.matchAll(TEXT_CELL)].forEach((m, n) => isSentence(m[2]) && long.add(n));
+    if (!long.size) return table;
+    return rows
+      .map((row) => {
+        let n = 0;
+        return row.replace(TEXT_CELL, (cell, more = "", text) =>
+          long.has(n++) ? `<td class="d long${more}">${text}</td>` : cell
+        );
+      })
+      .join("");
+  });
 }
 
 /** Table lines on every document: light grey, so the text stands out and not the grid. */
