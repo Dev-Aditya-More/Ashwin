@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AssignLabourDialog } from "@/components/admin/AssignLabour";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { ClientName, ClientPicker, useDocClients, Field, SetupNotice, WORK_TYPES, selectCls } from "@/components/admin/docs/shared";
 import {
@@ -166,6 +167,8 @@ export function EstimateManager({
   editing?: Estimate | null;
 }) {
   const router = useRouter();
+  /** The estimate that was just made a Detail Sheet: its work can go to labour right away. */
+  const [assigning, setAssigning] = useState<string | null>(null);
   const init = editing ? formFrom(editing) : null;
   const [editingId, setEditingId] = useState<string | null>(editing?.id ?? null);
   const [editingConfirmed, setEditingConfirmed] = useState(!!editing?.confirmed_at);
@@ -445,8 +448,10 @@ export function EstimateManager({
     if (!window.confirm(`${e.client?.name}: confirm Estimate ${e.no} as a Detail Sheet? This will create a Due entry in the Client Ledger.`)) return;
     startTransition(async () => {
       const res = await convertToDetailSheet(e.id);
-      if (res.ok) toast.success(res.message ?? "Detail Sheet created.");
-      else toast.error(res.error);
+      if (res.ok) {
+        toast.success(res.message ?? "Detail Sheet created.");
+        setAssigning(e.id);
+      } else toast.error(res.error);
     });
   }
 
@@ -870,6 +875,8 @@ export function EstimateManager({
           }}
         />
       )}
+
+      {assigning && <AssignLabourDialog estimateId={assigning} justMade onClose={() => setAssigning(null)} />}
 
       <ManageItemsDialog open={manageOpen} onOpenChange={setManageOpen} catalog={catalog} onAdd={addOption} />
     </div>

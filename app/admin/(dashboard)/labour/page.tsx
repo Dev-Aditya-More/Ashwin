@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Banknote } from "lucide-react";
 import { listLabourers } from "@/lib/actions/labour";
 import { AddLabourerDialog } from "@/components/admin/dialogs/LabourDialogs";
+import { AssignLabourButton } from "@/components/admin/AssignLabour";
 import { LabourTable } from "@/components/admin/PartyTables";
 import { getContactContext } from "@/lib/actions/whatsapp";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,8 @@ export default async function LabourPage({
             {labourers.length} worker{labourers.length === 1 ? "" : "s"}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <AssignLabourButton />
           <Button asChild variant="outline">
             <Link href="/admin/labour/bulk-pay">
               <Banknote className="size-4" /> Bulk Pay

@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Pencil, Printer, Share2 } from "lucide-react";
+import { FileText, HardHat, Pencil, Printer, Share2 } from "lucide-react";
 import { sharePdf } from "@/components/admin/docs/SharePdfButton";
+import { AssignLabourDialog } from "@/components/admin/AssignLabour";
 import { openDetailSheet, printEstimate } from "@/components/admin/docs/EstimateManager";
 import { printQuotation } from "@/components/admin/docs/QuotationManager";
 import { DataTable, type RowAction } from "@/components/admin/DataTable";
@@ -34,6 +36,7 @@ export function DetailSheets({
   converted?: Record<string, string>;
 }) {
   const router = useRouter();
+  const [assigning, setAssigning] = useState<string | null>(null);
   const rows: Doc[] = [
     ...quotations.map((q) => ({ kind: "quote" as const, id: q.id, date: q.doc_date, no: q.no, site: q.site_name ?? "", status: "Quotation", amount: null, q })),
     ...estimates.map((e) => ({
@@ -61,6 +64,7 @@ export function DetailSheets({
         ? [
             { label: "View Detail Sheet", icon: FileText, onSelect: () => openDetailSheet(e) },
             { label: "Share Detail Sheet", icon: Share2, onSelect: () => void sharePdf(() => openDetailSheet(e), `${name} D-${e.no}`) },
+            { label: "Assign Labour", icon: HardHat, onSelect: () => setAssigning(e.id) },
           ]
         : []),
       { label: "View Estimate", icon: Printer, onSelect: () => printEstimate(e) },
@@ -69,6 +73,7 @@ export function DetailSheets({
     ];
   };
   return (
+    <>
     <DataTable
       title="Quotations, Estimates & Detail Sheets"
       rows={rows}
@@ -100,5 +105,7 @@ export function DetailSheets({
       ]}
       actions={actions}
     />
+    {assigning && <AssignLabourDialog estimateId={assigning} onClose={() => setAssigning(null)} />}
+    </>
   );
 }

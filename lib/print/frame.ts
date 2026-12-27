@@ -381,18 +381,23 @@ function markLongCells(html: string) {
   });
 }
 
-/** Table lines on every document: light grey, so the text stands out and not the grid. */
-export const LINE_COLOR = "#c6cbd2";
+/** Table outline and the dividers between columns: clearly visible. */
+export const LINE_COLOR = "#868f9c";
+/** Lines between rows of content: faint, so the text stands out and not the grid. */
+const ROW_LINE = "#d9dde3";
 
 /** Row shading of every printed table: soft navy headings, a very light band on every second row (paper prints it darker than the screen shows), a line under each row. */
 const ROW_CSS =
   "body{print-color-adjust:exact;-webkit-print-color-adjust:exact}" +
-  "tr.row>td{border-bottom:1px solid " + LINE_COLOR + "!important}tr.row.alt>td{background:#f4f7fc!important}";
+  "tr.row>td{border-bottom:1px solid " + ROW_LINE + "!important}tr.row+tr.row>td{border-top-color:" + ROW_LINE + "!important}tr.row.alt>td{background:#f4f7fc!important}";
 const HEAD_CSS = "table.items thead th,table.led thead th{background:#5a72a8!important;color:#fff!important;font-weight:bold!important}";
 const LINED = ["items", "it", "led", "charges", "tt", "totals", "tax", "taxbox", "tot", "bot", "hd2", "head", "bill", "terms"].map((c) => `table.${c}`);
-const LINE_CSS = `html :is(${LINED.join()}),html :is(${LINED.join()}) :is(td,th),html .summary .words{border-color:${LINE_COLOR}!important}`;
+const SMALL = ["charges", "tt", "totals", "tax", "taxbox", "tot"].map((c) => `table.${c}`).join();
+const LINE_CSS = `html :is(${LINED.join()}),html :is(${LINED.join()}) :is(td,th),html .summary .words{border-color:${LINE_COLOR}!important}` +
+  // The small totals and tax tables: same outline and dividers, faint between their rows.
+  `html :is(${SMALL}) tr:not(:last-child)>td{border-bottom-color:${ROW_LINE}!important}html :is(${SMALL}) tr:not(:first-child)>td{border-top-color:${ROW_LINE}!important}`;
 /** The coloured "Divine" layout keeps its accent lines; only its item rows get the light ones. */
-const DIVINE_LINE_CSS = `html :is(tr.row,tr.fill)>td{border-color:${LINE_COLOR}!important}`;
+const DIVINE_LINE_CSS = `html :is(tr.row,tr.fill)>td{border-left-color:${LINE_COLOR}!important;border-right-color:${LINE_COLOR}!important}`;
 
 /**
  * Marks the item rows of the documents' main tables (`items`, `led`), every second one `alt`. Only plain rows count:
