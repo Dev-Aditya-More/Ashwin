@@ -302,7 +302,9 @@ export function fitPages(d: Document, o: FitOptions) {
     push.style.height = Math.max(0, usable - used - slack) + "px";
     return;
   }
-  spacer.style.height = Math.max(0, usable - natural - slack) + "px";
+  // Above a pinned block (the quotation's terms) the full allowance shows as an empty strip, so it is kept smaller there.
+  const spare = pin ? 6 + natural * 0.01 : slack;
+  spacer.style.height = Math.max(0, usable - natural - spare) + "px";
 }
 
 const ZWSP = "\u200B";
@@ -362,11 +364,18 @@ function markLongCells(html: string) {
   );
 }
 
-/** Row shading of every printed table: navy headings, a light blue band on every second row, a line under each row. */
+/** Table lines on every document: light grey, so the text stands out and not the grid. */
+export const LINE_COLOR = "#c6cbd2";
+
+/** Row shading of every printed table: soft navy headings, a very light band on every second row (paper prints it darker than the screen shows), a line under each row. */
 const ROW_CSS =
   "body{print-color-adjust:exact;-webkit-print-color-adjust:exact}" +
-  "tr.row>td{border-bottom:1px solid #9fb3d1!important}tr.row.alt>td{background:#e9eff8!important}";
-const HEAD_CSS = "table.items thead th,table.led thead th{background:#1b2a6b!important;color:#fff!important;font-weight:bold!important}";
+  "tr.row>td{border-bottom:1px solid " + LINE_COLOR + "!important}tr.row.alt>td{background:#f4f7fc!important}";
+const HEAD_CSS = "table.items thead th,table.led thead th{background:#5a72a8!important;color:#fff!important;font-weight:bold!important}";
+const LINED = ["items", "it", "led", "charges", "tt", "totals", "tax", "taxbox", "tot", "bot", "hd2", "head", "bill", "terms"].map((c) => `table.${c}`);
+const LINE_CSS = `html :is(${LINED.join()}),html :is(${LINED.join()}) :is(td,th),html .summary .words{border-color:${LINE_COLOR}!important}`;
+/** The coloured "Divine" layout keeps its accent lines; only its item rows get the light ones. */
+const DIVINE_LINE_CSS = `html :is(tr.row,tr.fill)>td{border-color:${LINE_COLOR}!important}`;
 
 /**
  * Marks the item rows of the documents' main tables (`items`, `led`), every second one `alt`. Only plain rows count:
@@ -385,7 +394,7 @@ function markRows(html: string) {
 export function prepareHtml(rawHtml: string, widthMm?: number): string {
   // Stop phones/PDF viewers turning phone numbers, e-mails and dates into tappable links.
   // The coloured "Divine" header brings its own colour for the table headings.
-  const rowCss = ROW_CSS + (rawHtml.includes('class="dvh"') ? "" : HEAD_CSS);
+  const rowCss = ROW_CSS + (rawHtml.includes('class="dvh"') ? DIVINE_LINE_CSS : HEAD_CSS + LINE_CSS);
   return markRows(markLongCells(String(rawHtml)))
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(

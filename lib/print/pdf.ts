@@ -1,7 +1,7 @@
 // Turns any print template into a real PDF file in the browser (no server, no print dialog),
 // so documents can be shared straight to WhatsApp / e-mail as a PDF attachment.
 
-import { alignTotals, captureDocument, prepareHtml, shrinkToFit, tightenToSavePage, type CapturedDocument } from "@/lib/print/frame";
+import { LINE_COLOR, alignTotals, captureDocument, prepareHtml, shrinkToFit, tightenToSavePage, type CapturedDocument } from "@/lib/print/frame";
 
 const PX_PER_MM = 96 / 25.4;
 const MARGIN_MM = 12.7; // same 0.5 inch margin the printed documents use
@@ -120,7 +120,18 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
     const repeatEl = opts.fit?.repeat ? (d.querySelector(opts.fit.repeat) as HTMLElement | null) : null;
     const footEl = d.querySelector(".pfoot") as HTMLElement | null;
     const footGap = 3 * PX_PER_MM;
+    // Safari leaves extra room under the quotation's table. Whatever the browser adds, the terms start 4 mm below it.
+    const terms = d.querySelector<HTMLElement>(".isq .bottom");
+    const closeGap = () => {
+      const table = terms && d.querySelector("table.items");
+      if (!terms || !table) return;
+      const extra = terms.getBoundingClientRect().top - table.getBoundingClientRect().bottom - 4 * PX_PER_MM;
+      if (Math.abs(extra) < 1) return;
+      const now = parseFloat(d.defaultView?.getComputedStyle(terms).marginTop || "0") || 0;
+      terms.style.setProperty("margin-top", `${now - extra}px`, "important");
+    };
     const measure = () => {
+      closeGap();
       const rows: Span[] = Array.from(d.querySelectorAll("tr"))
         .filter((tr) => !tr.querySelector("tr")) // real table rows, not the layout rows wrapping the page
         .map((tr) => {
@@ -300,7 +311,7 @@ export async function renderDocument({ html, opts }: CapturedDocument, fileName:
       // The page ends inside a table: close it with a line, as the printed copy does.
       const open = m.repeats.find((r) => end > r.bottom + 1 && end < r.tableBottom - 1);
       if (open) {
-        g.fillStyle = "#777";
+        g.fillStyle = LINE_COLOR;
         g.fillRect(Math.round(open.left * scale), Math.round((at + end - start) * scale) - scale, Math.round((open.right - open.left) * scale), scale);
       }
       if (footBand && m.foot) copy(g, footBand, m.foot.top, m.foot.bottom, pageHpx - marginCss - (m.foot.bottom - m.foot.top)); // company footer

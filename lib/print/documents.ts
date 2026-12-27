@@ -314,13 +314,17 @@ function chargesTable(d: PrintDoc) {
   };
 }
 
+/** Longest address printed on a single line; it still clears the document title on the right. */
+const ADDRESS_LINE = 72;
+
 /**
- * Address on one line, then the city (the last comma-separated part) on its own line:
+ * The whole address on one line when it fits. A longer one puts the last comma-separated part on its own line:
  * "Shahapur Banjar (Wadachi Wadi), Tq. Gangapur,<br>Dist. Ch. Sambhajinagar".
  */
 function addrLines(a: string) {
-  const parts = String(a || "").split(",").map((x) => x.trim()).filter(Boolean).map(esc);
-  if (parts.length < 2) return parts.join("");
+  const raw = String(a || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+  const parts = raw.map(esc);
+  if (parts.length < 2 || raw.join(", ").length <= ADDRESS_LINE) return parts.join(", ");
   return parts.slice(0, -1).join(", ") + ",<br>" + parts[parts.length - 1];
 }
 
