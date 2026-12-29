@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { currentUserEmail, insertWithActor } from "@/lib/actions/audit-helper";
 import { syncMeasurementLinks } from "@/lib/measure-links";
+import { deleteSheetLabour } from "@/lib/sheet-labour";
 import {
   calcEstimate,
   isFeeWork,
@@ -912,8 +913,16 @@ export async function updateInvoice(
 
 export async function deleteDocument(kind: DocKind, id: string): Promise<ActionResult> {
   const supabase = await createClient();
+  if (kind === "estimate") {
+    try {
+      await deleteSheetLabour(supabase, [id]);
+    } catch (e) {
+      return fail(e);
+    }
+  }
   const { error } = await supabase.from(TABLE[kind]).delete().eq("id", id);
   if (error) return { ok: false, error: error.message };
+  if (kind === "estimate") revalidatePath("/admin", "layout");
   revalidatePath(`/admin/${kind === "invoice" ? "invoices" : `${kind}s`}`);
   revalidatePath("/admin");
   return { ok: true };

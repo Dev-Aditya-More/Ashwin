@@ -4,9 +4,6 @@
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export const fmt = (n: unknown) =>
-  Math.round(Number(n) || 0).toLocaleString("en-IN");
-
 /** ₹12,345.00, and "− ₹0.20" for a negative amount (never "₹-0.20"). */
 export const money = (n: unknown) => {
   const rounded = Math.round(Number(n) || 0);

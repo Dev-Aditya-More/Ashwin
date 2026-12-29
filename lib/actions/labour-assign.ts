@@ -46,7 +46,7 @@ export async function getLabourPlan(estimateId: string): Promise<{ plan: LabourP
       client: e.clients?.name ?? "",
       site: e.site_name ?? "",
       taxable: Number(e.taxable) || 0,
-      groups: groupWork(e.lines),
+      groups: groupWork(e.lines, (work.data ?? []).map((w) => w.work_item)),
       assigned: (work.data ?? []).map((w) => ({
         id: w.id,
         labourerId: w.labourer_id,

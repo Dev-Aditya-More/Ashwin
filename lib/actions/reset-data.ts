@@ -18,6 +18,7 @@ const TABLES = [
   "labour_work",
   "vendor_payments",
   "vendor_bills",
+  "expenses",
   "projects",
   "clients",
   "labourers",

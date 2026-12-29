@@ -32,8 +32,8 @@ export function MonthlyChart({ data }: { data: Point[] }) {
             axisLine={false}
             fontSize={12}
             stroke="var(--text-muted)"
-            tickFormatter={(v) => `${Math.round(v / 1000)}k`}
-            width={40}
+            tickFormatter={(v) => `₹${Math.round(v / 1000)}k`}
+            width={48}
           />
           <Tooltip
             formatter={(value) => formatMoney(Number(value))}

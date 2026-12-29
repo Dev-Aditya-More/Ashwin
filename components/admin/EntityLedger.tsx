@@ -26,7 +26,7 @@ type Base = {
   type: string;
   balance: number;
   edit?: (open: boolean, onOpenChange: (o: boolean) => void) => React.ReactNode;
-  del?: { what: string; action: () => Promise<void> };
+  del?: { what: string; note?: string; action: () => Promise<void> };
 };
 
 const againstNote = (p: Parameters<typeof againstText>[0], options: BillOption[]) => {
@@ -88,7 +88,7 @@ function LedgerShell<R extends Base>({ rows, columns, title }: { rows: R[]; colu
         searchPlaceholder="Search ledger…"
       />
       {active?.edit && open?.what === "edit" && active.edit(true, close)}
-      {active?.del && open?.what === "delete" && <DeleteRowButton open onOpenChange={close} what={active.del.what} action={active.del.action} />}
+      {active?.del && open?.what === "delete" && <DeleteRowButton open onOpenChange={close} what={active.del.what} note={active.del.note} action={active.del.action} />}
     </>
   );
 }
@@ -140,7 +140,12 @@ export function ClientLedgerTable({
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditClientWorkDialog work={w} clientId={clientId} projects={projects} open={open} onOpenChange={onOpenChange} />
         ),
-        del: { what: "work entry", action: deleteClientWork.bind(null, w.id, clientId) },
+        del: {
+          ...(w.description.startsWith("Estimate / Detail Sheet")
+            ? { what: "Detail Sheet entry", note: "Labour work assigned from this Detail Sheet will also be removed from the labour ledgers. The estimate stays." }
+            : { what: "work entry" }),
+          action: deleteClientWork.bind(null, w.id),
+        },
       })),
       ...payments.map((p) => ({
         key: `p${p.id}`,

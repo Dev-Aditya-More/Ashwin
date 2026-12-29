@@ -53,7 +53,7 @@ import { FractionButtons, withFraction } from "@/components/admin/measure/Fracti
 import { ImportMeasurements } from "@/components/admin/measure/ImportMeasurements";
 import { CUSTOM as MB_CUSTOM, LOCATIONS, serialText } from "@/lib/measure";
 import { printDetailSheet, printQuotationOrEstimate, type PrintDoc } from "@/lib/print/documents";
-import { fmt, money } from "@/lib/print/frame";
+import { money } from "@/lib/print/frame";
 import { formatDate } from "@/lib/format";
 
 const today = () => todayIST();
@@ -674,7 +674,7 @@ export function EstimateManager({
                       <td className={tdCls}>
                         <Input type="number" min="0" step="0.01" placeholder="0" aria-label={`Rate of item ${i + 1}`} value={l.rate || ""} onChange={(e) => lineEditor(l, (p) => patchLine(i, p)).change({ rate: Number(e.target.value) })} className={`${numCell} px-1.5`} />
                       </td>
-                      <td className={`${text} text-right font-medium tabular-nums`}>{fmt(c.amount)}</td>
+                      <td className={`${text} text-right font-medium tabular-nums`}>{money(c.amount)}</td>
                       <td className={`${actCell} bg-white`}>
                         <div className="flex gap-1">
                           <Button type="button" variant="ghost" size="icon-sm" title="Edit this row" onClick={() => openItem(i)}>

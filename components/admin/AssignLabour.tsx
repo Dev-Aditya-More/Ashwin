@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { selectCls } from "@/components/admin/docs/shared";
 import { createLabourerRecord } from "@/lib/actions/labour";
 import { getLabourPlan, listAssignableSheets, saveLabourPlan } from "@/lib/actions/labour-assign";
-import { round2, type AssignableSheet, type AssignedWork, type LabourPlan, type WorkGroup } from "@/lib/labour-assign";
+import { productKeyOf, round2, type AssignableSheet, type AssignedWork, type LabourPlan, type WorkGroup } from "@/lib/labour-assign";
 import { formatDate, formatMoney } from "@/lib/format";
 
 type Row = {
@@ -38,7 +38,7 @@ const amountOf = (r: Row) => (isUnchanged(r) ? r.saved!.amount : round2(num(r.qt
 const blankRow = (g: WorkGroup | null, qty: number): Row => ({
   uid: uid(),
   workItem: g?.key ?? null,
-  description: g ? `${g.name} (${g.unit})` : "",
+  description: g ? `${[g.name, g.details].filter(Boolean).join(" · ")} (${g.unit})` : "",
   labourerId: "",
   qty: qty > 0 ? String(qty) : "",
   rate: "",
@@ -63,8 +63,8 @@ function startingRows(plan: LabourPlan): Row[] {
 }
 
 /**
- * Who does what on one Detail Sheet. The work is listed by kind (all 3 Track Windows together); each kind can go to
- * one labourer or be split between several, each with their own quantity and rate.
+ * Who does what on one Detail Sheet. The work is listed by kind (same product, material, glass and shade together);
+ * each kind can go to one labourer or be split between several, each with their own quantity and rate.
  */
 export function AssignLabourDialog({ estimateId, justMade = false, onClose }: { estimateId: string; justMade?: boolean; onClose: () => void }) {
   const [plan, setPlan] = useState<LabourPlan | null>(null);
@@ -101,11 +101,13 @@ export function AssignLabourDialog({ estimateId, justMade = false, onClose }: { 
   };
   const patch = (id: string, p: Partial<Row>) => change((rs) => rs.map((r) => (r.uid === id ? { ...r, ...p } : r)));
 
-  /** The last rate this labourer got for this work, else the last rate anyone got for it. */
+  /** The last rate this labourer got for this work (else for this product in another finish), else the last rate anyone got. */
   const pastRate = (labourerId: string, workItem: string | null) => {
     if (!workItem || !plan) return undefined;
-    const same = plan.rates.filter((r) => r.workItem === workItem && r.rate > 0);
-    return (same.find((r) => r.labourerId === labourerId) ?? same[0])?.rate;
+    const product = plan.rates.filter((r) => r.rate > 0 && productKeyOf(r.workItem) === productKeyOf(workItem));
+    const same = product.filter((r) => r.workItem === workItem);
+    const mine = (r: { labourerId: string }) => r.labourerId === labourerId;
+    return (same.find(mine) ?? product.find(mine) ?? same[0] ?? product[0])?.rate;
   };
   const withLabourer = (r: Row, labourerId: string): Row => {
     if (!labourerId || (r.rate && !r.autoRate)) return { ...r, labourerId };
@@ -294,6 +296,7 @@ export function AssignLabourDialog({ estimateId, justMade = false, onClose }: { 
                       <p>
                         <span className="font-semibold">{g.name}</span>{" "}
                         <span className="text-[var(--text-muted)]">{g.qty} {g.unit} · {g.items} {g.items === 1 ? "item" : "items"}</span>
+                        {g.details && <span className="block text-xs text-[var(--text-muted)]">{g.details}</span>}
                       </p>
                       <span className={`rounded-full border px-2 py-0.5 text-xs ${left === 0 ? "border-emerald-200 bg-emerald-50 text-emerald-700" : left < 0 ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
                         {left === 0 ? "All given" : left < 0 ? `${-left} ${g.unit} too much` : `${left} ${g.unit} left`}

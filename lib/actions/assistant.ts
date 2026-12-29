@@ -340,7 +340,7 @@ export async function undoAssistantAction(
         break;
       }
       case "client_work":
-        await deleteClientWork(undo.id, undo.parentId);
+        await deleteClientWork(undo.id);
         break;
       case "client_payments":
         await deleteClientPayment(undo.id, undo.parentId);

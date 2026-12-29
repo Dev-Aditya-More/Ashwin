@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { formatMoney } from "@/lib/format";
 import { againstValue, KEEP_LINK, type BillOption } from "@/lib/pay-against";
 
-const MODES = ["Cash", "PhonePe", "GPay", "UPI", "NEFT", "RTGS", "Bank Transfer", "Cheque", "Other"];
+export const MODES = ["Cash", "PhonePe", "GPay", "UPI", "NEFT", "RTGS", "Bank Transfer", "Cheque", "Other"];
 
 export function PaymentModeSelect({ defaultValue = "" }: { defaultValue?: string }) {
   return (
@@ -58,6 +58,7 @@ export function AddableSelect({
   none,
   what,
   onAdd,
+  onValueChange,
 }: {
   name: string;
   options: { id: string; name: string }[];
@@ -67,6 +68,8 @@ export function AddableSelect({
   /** What is added: "project", "client" … */
   what: string;
   onAdd: (name: string) => Promise<{ id: string } | { error: string }>;
+  /** Called with the chosen id, for a form that shows something about it. */
+  onValueChange?: (id: string) => void;
 }) {
   const [value, setValue] = useState(defaultValue);
   const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
@@ -87,6 +90,7 @@ export function AddableSelect({
         }
         setAdded((a) => [...a, { id: res.id, name: label }]);
         setValue(res.id);
+        onValueChange?.(res.id);
         setText("");
         setAdding(false);
         toast.success(`New ${what} added`);
@@ -104,7 +108,10 @@ export function AddableSelect({
         value={value}
         onChange={(e) => {
           if (e.target.value === "__new__") setAdding(true);
-          else setValue(e.target.value);
+          else {
+            setValue(e.target.value);
+            onValueChange?.(e.target.value);
+          }
         }}
         className="w-full h-9 rounded-md border border-[var(--border)] bg-background px-3 text-sm"
       >

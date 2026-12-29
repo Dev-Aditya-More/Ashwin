@@ -25,12 +25,15 @@ import { Button } from "@/components/ui/button";
 export function DeleteRowButton({
   action,
   what = "entry",
+  note,
   trigger,
   open: openProp,
   onOpenChange,
 }: {
   action: () => Promise<void>;
   what?: string;
+  /** What else goes with it, shown in the confirmation. */
+  note?: string;
   /** Defaults to a small trash icon (ledger rows). Pass a bigger button for an entity page's header. */
   trigger?: React.ReactNode;
   /** Open the confirmation from outside (e.g. a row's ⋮ menu); no trash icon is shown then. */
@@ -89,6 +92,7 @@ export function DeleteRowButton({
             <div className="space-y-1 pt-0.5">
               <AlertDialogTitle>Delete this {what}?</AlertDialogTitle>
               <AlertDialogDescription>
+                {note && <span className="block pb-1">{note}</span>}
                 This removes it for good - it can&apos;t be undone.
               </AlertDialogDescription>
             </div>

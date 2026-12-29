@@ -13,6 +13,7 @@ const TABLES = [
   "labour_payments",
   "vendor_bills",
   "vendor_payments",
+  "expenses",
   "quotations",
   "estimates",
   "gst_invoices",

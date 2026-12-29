@@ -10,6 +10,7 @@ import { currentUserEmail, insertWithActor, updateSafely } from "@/lib/actions/a
 import { applyOpeningBalance } from "@/lib/actions/import";
 import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
 import { KEEP_LINK } from "@/lib/pay-against";
+import { deleteSheetLabour } from "@/lib/sheet-labour";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Client, ClientBalance, ClientWork, ClientPayment } from "@/lib/types";
 
@@ -339,15 +340,22 @@ export async function addClientPayment(
   return { id: data.id, discountAmount: discount_amount };
 }
 
-export async function deleteClientWork(id: string, clientId: string) {
+export async function deleteClientWork(id: string) {
   const supabase = await createClient();
-  // If this was an Estimate's Detail Sheet due, put the estimate back to unconfirmed so it can be
-  // converted again (ignored if the estimates table doesn't exist yet).
-  await supabase.from("estimates").update({ confirmed_at: null, client_work_id: null }).eq("client_work_id", id);
-  await supabase.from("client_work").delete().eq("id", id);
-  revalidatePath("/admin/estimates");
-  revalidatePath(`/admin/clients/${clientId}`);
-  revalidatePath("/admin");
+  // If this was an Estimate's Detail Sheet due, the labour work assigned from that sheet goes with it, and the
+  // estimate is put back to unconfirmed so it can be converted again (skipped if there is no estimates table yet).
+  const { data: sheets, error: readError } = await supabase.from("estimates").select("id").eq("client_work_id", id);
+  if (readError && !["42P01", "42703", "PGRST204", "PGRST205"].includes(readError.code)) throw readError;
+  const ids = ((sheets ?? []) as { id: string }[]).map((e) => e.id);
+  if (ids.length) {
+    await deleteSheetLabour(supabase, ids);
+    const { error } = await supabase.from("estimates").update({ confirmed_at: null, client_work_id: null }).in("id", ids);
+    if (error) throw error;
+  }
+  const { error } = await supabase.from("client_work").delete().eq("id", id);
+  if (error) throw error;
+  // The labour ledgers, balances and dashboard change too.
+  revalidatePath("/admin", "layout");
 }
 
 export async function deleteClientPayment(id: string, clientId: string) {
