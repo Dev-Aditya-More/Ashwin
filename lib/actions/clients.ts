@@ -10,6 +10,7 @@ import { currentUserEmail, insertWithActor, updateSafely } from "@/lib/actions/a
 import { applyOpeningBalance } from "@/lib/actions/import";
 import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
 import { KEEP_LINK } from "@/lib/pay-against";
+import { DISCOUNT_LIMIT, paymentDiscount } from "@/lib/payment-discount";
 import { deleteSheetLabour } from "@/lib/sheet-labour";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Client, ClientBalance, ClientWork, ClientPayment } from "@/lib/types";
@@ -257,7 +258,10 @@ export async function updateClientPayment(id: string, clientId: string, formData
   const dueBeforePayment = Number(balance.balance) +
     (previous.is_refund ? -Number(previous.amount) : Number(previous.amount)) +
     Number(previous.discount_amount ?? 0);
-  const discount_amount = previous.is_refund ? 0 : Math.max(0, Math.round((dueBeforePayment - amount) * 100) / 100);
+  const oldDiscount = Number(previous.discount_amount ?? 0);
+  // Changing only the note, date or mode keeps the discount: the balance may have moved on since this payment.
+  const keepDiscount = amount === Number(previous.amount) && oldDiscount < DISCOUNT_LIMIT;
+  const discount_amount = previous.is_refund ? 0 : keepDiscount ? oldDiscount : paymentDiscount(dueBeforePayment, amount);
   const against = await againstFields(supabase, clientId, formData);
   await updateSafely(
     supabase,
@@ -309,7 +313,7 @@ export async function addClientPayment(
     supabase.from("client_balances").select("balance").eq("client_id", clientId).single(),
   ]);
   if (balance.error) throw balance.error;
-  const discount_amount = is_refund ? 0 : Math.max(0, Math.round((Number(balance.data.balance) - amount) * 100) / 100);
+  const discount_amount = is_refund ? 0 : paymentDiscount(Number(balance.data.balance), amount);
   const { data, error } = await supabase
     .from("client_payments")
     .insert({

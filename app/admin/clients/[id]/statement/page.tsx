@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getClient } from "@/lib/actions/clients";
-import { clientSinceSettlement } from "@/lib/ledger-rows";
+import { clientLedgerRows, clientSinceSettlement } from "@/lib/ledger-rows";
 import { getPrintTheme } from "@/lib/actions/print-settings";
 import { formatDate, formatMoney } from "@/lib/format";
 import { PrintLedgerButton } from "@/components/admin/PrintLedgerButton";
@@ -25,39 +25,17 @@ export default async function ClientStatementPage({
   const { work, payments } = clientSinceSettlement(data.work, data.payments);
   if (!client) notFound();
 
-  type Row = {
-    date: string;
-    description: string;
-    debit: number; // work billed - increases what client owes
-    credit: number; // payment received - decreases what client owes
-    sortKey: string;
-  };
-
-  const rows: Row[] = [
-    ...work.map((w) => ({
-      date: w.work_date,
-      description: w.description,
-      debit: Number(w.amount),
-      credit: 0,
-      sortKey: `${w.work_date}-${w.created_at}`,
-    })),
-    ...payments.map((p) => ({
-      date: p.payment_date,
-      description: p.note ?? (p.is_refund ? "Refund" : "Payment received"),
-      debit: p.is_refund ? Number(p.amount) : 0,
-      credit: p.is_refund ? 0 : Number(p.amount),
-      sortKey: `${p.payment_date}-${p.created_at}`,
-    })),
-  ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-
-  const withBalance: (Row & { balance: number })[] = [];
+  const rows = clientLedgerRows(work, payments);
+  const withBalance: ((typeof rows)[number] & { balance: number })[] = [];
   for (const r of rows) {
     const previousBalance = withBalance.at(-1)?.balance ?? 0;
-    withBalance.push({ ...r, balance: previousBalance + r.debit - r.credit });
+    withBalance.push({ ...r, balance: Math.round((previousBalance + r.debit - r.credit - (r.discount ?? 0)) * 100) / 100 });
   }
 
   const totalBilled = rows.reduce((a, r) => a + r.debit, 0);
   const totalPaid = rows.reduce((a, r) => a + r.credit, 0);
+  const totalDiscount = rows.reduce((a, r) => a + (r.discount ?? 0), 0);
+  const balanceDue = withBalance.at(-1)?.balance ?? 0;
 
   const today = formatDate(new Date());
   const theme = await getPrintTheme();
@@ -78,7 +56,7 @@ export default async function ClientStatementPage({
         <PrintLedgerButton
           statement
           party={{ name: client.name, phone: client.phone, address: client.address }}
-          rows={rows.map((r) => ({ date: r.date, particulars: r.description, debit: r.debit, credit: r.credit }))}
+          rows={rows}
         />
       </div>
 
@@ -124,6 +102,7 @@ export default async function ClientStatementPage({
             <th className="py-2 font-medium">Description</th>
             <th className="py-2 font-medium text-right">Billed</th>
             <th className="py-2 font-medium text-right">Paid</th>
+            {totalDiscount > 0 && <th className="py-2 font-medium text-right">Discount</th>}
             <th className="py-2 px-2 font-medium text-right">Balance</th>
           </tr>
         </thead>
@@ -131,15 +110,16 @@ export default async function ClientStatementPage({
           {withBalance.map((r, i) => (
             <tr key={i} className="border-b border-[var(--border)]">
               <td className="py-2 px-2 whitespace-nowrap">{formatDate(r.date)}</td>
-              <td className="py-2">{r.description}</td>
+              <td className="py-2">{r.particulars}</td>
               <td className="py-2 text-right">{r.debit ? formatMoney(r.debit) : ""}</td>
               <td className="py-2 text-right">{r.credit ? formatMoney(r.credit) : ""}</td>
+              {totalDiscount > 0 && <td className="py-2 text-right">{r.discount ? formatMoney(r.discount) : ""}</td>}
               <td className="py-2 px-2 text-right font-medium">{formatMoney(r.balance)}</td>
             </tr>
           ))}
           {withBalance.length === 0 && (
             <tr>
-              <td colSpan={5} className="py-8 text-center text-[var(--text-muted)]">
+              <td colSpan={totalDiscount > 0 ? 6 : 5} className="py-8 text-center text-[var(--text-muted)]">
                 No transactions recorded yet.
               </td>
             </tr>
@@ -157,12 +137,18 @@ export default async function ClientStatementPage({
             <span className="text-[var(--text-muted)]">Total Paid</span>
             <span className="font-medium">{formatMoney(totalPaid)}</span>
           </div>
+          {totalDiscount > 0 && (
+            <div className="flex justify-between">
+              <span className="text-[var(--text-muted)]">Discount Given</span>
+              <span className="font-medium">{formatMoney(totalDiscount)}</span>
+            </div>
+          )}
           <div
             className="flex justify-between border-t border-[var(--border)] pt-1.5 text-base"
             style={divine ? { background: theme.accent, color: "#fff", padding: "6px 8px", borderRadius: 6, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" } : undefined}
           >
             <span className="font-semibold">Balance Due</span>
-            <span className="font-semibold">{formatMoney(totalBilled - totalPaid)}</span>
+            <span className="font-semibold">{formatMoney(balanceDue)}</span>
           </div>
         </div>
       </div>

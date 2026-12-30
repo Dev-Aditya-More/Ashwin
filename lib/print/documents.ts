@@ -869,10 +869,11 @@ export function printInvoiceDocument(d: PrintDoc, lines: EstimateLine[], party: 
 }
 
 // ------------------------------------------------------------ Party ledger
-export type LedgerPrintRow = { date: string; particulars: string; debit: number; credit: number; balance?: number };
+export type LedgerPrintRow = { date: string; particulars: string; debit: number; credit: number; discount?: number; balance?: number };
 
 /**
- * Running-balance ledger: Logo, party block, Date | Particulars | Debit | Credit | Balance, closing total.
+ * Running-balance ledger: Logo, party block, Date | Particulars | Work / Bill | Paid | Discount | Balance, closing
+ * total. The Discount column is only there when a discount was given.
  * The client's "statement" is the same sheet with the headings a client expects (Billed / Paid).
  */
 export function printLedger(party: PrintParty, rows: LedgerPrintRow[], kind: "ledger" | "statement" = "ledger") {
@@ -880,17 +881,21 @@ export function printLedger(party: PrintParty, rows: LedgerPrintRow[], kind: "le
   const name = `${party.name} ${statement ? "Statement" : "Ledger"}`;
   const now = new Date();
   const today = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
-  let run = 0, td = 0, tc = 0;
+  const hasDiscount = rows.some((r) => r.discount);
+  const cols = hasDiscount ? 6 : 5;
+  const w = hasDiscount ? "14%" : "16%";
+  let run = 0, td = 0, tc = 0, tdis = 0;
   const body = rows.length
     ? rows
         .map((r) => {
-          run += (r.debit || 0) - (r.credit || 0);
+          run += (r.debit || 0) - (r.credit || 0) - (r.discount || 0);
+          tdis += r.discount || 0;
           td += r.debit || 0;
           tc += r.credit || 0;
-          return `<tr><td>${esc(fmtDate(r.date))}</td><td class="d">${esc(r.particulars)}</td><td class="n">${r.debit ? money(r.debit) : ""}</td><td class="n">${r.credit ? money(r.credit) : ""}</td><td class="n">${money(run)}</td></tr>`;
+          return `<tr><td>${esc(fmtDate(r.date))}</td><td class="d">${esc(r.particulars)}</td><td class="n">${r.debit ? money(r.debit) : ""}</td><td class="n">${r.credit ? money(r.credit) : ""}</td>${hasDiscount ? `<td class="n">${r.discount ? money(r.discount) : ""}</td>` : ""}<td class="n">${money(run)}</td></tr>`;
         })
         .join("")
-    : '<tr><td colspan="5" style="text-align:center;padding:14px">No transactions</td></tr>';
+    : `<tr><td colspan="${cols}" style="text-align:center;padding:14px">No transactions</td></tr>`;
 
   // Divine layout is for the Tax Invoice only for now. To bring it back here, restore the next line and delete the one after it.
   // const divine = getPrintTheme().invoiceLayout === "divine";
@@ -912,7 +917,7 @@ table.led thead{display:table-header-group}table.led tr{break-inside:avoid;page-
 ${divine ? `body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.qrow{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}.qrow .party{margin-top:2mm}.party .pn{color:var(--ac2)}.qmeta{font-size:11px;line-height:1.7;white-space:nowrap}.qmeta b{display:inline-block;min-width:12mm}table.led th{background:var(--ac);color:#fff;border-color:var(--ac)}table.led tr.tot td{background:var(--ac);color:#fff;border-color:var(--ac)}table.led{margin-top:10px}` : ""}
 </style></head><body>${frameStart(letterhead)}
 ${header}
-<table class="led"><thead><tr><th style="width:12%">Date</th><th class="d">Particulars</th><th class="n" style="width:16%">${statement ? "Billed" : "Debit"}</th><th class="n" style="width:16%">${statement ? "Paid" : "Credit"}</th><th class="n" style="width:17%">Balance</th></tr></thead><tbody>${body}<tr class="tot"><td colspan="2">${statement ? "Total / Balance Due" : "Total / Closing Balance"}</td><td class="n">${money(td)}</td><td class="n">${money(tc)}</td><td class="n">${money(run)}</td></tr></tbody>${closeRow(5)}</table>
+<table class="led"><thead><tr><th style="width:12%">Date</th><th class="d">Particulars</th><th class="n" style="width:${w}">${statement ? "Billed" : "Work / Bill"}</th><th class="n" style="width:${w}">Paid</th>${hasDiscount ? `<th class="n" style="width:12%">Discount</th>` : ""}<th class="n" style="width:${w}">Balance</th></tr></thead><tbody>${body}<tr class="tot"><td colspan="2">${statement ? "Total / Balance Due" : "Total / Closing Balance"}</td><td class="n">${money(td)}</td><td class="n">${money(tc)}</td>${hasDiscount ? `<td class="n">${money(tdis)}</td>` : ""}<td class="n">${money(run)}</td></tr></tbody>${closeRow(cols)}</table>
 ${frameEnd(COMPANY.enterprises)}</body></html>`;
   printHtmlInFrame(html, { title: name, widthMm: 210 });
 }

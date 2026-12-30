@@ -22,6 +22,7 @@ import { endOfCurrentMonth } from "@/lib/date-limits";
 import { formatDate, formatMoney } from "@/lib/format";
 import { EXPENSE_TYPES, type Expense, type MoneyRow, type MoneySheet } from "@/lib/money-sheet";
 import type { BillOption } from "@/lib/pay-against";
+import { paymentDiscount } from "@/lib/payment-discount";
 import { todayIST } from "@/lib/today";
 
 type Party = { id: string; name: string; balance: number };
@@ -131,7 +132,7 @@ export function EntryForm({ clients, labourers, vendors, month }: { clients: Par
     });
   }
 
-  // Saving a client's payment settles the account: what is left of the balance is recorded as discount.
+  // What a client's payment leaves: a small rest is saved as discount, a bigger one stays on the balance.
   const left = kind === "client" && party && Number(amount) > 0 ? Math.round((party.balance - Number(amount)) * 100) / 100 : 0;
 
   return (
@@ -193,7 +194,9 @@ export function EntryForm({ clients, labourers, vendors, month }: { clients: Par
 
       {left > 0 && (
         <p className="rounded-md border-l-4 border-amber-400 bg-amber-50 px-3 py-2 text-sm">
-          The remaining {formatMoney(left)} will be saved as discount, and this client&apos;s balance will become {formatMoney(0)}.
+          {paymentDiscount(party!.balance, Number(amount)) > 0
+            ? `The last ${formatMoney(left)} will be saved as discount and this account will be settled.`
+            : `${formatMoney(left)} will still be left to receive from this client.`}
         </p>
       )}
       <Button type="submit" disabled={pending}>

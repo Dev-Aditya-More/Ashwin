@@ -12,6 +12,7 @@ import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { EditClientWorkDialog, EditClientPaymentDialog } from "@/components/admin/dialogs/ClientDialogs";
 import { EditVendorBillDialog, EditVendorPaymentDialog } from "@/components/admin/dialogs/VendorDialogs";
 import { EditLabourWorkDialog, EditLabourPaymentDialog } from "@/components/admin/dialogs/LabourDialogs";
+import { clientPaymentLabel } from "@/lib/ledger-rows";
 import { againstText, type BillOption } from "@/lib/pay-against";
 import { DataTable, type Column, type RowAction } from "@/components/admin/DataTable";
 
@@ -35,8 +36,17 @@ const againstNote = (p: Parameters<typeof againstText>[0], options: BillOption[]
 };
 const money = (n: number) => (n ? formatMoney(n) : "");
 const balanceCell = (v: number) => (
-  <span className={`font-medium ${v > 0 ? "text-amber-600" : v < 0 ? "text-emerald-600" : "text-[var(--text-muted)]"}`}>{formatMoney(v)}</span>
+  <span className={`font-medium ${v > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+    {v > 0 ? formatMoney(v) : v < 0 ? `${formatMoney(-v)} advance` : "Settled"}
+  </span>
 );
+/** Money in or out stands apart from work and bills at a glance. */
+const typeTone = (t: string) =>
+  /^refund/i.test(t)
+    ? "bg-rose-50 text-rose-700 border-rose-200"
+    : /^(payment|advance)/i.test(t)
+    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+    : "bg-amber-50 text-amber-700 border-amber-200";
 const dateCol = <R extends Base>(): Column<R> => ({
   id: "date",
   header: "Date",
@@ -45,7 +55,7 @@ const dateCol = <R extends Base>(): Column<R> => ({
   filter: "date",
   className: "whitespace-nowrap",
 });
-const typeCol = <R extends Base>(): Column<R> => ({ id: "type", header: "Type", value: (r) => r.type, className: "text-[var(--text-muted)]" });
+const typeCol = <R extends Base>(): Column<R> => ({ id: "type", header: "Type", value: (r) => r.type, cell: (r) => <span className={`rounded-full border px-2 py-0.5 text-xs ${typeTone(r.type)}`}>{r.type}</span> });
 const balanceCol = <R extends Base>(): Column<R> => ({
   id: "balance",
   header: "Balance",
@@ -61,13 +71,13 @@ function withRunning<R extends Omit<Base, "balance">>(rows: R[], delta: (r: R) =
   return [...rows]
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
     .map((r) => {
-      run += delta(r);
+      run = Math.round((run + delta(r)) * 100) / 100;
       return { ...r, balance: run };
     });
 }
 
 /** The table plus the one edit / delete dialog that is open at a time. */
-function LedgerShell<R extends Base>({ rows, columns, title }: { rows: R[]; columns: Column<R>[]; title: string }) {
+function LedgerShell<R extends Base>({ rows, columns, title, footer }: { rows: R[]; columns: Column<R>[]; title: string; footer?: (shown: R[]) => React.ReactNode }) {
   const [open, setOpen] = useState<{ key: string; what: "edit" | "delete" } | null>(null);
   const active = open ? rows.find((r) => r.key === open.key) : undefined;
   const close = (o: boolean) => !o && setOpen(null);
@@ -84,6 +94,7 @@ function LedgerShell<R extends Base>({ rows, columns, title }: { rows: R[]; colu
         rowKey={(r) => r.key}
         actions={actions}
         rowClassName={(r) => ((r as R & { struck?: boolean }).struck ? "opacity-60" : "")}
+        footer={footer}
         empty="No ledger entries yet."
         searchPlaceholder="Search ledger…"
       />
@@ -110,7 +121,7 @@ export function ClientLedgerTable({
   /** Bills already issued for this client: a Detail Sheet that was billed is struck off and the bill shown instead. */
   bills?: { no: string; doc_date: string; estimate_no: string | null; invoice_type: string; total: number }[];
 }) {
-  type Row = Base & { billNo: string; particulars: string; mode: string; debit: number; credit: number; struck?: boolean; note?: string };
+  type Row = Base & { billNo: string; particulars: string; mode: string; billed: number; received: number; discount: number; struck?: boolean; note?: string };
   const billedFor = new Map(bills.filter((b) => b.estimate_no).map((b) => [b.estimate_no as string, b]));
 
   const rows = withRunning<Omit<Row, "balance">>(
@@ -119,12 +130,13 @@ export function ClientLedgerTable({
         key: `w${w.id}`,
         sortKey: `${w.work_date}T${w.created_at}`,
         date: w.work_date,
-        type: "Work / Due",
+        type: "Work billed",
         billNo: w.bill_no ?? "",
         particulars: w.description,
         mode: "",
-        debit: Number(w.amount),
-        credit: 0,
+        billed: Number(w.amount),
+        received: 0,
+        discount: 0,
         struck: !!(w.bill_no && billedFor.has(w.bill_no)),
         // Bills with payments recorded against them show what was received and what is still due.
         note: (() => {
@@ -153,14 +165,13 @@ export function ClientLedgerTable({
         date: p.payment_date,
         type: p.is_refund ? "Refund" : "Payment",
         billNo: "",
-        particulars: p.note ?? (p.is_refund ? "Refund" : "Payment received"),
-        note: [
-          againstNote(p, billOptions),
-          !p.is_refund && Number(p.discount_amount) > 0 ? `Discount/write-off ${formatMoney(Number(p.discount_amount))}` : "",
-        ].filter(Boolean).join(" · "),
+        particulars: clientPaymentLabel(p),
+        note: againstNote(p, billOptions),
         mode: p.payment_mode ?? "",
-        debit: p.is_refund ? Number(p.amount) : 0,
-        credit: p.is_refund ? 0 : Number(p.amount) + (Number(p.discount_amount) || 0),
+        // A refund is taken off the money received, so the totals match the cards above the ledger.
+        billed: 0,
+        received: (p.is_refund ? -1 : 1) * Number(p.amount),
+        discount: p.is_refund ? 0 : Number(p.discount_amount) || 0,
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditClientPaymentDialog payment={p} clientId={clientId} projects={projects} bills={billOptions} open={open} onOpenChange={onOpenChange} />
         ),
@@ -176,20 +187,22 @@ export function ClientLedgerTable({
           billNo: b.no,
           particulars: `${b.invoice_type === "GST" ? "Tax Invoice" : "Bill of Supply"} for Detail Sheet ${b.estimate_no}`,
           mode: "",
-          debit: Number(b.total),
-          credit: 0,
+          billed: Number(b.total),
+          received: 0,
+          discount: 0,
         })),
     ],
-    (r) => (r.struck ? 0 : r.debit) - r.credit
+    (r) => (r.struck ? 0 : r.billed) - r.received - r.discount
   );
 
   const strike = (r: Row, v: React.ReactNode) => (r.struck ? <span className="line-through">{v}</span> : v);
   const columns: Column<Row>[] = [
     { ...dateCol<Row>(), cell: (r) => strike(r, formatDate(r.date)) },
+    typeCol<Row>(),
     { id: "billNo", header: "Bill No.", value: (r) => r.billNo, cell: (r) => strike(r, r.billNo || "-"), filter: "text", className: "text-[var(--text-muted)]" },
     {
       id: "particulars",
-      header: "Particulars",
+      header: "Details",
       value: (r) => r.particulars,
       filter: "text",
       cell: (r) => (
@@ -200,13 +213,38 @@ export function ClientLedgerTable({
         </>
       ),
     },
-    typeCol<Row>(),
     { id: "mode", header: "Payment Mode", value: (r) => r.mode, cell: (r) => r.mode || "-", className: "text-[var(--text-muted)]" },
-    { id: "debit", header: "Debit", value: (r) => r.debit, cell: (r) => strike(r, money(r.debit)), filter: "range", align: "right" },
-    { id: "credit", header: "Credit", value: (r) => r.credit, cell: (r) => money(r.credit), filter: "range", align: "right", className: "text-emerald-600" },
-    balanceCol<Row>(),
+    { id: "billed", header: "Billed", value: (r) => r.billed, cell: (r) => strike(r, money(r.billed)), filter: "range", align: "right" },
+    {
+      id: "received",
+      header: "Received",
+      value: (r) => r.received,
+      cell: (r) => <span className={`font-medium ${r.received < 0 ? "text-rose-600" : "text-emerald-600"}`}>{money(r.received)}</span>,
+      filter: "range",
+      align: "right",
+    },
+    { id: "discount", header: "Discount", value: (r) => r.discount, cell: (r) => money(r.discount), filter: "range", align: "right", className: "text-blue-700" },
+    { ...balanceCol<Row>(), header: "Left To Receive" },
   ];
-  return <LedgerShell title="Ledger" rows={rows as Row[]} columns={columns} />;
+  const total = (list: Row[], pick: (r: Row) => number) => formatMoney(list.reduce((s, r) => s + pick(r), 0));
+  return (
+    <LedgerShell
+      title="Ledger"
+      rows={rows as Row[]}
+      columns={columns}
+      footer={(shown) => (
+        <tr className="border-t bg-[var(--bg-2)] font-semibold">
+          <td className="p-2" colSpan={5}>Total</td>
+          <td className="p-2 text-right">{total(shown, (r) => (r.struck ? 0 : r.billed))}</td>
+          <td className="p-2 text-right text-emerald-600">{total(shown, (r) => r.received)}</td>
+          <td className="p-2 text-right text-blue-700">{total(shown, (r) => r.discount)}</td>
+          {/* The balance only makes sense over the whole ledger, not over a filtered part of it. */}
+          <td className="p-2 text-right">{shown.length === rows.length ? balanceCell(rows[rows.length - 1].balance) : ""}</td>
+          <td />
+        </tr>
+      )}
+    />
+  );
 }
 
 export function VendorLedgerTable({

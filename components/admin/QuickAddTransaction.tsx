@@ -250,7 +250,7 @@ export function QuickAddTransaction({
       if (type === "Client" && g && !isNewParty && g !== (party?.gstin ?? "")) await updateClientGstin(id, g);
       const discount = res && "discountAmount" in res ? Number(res.discountAmount) || 0 : 0;
       toast.success(discount > 0
-        ? `Payment saved with an automatic ${formatMoney(discount)} discount to settle the remaining balance.`
+        ? `Payment saved. The last ${formatMoney(discount)} was saved as discount, so this account is settled.`
         : "Transaction saved. Please verify the party balance.");
       setAmount("");
       setNote("");

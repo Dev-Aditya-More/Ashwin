@@ -19,6 +19,8 @@ import {
   updateClientPayment,
 } from "@/lib/actions/clients";
 import { endOfCurrentMonth } from "@/lib/date-limits";
+import { formatMoney } from "@/lib/format";
+import { DISCOUNT_LIMIT } from "@/lib/payment-discount";
 import type { Client, ClientWork, ClientPayment } from "@/lib/types";
 
 type ProjectOption = { id: string; name: string };
@@ -306,6 +308,11 @@ export function EditClientPaymentDialog({
           <Input id="payment_date" name="payment_date" type="date" defaultValue={payment.payment_date} max={endOfCurrentMonth()} />
         </div>
       </div>
+      {!payment.is_refund && (
+        <p className="text-xs text-[var(--text-muted)]">
+          If you change the amount and less than {formatMoney(DISCOUNT_LIMIT)} is left to receive, the rest is saved as discount.
+        </p>
+      )}
       <BillLinkSelect bills={bills} payment={payment} />
       <ProjectSelect projects={projects} clientId={clientId} defaultValue={payment.project_id ?? ""} />
       <PaymentModeSelect defaultValue={payment.payment_mode ?? ""} />

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoney } from "@/lib/format";
 import { againstValue, KEEP_LINK, type BillOption } from "@/lib/pay-against";
+import { paymentDiscount } from "@/lib/payment-discount";
 
 export const MODES = ["Cash", "PhonePe", "GPay", "UPI", "NEFT", "RTGS", "Bank Transfer", "Cheque", "Other"];
 
@@ -219,6 +220,7 @@ export function AmountWithBalance({ balance, receiving = false }: { balance: num
   const due = Math.round(balance * 100) / 100;
   const typed = Number(value) || 0;
   const after = Math.round((due - typed) * 100) / 100;
+  const discount = receiving ? paymentDiscount(due, typed) : 0;
   const dueLabel = receiving ? "Balance to receive" : "Balance to pay";
   return (
     <div className="space-y-1.5 relative">
@@ -267,7 +269,9 @@ export function AmountWithBalance({ balance, receiving = false }: { balance: num
           )}
           {typed > 0 && (
             <div className="mt-1 border-t border-amber-200 pt-1 dark:border-amber-800">
-              After this: {after >= 0 ? (
+              After this: {discount > 0 ? (
+                <b className="tabular-nums">account settled, {formatMoney(discount)} saved as discount</b>
+              ) : after >= 0 ? (
                 <b className="tabular-nums">{formatMoney(after)} left</b>
               ) : (
                 <b className="tabular-nums">{formatMoney(-after)} extra (advance)</b>

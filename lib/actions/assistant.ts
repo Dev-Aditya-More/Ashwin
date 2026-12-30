@@ -231,9 +231,10 @@ export async function confirmAssistantAction(
       const clientId = String(input.client_id);
       const result = await addClientPayment(clientId, fd);
       if (result?.warning) return { warning: result.warning };
+      const discount = result?.discountAmount ?? 0;
       return {
         success: true,
-        summary: action.summary,
+        summary: discount > 0 ? `${action.summary} (the last ₹${discount} was saved as discount)` : action.summary,
         undo: result?.id ? { table: "client_payments", id: result.id, parentId: clientId } : undefined,
       };
     }
