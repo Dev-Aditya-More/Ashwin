@@ -7,6 +7,10 @@ export type Expense = {
   amount: number;
   payment_mode: string | null;
   note: string | null;
+  created_at?: string;
+  /** The project it was spent on (migration 0024). */
+  project_id?: string | null;
+  project_name?: string | null;
 };
 
 export type MoneyType = "Client" | "Labour" | "Vendor" | "Other expense";
@@ -83,7 +87,7 @@ export function buildMoneySheet(flows: CashFlows, expenses: Expense[]): MoneyShe
       date: e.expense_date,
       type: "Other expense",
       name: e.category,
-      details: [e.payment_mode, e.note].filter(Boolean).join(" · "),
+      details: [e.project_name, e.payment_mode, e.note].filter(Boolean).join(" · "),
       moneyIn: 0,
       moneyOut: e.amount,
       expense: e,

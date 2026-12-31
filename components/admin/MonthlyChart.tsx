@@ -12,7 +12,7 @@ import {
 } from "recharts";
 import { formatMoney } from "@/lib/format";
 
-type Point = { month: string; revenue: number; labour: number; vendor: number };
+type Point = { month: string; revenue: number; labour: number; vendor: number; expenses: number };
 
 export function MonthlyChart({ data }: { data: Point[] }) {
   return (
@@ -47,12 +47,13 @@ export function MonthlyChart({ data }: { data: Point[] }) {
             iconType="circle"
             wrapperStyle={{ fontSize: 12 }}
             formatter={(value) =>
-              value === "revenue" ? "Revenue" : value === "labour" ? "Labour Cost" : "Vendor Cost"
+              value === "revenue" ? "Revenue" : value === "labour" ? "Labour Cost" : value === "vendor" ? "Vendor Cost" : "Expenses"
             }
           />
           <Bar dataKey="revenue" fill="#16a34a" radius={[3, 3, 0, 0]} maxBarSize={14} />
           <Bar dataKey="labour" fill="#d97706" radius={[3, 3, 0, 0]} maxBarSize={14} />
           <Bar dataKey="vendor" fill="#dc2626" radius={[3, 3, 0, 0]} maxBarSize={14} />
+          <Bar dataKey="expenses" fill="#2563eb" radius={[3, 3, 0, 0]} maxBarSize={14} />
         </BarChart>
       </ResponsiveContainer>
     </div>

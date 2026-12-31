@@ -64,7 +64,7 @@ export async function getMonthSummary(month: string): Promise<MonthSummary> {
   if (!range) return empty;
   const supabase = await createClient();
   const [txns, invoices] = await Promise.all([
-    supabase.from("all_transactions").select("*").gte("txn_date", range.from).lt("txn_date", range.to),
+    supabase.from("all_transactions").select("*").or("amount.gt.0,kind.neq.client_payment").gte("txn_date", range.from).lt("txn_date", range.to),
     supabase.from("gst_invoices").select("total").gte("doc_date", range.from).lt("doc_date", range.to),
   ]);
 
@@ -112,6 +112,7 @@ export async function getDaywiseTransactions(month: string): Promise<DaywiseRow[
     supabase
       .from("all_transactions")
       .select("*")
+      .or("amount.gt.0,kind.neq.client_payment")
       .gte("txn_date", range.from)
       .lt("txn_date", range.to)
       .order("txn_date")

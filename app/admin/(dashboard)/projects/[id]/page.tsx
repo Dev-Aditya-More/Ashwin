@@ -1,6 +1,12 @@
 import { notFound } from "next/navigation";
 import { Trash2 } from "lucide-react";
-import { getProject, deleteProject, listClientsForSelect } from "@/lib/actions/projects";
+import Link from "next/link";
+import { getProject, getProjectMoney, deleteProject, listClientsForSelect } from "@/lib/actions/projects";
+import { listExpenses } from "@/lib/actions/expenses";
+import { listPartyOptions } from "@/lib/actions/month-view";
+import { AddPastEntries } from "@/components/admin/AddPastEntries";
+import { QuickAddTransaction } from "@/components/admin/QuickAddTransaction";
+import { NO_MONEY } from "@/lib/project-money";
 import { listTransactions } from "@/lib/actions/transactions";
 import { EditProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
@@ -39,10 +45,32 @@ export default async function ProjectDetailPage({
   }
   if (!project) notFound();
 
-  const [clients, transactions] = await Promise.all([
+  const [clients, transactions, expenses, allMoney, parties] = await Promise.all([
     listClientsForSelect(),
     listTransactions(200, id),
+    listExpenses(200, id),
+    getProjectMoney([id]),
+    listPartyOptions(),
   ]);
+  const money = allMoney[id] ?? NO_MONEY;
+  const entries = [
+    ...transactions.map((t) => ({
+      id: t.id,
+      date: t.date,
+      at: t.createdAt,
+      type: t.isRefund ? "Refund" : t.kind === "client_payment" ? "Payment received" : t.kind === "client_work" ? "Work billed" : t.kind === "labour_work" ? "Labour work" : "Vendor bill",
+      name: t.name,
+      href: `/admin/${t.category === "Client" ? "clients" : t.category === "Labour" ? "labour" : "vendors"}/${t.entityId}`,
+      description: t.description,
+      amount: t.amount,
+      // For the project a payment brings money in; labour work and vendor bills are its costs.
+      side: t.kind === "client_payment" ? (t.isRefund ? "out" : "in") : t.kind === "client_work" ? "none" : "out",
+    })),
+    ...expenses.map((e) => ({
+      id: e.id, date: e.expense_date, at: e.created_at ?? "", type: "Expense", name: e.category,
+      href: `/admin/expenses?month=${e.expense_date.slice(0, 7)}`, description: e.note ?? "", amount: e.amount, side: "out",
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at));
 
   const clientName = (project as unknown as { clients: { name: string } | null }).clients?.name;
 
@@ -55,6 +83,7 @@ export default async function ProjectDetailPage({
         <EditProjectDialog project={project} clients={clients} />
         <DeleteRowButton
           what="project"
+          note="Its entries stay in the client, labour and vendor ledgers."
           action={deleteProject.bind(null, id)}
           trigger={
             <Button variant="destructive" size="sm">
@@ -67,16 +96,43 @@ export default async function ProjectDetailPage({
       <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--text-muted)]">
         {clientName && project.client_id && (
           <span className="inline-flex items-center gap-1">
-            Client: {clientName} <EditClientButton id={project.client_id} name={clientName} />
+            Client: <Link href={`/admin/clients/${project.client_id}`} className="font-medium text-[var(--brand-2)] hover:underline">{clientName}</Link> <EditClientButton id={project.client_id} name={clientName} />
           </span>
         )}
         {project.site_address && <span>📍 {project.site_address}</span>}
         <Badge>{STATUS_LABEL[project.status]}</Badge>
       </div>
 
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
+        <Tile label="Billed" value={money.billed} />
+        <Tile label="Received" value={money.received} tone="text-emerald-600" note={money.discount > 0 ? `Discount ${formatMoney(money.discount)}` : undefined} />
+        <Tile label={money.left < 0 ? "Advance From Client" : "Left To Receive"} value={Math.abs(money.left)} tone={money.left > 0 ? "text-amber-600" : "text-emerald-600"} />
+        <Tile
+          label="Spent"
+          value={money.spent}
+          tone="text-rose-600"
+          note={`Labour ${formatMoney(money.labour)} · Vendors ${formatMoney(money.material)} · Other ${formatMoney(money.other)}`}
+        />
+        <Tile
+          label={money.profit < 0 ? "Loss So Far" : "Profit So Far"}
+          value={Math.abs(money.profit)}
+          tone={money.profit < 0 ? "text-rose-600" : "text-emerald-600"}
+          note={money.discount > 0 ? "Billed minus discount and spent" : "Billed minus spent"}
+        />
+      </div>
+
+      <QuickAddTransaction
+        clients={project.client_id ? parties.clients.filter((c) => c.id === project.client_id) : parties.clients}
+        labourers={parties.labourers}
+        vendors={parties.vendors}
+        projects={[]}
+        project={{ id, name: project.name, client_id: project.client_id, client_name: clientName, status: project.status }}
+      />
+
       <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-[var(--border)]">
-          <p className="font-semibold text-sm">Linked Transactions</p>
+        <div className="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold text-sm">Entries In This Project</p>
+          <AddPastEntries projectId={id} projectName={project.name} />
         </div>
         <Table>
           <TableHeader>
@@ -89,37 +145,47 @@ export default async function ProjectDetailPage({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {transactions.map((t) => (
+            {entries.map((t) => (
               <TableRow key={t.id}>
                 <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(t.date)}</TableCell>
-                <TableCell>{t.category}</TableCell>
-                <TableCell className="font-medium">{t.name}</TableCell>
+                <TableCell>{t.type}</TableCell>
+                <TableCell className="font-medium"><Link href={t.href} className="hover:underline">{t.name}</Link></TableCell>
                 <TableCell className="text-[var(--text-muted)]">{t.description}</TableCell>
                 <TableCell
                   className={
                     "text-right font-medium " +
-                    (t.direction === "in"
+                    (t.side === "in"
                       ? "text-emerald-600"
-                      : t.direction === "out"
+                      : t.side === "out"
                       ? "text-rose-600"
                       : "")
                   }
                 >
-                  {t.direction === "in" ? "+ " : t.direction === "out" ? "- " : ""}
+                  {t.side === "in" ? "+ " : t.side === "out" ? "- " : ""}
                   {formatMoney(t.amount)}
                 </TableCell>
               </TableRow>
             ))}
-            {transactions.length === 0 && (
+            {entries.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="text-center text-[var(--text-muted)] py-10">
-                  No transactions linked to this project yet.
+                  Nothing here yet. Add an entry above, or use Add Past Entries to bring in old ones.
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
+    </div>
+  );
+}
+
+function Tile({ label, value, tone = "text-[var(--text-primary)]", note }: { label: string; value: number; tone?: string; note?: string }) {
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-white p-4 min-w-0">
+      <p className="text-xs text-[var(--text-muted)]">{label}</p>
+      <p className={`mt-1 text-xl font-semibold tabular-nums ${tone}`}>{formatMoney(value)}</p>
+      {note && <p className="mt-0.5 text-xs text-[var(--text-muted)]">{note}</p>}
     </div>
   );
 }

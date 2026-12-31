@@ -9,6 +9,7 @@ import { hasRecentDuplicate, duplicateWarning } from "@/lib/actions/duplicate-ch
 import { currentUserEmail, insertWithActor, updateSafely } from "@/lib/actions/audit-helper";
 import { applyOpeningBalance } from "@/lib/actions/import";
 import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
+import { formatMoney } from "@/lib/format";
 import { KEEP_LINK } from "@/lib/pay-against";
 import { DISCOUNT_LIMIT, paymentDiscount } from "@/lib/payment-discount";
 import { deleteSheetLabour } from "@/lib/sheet-labour";
@@ -85,7 +86,7 @@ export async function getClient(id: string) {
         .select("*")
         .eq("client_id", id)
         .order("payment_date", { ascending: false }),
-      supabase.from("projects").select("id, name").eq("client_id", id),
+      supabase.from("projects").select("id, name, status").eq("client_id", id).order("created_at", { ascending: false }),
       estimateLinksReady(supabase),
     ]);
 
@@ -239,7 +240,7 @@ export async function updateClientWork(id: string, clientId: string, formData: F
   revalidatePath("/admin");
 }
 
-export async function updateClientPayment(id: string, clientId: string, formData: FormData) {
+export async function updateClientPayment(id: string, clientId: string, formData: FormData): Promise<{ error?: string } | void> {
   const amount = Number(formData.get("amount") ?? 0);
   const payment_date =
     String(formData.get("payment_date") ?? "") || todayIST();
@@ -261,7 +262,17 @@ export async function updateClientPayment(id: string, clientId: string, formData
   const oldDiscount = Number(previous.discount_amount ?? 0);
   // Changing only the note, date or mode keeps the discount: the balance may have moved on since this payment.
   const keepDiscount = amount === Number(previous.amount) && oldDiscount < DISCOUNT_LIMIT;
-  const discount_amount = previous.is_refund ? 0 : keepDiscount ? oldDiscount : paymentDiscount(dueBeforePayment, amount);
+  let discount_amount = previous.is_refund ? 0 : keepDiscount ? oldDiscount : paymentDiscount(dueBeforePayment, amount);
+  // A discount changed by hand wins over the automatic one.
+  const typed = formData.get("discount");
+  if (typed !== null && !previous.is_refund) {
+    const wanted = money2(typed);
+    if (wanted !== oldDiscount) {
+      const bad = discountError(wanted, dueBeforePayment - amount);
+      if (bad) return { error: bad };
+      discount_amount = wanted;
+    }
+  }
   const against = await againstFields(supabase, clientId, formData);
   await updateSafely(
     supabase,
@@ -342,6 +353,57 @@ export async function addClientPayment(
   revalidatePath(`/admin/clients/${clientId}`);
   revalidatePath("/admin");
   return { id: data.id, discountAmount: discount_amount };
+}
+
+const money2 = (v: FormDataEntryValue | null) => Math.round((Number(v) || 0) * 100) / 100;
+
+/** A discount can only take off what the client still owes. */
+function discountError(discount: number, due: number): string | undefined {
+  if (discount < 0) return "Discount cannot be less than zero.";
+  if (discount === 0 || discount <= due + 0.005) return undefined;
+  return due > 0 ? `Only ${formatMoney(due)} is left to receive, so the discount cannot be more than that.` : "Nothing is left to receive from this client, so no discount can be given.";
+}
+
+/** A discount given on its own, without a payment: kept with the payments as an entry of amount 0. */
+async function saveClientDiscount(clientId: string, formData: FormData, id?: string): Promise<{ error?: string; warning?: string } | void> {
+  const discount_amount = money2(formData.get("discount"));
+  const payment_date = String(formData.get("payment_date") ?? "") || todayIST();
+  if (!(discount_amount > 0)) return { error: "Enter a discount greater than zero." };
+  if (isAfterCurrentMonth(payment_date)) return { error: FUTURE_MONTH_WARNING };
+
+  const supabase = await createClient();
+  const [balance, previous, against, fy, actor] = await Promise.all([
+    supabase.from("client_balances").select("balance").eq("client_id", clientId).single(),
+    id ? supabase.from("client_payments").select("discount_amount").eq("id", id).eq("client_id", clientId).single() : null,
+    againstFields(supabase, clientId, formData),
+    supabase.from("financial_years").select("id").eq("is_active", true).maybeSingle(),
+    currentUserEmail(supabase),
+  ]);
+  if (balance.error) throw balance.error;
+  if (previous?.error) throw previous.error;
+  const bad = discountError(discount_amount, Number(balance.data.balance) + Number(previous?.data?.discount_amount ?? 0));
+  if (bad) return { error: bad };
+
+  const row = {
+    discount_amount,
+    payment_date,
+    note: String(formData.get("note") ?? "").trim() || null,
+    project_id: String(formData.get("project_id") ?? "") || null,
+    ...against,
+  };
+  const { error } = id
+    ? await supabase.from("client_payments").update(row).eq("id", id).eq("client_id", clientId).eq("amount", 0)
+    : await supabase.from("client_payments").insert({ ...row, client_id: clientId, amount: 0, financial_year_id: fy.data?.id ?? null, ...(actor ? { created_by: actor } : {}) });
+  if (error) throw error;
+  revalidatePath("/admin", "layout");
+}
+
+export async function addClientDiscount(clientId: string, formData: FormData) {
+  return saveClientDiscount(clientId, formData);
+}
+
+export async function updateClientDiscount(id: string, clientId: string, formData: FormData) {
+  return saveClientDiscount(clientId, formData, id);
 }
 
 export async function deleteClientWork(id: string) {

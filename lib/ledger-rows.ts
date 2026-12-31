@@ -90,9 +90,12 @@ const finish = (rows: Keyed[]): LedgerPrintRow[] =>
 /** The Due booked by a Detail Sheet is described as "Estimate / Detail Sheet <no>" - on the ledger the Bill No. says it all. */
 const AUTO_DETAIL_SHEET = /^Estimate \/ Detail Sheet\b/i;
 
+/** A discount added by hand: saved with the payments, but no money came in. */
+export const isOnlyDiscount = (p: ClientPayment) => !p.is_refund && !Number(p.amount) && Number(p.discount_amount) > 0;
+
 /** What a client's payment is called on every ledger, with the note typed for it. */
 export function clientPaymentLabel(p: ClientPayment): string {
-  const what = p.is_refund ? "Refund given" : "Payment received";
+  const what = p.is_refund ? "Refund given" : isOnlyDiscount(p) ? "Discount given" : "Payment received";
   const note = p.note?.trim();
   return !note || note.toLowerCase() === what.toLowerCase() ? what : `${what}: ${note}`;
 }

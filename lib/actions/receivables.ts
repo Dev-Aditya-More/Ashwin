@@ -53,7 +53,7 @@ export async function getReceivables(): Promise<Receivable[]> {
     const pay = p.get(c.id) ?? [];
     const a = computeAgeing(w.get(c.id) ?? [], pay, today);
     if (a.outstanding <= 0) continue;
-    const real = pay.filter((x) => !x.is_refund).map((x) => x.payment_date).sort();
+    const real = pay.filter((x) => !x.is_refund && Number(x.amount) > 0).map((x) => x.payment_date).sort();
     out.push({
       ...a,
       id: c.id,

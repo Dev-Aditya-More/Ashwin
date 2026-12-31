@@ -127,9 +127,10 @@ export function MonthlyPerformance({
       revenue: acc.revenue + r.revenue,
       labour: acc.labour + r.labour,
       vendor: acc.vendor + r.vendor,
+      expenses: acc.expenses + r.expenses,
       net: acc.net + r.net,
     }),
-    { revenue: 0, labour: 0, vendor: 0, net: 0 }
+    { revenue: 0, labour: 0, vendor: 0, expenses: 0, net: 0 }
   );
 
   return (
@@ -188,6 +189,9 @@ export function MonthlyPerformance({
                 <span className="inline-flex items-center gap-1">Vendor <InfoTip term={GLOSSARY.vendorFlow} /></span>
               </TableHead>
               <TableHead className="text-right">
+                <span className="inline-flex items-center gap-1">Expenses <InfoTip term={GLOSSARY.expensesFlow} /></span>
+              </TableHead>
+              <TableHead className="text-right">
                 <span className="inline-flex items-center gap-1">Net <InfoTip term={GLOSSARY.net} /></span>
               </TableHead>
             </TableRow>
@@ -195,13 +199,13 @@ export function MonthlyPerformance({
           <TableBody>
             {filtering
               ? dailyRows!.map((d) => {
-                  const hasActivity = d.revenue > 0 || d.labour > 0 || d.vendor > 0;
+                  const hasActivity = d.revenue > 0 || d.labour > 0 || d.vendor > 0 || d.expenses > 0;
                   return (
                     <TableRow key={d.key}>
                       <TableCell className={hasActivity ? "font-medium" : "font-medium text-[var(--text-muted)]"}>
                         {d.label}
                       </TableCell>
-                      {(["revenue", "labour", "vendor"] as const).map((c) => (
+                      {(["revenue", "labour", "vendor", "expenses"] as const).map((c) => (
                         <TableCell key={c} className="text-right">
                           {d[c] ? (
                             <BreakdownCell category={c} value={d[c]} from={d.key} to={d.key} label={formatDate(d.key)} />
@@ -225,7 +229,7 @@ export function MonthlyPerformance({
                   );
                 })
               : rows.map((m) => {
-                  const hasActivity = m.revenue > 0 || m.labour > 0 || m.vendor > 0;
+                  const hasActivity = m.revenue > 0 || m.labour > 0 || m.vendor > 0 || m.expenses > 0;
                   const range = monthRange(m.key);
                   const label = `${m.month} ${m.year}`;
                   return (
@@ -243,7 +247,7 @@ export function MonthlyPerformance({
                           <span className="text-[var(--text-muted)]">{m.month}</span>
                         )}
                       </TableCell>
-                      {(["revenue", "labour", "vendor"] as const).map((c) => (
+                      {(["revenue", "labour", "vendor", "expenses"] as const).map((c) => (
                         <TableCell key={c} className="text-right">
                           {m[c] ? (
                             <BreakdownCell category={c} value={m[c]} from={range.from} to={range.to} label={label} />
@@ -268,7 +272,7 @@ export function MonthlyPerformance({
                 })}
             {filtering && dailyRows!.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-[var(--text-muted)] py-8">
+                <TableCell colSpan={6} className="text-center text-[var(--text-muted)] py-8">
                   No activity in that range.
                 </TableCell>
               </TableRow>
@@ -281,6 +285,7 @@ export function MonthlyPerformance({
                 <TableCell className="text-right">{formatMoney(totals.revenue)}</TableCell>
                 <TableCell className="text-right">{formatMoney(totals.labour)}</TableCell>
                 <TableCell className="text-right">{formatMoney(totals.vendor)}</TableCell>
+                <TableCell className="text-right">{formatMoney(totals.expenses)}</TableCell>
                 <TableCell
                   className={`text-right ${totals.net < 0 ? "text-rose-600" : "text-emerald-600"}`}
                 >

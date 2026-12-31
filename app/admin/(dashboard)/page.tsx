@@ -1,14 +1,15 @@
 import { EditClientButton } from "@/components/admin/docs/shared";
 import { Suspense, cache } from "react";
-import { Users, Truck, HardHat, Wallet, TrendingUp, UserSquare2, Hourglass, ArrowRight, FolderKanban } from "lucide-react";
+import { Users, Truck, HardHat, IndianRupee, Wallet, TrendingUp, UserSquare2, Hourglass, ArrowRight, FolderKanban } from "lucide-react";
 import Link from "next/link";
 import { getDashboardData, getDailyPerformance } from "@/lib/actions/dashboard";
 import { listPartyOptions } from "@/lib/actions/month-view";
 import { listTransactions } from "@/lib/actions/transactions";
 import { getReceivables } from "@/lib/actions/receivables";
-import { listProjects, listClientsForSelect } from "@/lib/actions/projects";
+import { getProjectMoney, listProjects, listClientsForSelect } from "@/lib/actions/projects";
 import { AddProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
-import { STATUS_LABEL, STATUS_TONE } from "@/lib/project-status";
+import { ProjectCard } from "@/components/admin/ProjectCard";
+import { listExpenses } from "@/lib/actions/expenses";
 import { BUCKETS } from "@/lib/ageing";
 import { QuickAddTransaction } from "@/components/admin/QuickAddTransaction";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -26,6 +27,7 @@ import { formatAge } from "@/lib/format";
 
 // One query batch shared by every section below (React dedupes it within the request).
 const dashboardData = cache(getDashboardData);
+const dashboardProjects = cache(listProjects);
 
 /**
  * Each section streams in on its own: the greeting and skeletons appear immediately,
@@ -69,6 +71,10 @@ export default async function DashboardPage({
         <Stats />
       </Suspense>
 
+      <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={3} rows={2} /></div>}>
+        <ProjectsAtAGlance />
+      </Suspense>
+
       {/* Quick Access hidden for now - uncomment (and the import above) to bring it back.
       <QuickAccess />
       */}
@@ -82,7 +88,7 @@ export default async function DashboardPage({
         <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={6} rows={8} /></div>}>
           <RecentTransactions />
         </Suspense>
-        <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={5} rows={8} /></div>}>
+        <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={6} rows={8} /></div>}>
           <Monthly from={validRange ? from : undefined} to={validRange ? to : undefined} />
         </Suspense>
       </div>
@@ -101,12 +107,11 @@ async function Stats() {
         <StatCard icon={Wallet} label="Net Position" value={data.netPosition} sublabel="Overall balance" tone="blue" info={GLOSSARY.netPosition} />
       </div>
 
-      {/* Second row lines up under the first: Vendor Cost under Vendor
-          Payable, Labour Cost under Labour Due. */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
         <StatCard icon={TrendingUp} label="Total FY Received" value={data.totalRevenue} sublabel="Payments from clients" info={GLOSSARY.totalFyReceived} />
         <StatCard icon={Truck} label="Total Vendor Paid" value={data.totalVendorCost} sublabel="Payments to vendors" info={GLOSSARY.totalVendorPaid} />
         <StatCard icon={HardHat} label="Total Labour Paid" value={data.totalLabourCost} sublabel="Payments to workers" info={GLOSSARY.totalLabourPaid} />
+        <StatCard icon={IndianRupee} label="Other Expenses" value={data.totalExpenses} sublabel="Petrol, tea, rent and more" info={GLOSSARY.otherExpenses} />
         <StatCard
           icon={UserSquare2}
           label="Active Accounts"
@@ -121,15 +126,11 @@ async function Stats() {
 }
 
 async function Operations() {
-  const parties = await listPartyOptions();
+  const [parties, projects] = await Promise.all([listPartyOptions(), dashboardProjects()]);
 
   return (
     <div className="space-y-6">
-      <QuickAddTransaction clients={parties.clients} labourers={parties.labourers} vendors={parties.vendors} />
-
-      <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={3} /></div>}>
-        <ProjectsQuickAccess />
-      </Suspense>
+      <QuickAddTransaction clients={parties.clients} labourers={parties.labourers} vendors={parties.vendors} projects={projects} />
 
       <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={3} /></div>}>
         <ReceivablesQuickAccess />
@@ -192,18 +193,27 @@ async function ReceivablesQuickAccess() {
   );
 }
 
-/** Running sites at a glance; the full list lives at /admin/projects. */
-async function ProjectsQuickAccess() {
-  const [projects, clients] = await Promise.all([listProjects(), listClientsForSelect()]);
+/** Running sites and their money at a glance; the full list lives at /admin/projects. */
+async function ProjectsAtAGlance() {
+  const [projects, clients, money] = await Promise.all([dashboardProjects(), listClientsForSelect(), getProjectMoney()]);
   const count = (status: string) => projects.filter((p) => p.status === status).length;
-  // Ongoing first, then on hold; newest first within each (listProjects is already newest first).
-  const active = [...projects.filter((p) => p.status === "ongoing"), ...projects.filter((p) => p.status === "on_hold")].slice(0, 5);
+  // Ongoing first, then on hold; the ones with the newest entries come first within each.
+  const newest = (p: (typeof projects)[number]) => money[p.id]?.last || p.created_at.slice(0, 10);
+  const active = projects
+    .filter((p) => p.status !== "completed")
+    .sort((a, b) => Number(a.status !== "ongoing") - Number(b.status !== "ongoing") || newest(b).localeCompare(newest(a)))
+    .slice(0, 3);
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-      <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-2)] flex items-center justify-between gap-3">
-        <p className="font-semibold text-sm flex items-center gap-2">
-          <FolderKanban className="size-4" /> Projects
-        </p>
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold flex items-center gap-2">
+            <FolderKanban className="size-4" /> Projects
+          </h2>
+          <p className="text-xs text-[var(--text-muted)]">
+            {count("ongoing")} ongoing · {count("on_hold")} on hold · {count("completed")} completed
+          </p>
+        </div>
         <div className="flex items-center gap-3">
           <AddProjectDialog clients={clients} small />
           <Link href="/admin/projects" className="text-xs font-medium text-[var(--brand-2)] inline-flex items-center gap-1 hover:underline">
@@ -211,39 +221,36 @@ async function ProjectsQuickAccess() {
           </Link>
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-3 p-4">
-        {(["ongoing", "on_hold", "completed"] as const).map((s) => (
-          <div key={s}>
-            <p className="text-xs text-[var(--text-muted)]">{STATUS_LABEL[s]}</p>
-            <p className="text-lg font-semibold">{count(s)}</p>
-          </div>
-        ))}
-      </div>
       {active.length > 0 ? (
-        <ul className="border-t border-[var(--border)] divide-y divide-[var(--border)]">
-          {active.map((p) => (
-            <li key={p.id}>
-              <Link href={`/admin/projects/${p.id}`} className="flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-[var(--bg-2)]">
-                <span className="min-w-0 truncate">
-                  <span className="font-medium">{p.name}</span>
-                  {p.client_name && <span className="text-[var(--text-muted)]"> · {p.client_name}</span>}
-                </span>
-                <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${STATUS_TONE[p.status] ?? ""}`}>
-                  {STATUS_LABEL[p.status] ?? p.status}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {active.map((p) => <ProjectCard key={p.id} project={p} money={money[p.id]} />)}
+        </div>
       ) : (
-        <p className="border-t border-[var(--border)] px-4 py-3 text-sm text-[var(--text-muted)]">No running projects.</p>
+        <p className="rounded-xl border border-dashed border-[var(--border)] bg-white p-4 text-sm text-[var(--text-muted)]">
+          No running projects. Add one for each site to see what you billed, received and spent on it.
+        </p>
       )}
-    </div>
+    </section>
   );
 }
 
 async function RecentTransactions() {
-  const recent = await listTransactions(12);
+  const [transactions, expenses] = await Promise.all([listTransactions(12), listExpenses(12)]);
+  const recent = [
+    ...transactions.map((t) => ({
+      id: t.id,
+      date: t.date,
+      at: t.createdAt,
+      name: t.name,
+      category: t.category as string,
+      what: t.isRefund ? "Refund" : t.kind === "client_payment" ? "Payment Received" : t.kind.endsWith("_payment") ? "Payment Paid" : "Due / Payable Added",
+      amount: t.amount,
+      mode: t.mode,
+    })),
+    ...expenses.map((e) => ({ id: e.id, date: e.expense_date, at: e.created_at ?? "", name: e.category, category: "Expense", what: e.project_name ?? "Other expense", amount: e.amount, mode: e.payment_mode })),
+  ]
+    .sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at))
+    .slice(0, 12);
   return (
     <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
       <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-2)]">
@@ -268,13 +275,7 @@ async function RecentTransactions() {
                 <TableCell className="font-medium">{t.name}</TableCell>
                 <TableCell className="text-[var(--text-muted)]">{t.category}</TableCell>
                 <TableCell className="text-[var(--text-muted)]">
-                  {t.isRefund
-                    ? "Refund"
-                    : t.kind === "client_payment"
-                    ? "Payment Received"
-                    : t.kind.endsWith("_payment")
-                    ? "Payment Paid"
-                    : "Due / Payable Added"}
+                  {t.what}
                 </TableCell>
                 <TableCell className="text-right">{formatMoney(t.amount)}</TableCell>
                 <TableCell className="text-[var(--text-muted)]">{t.mode ?? ""}</TableCell>

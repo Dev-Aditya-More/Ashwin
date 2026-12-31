@@ -50,6 +50,7 @@ export async function getContactContext(): Promise<ContactContext> {
     ? await supabase
         .from("all_transactions")
         .select("kind, entity_id, amount, txn_date, is_refund, note")
+        .or("amount.gt.0,kind.neq.client_payment")
         .order("txn_date", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(5000)

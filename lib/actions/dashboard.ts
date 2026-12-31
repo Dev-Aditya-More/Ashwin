@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { loadCashFlows, type FlowRow } from "@/lib/revenue";
+import { loadCashFlows, loadExpenseFlows, type FlowRow } from "@/lib/revenue";
 import type {
   ClientBalance,
   LabourBalance,
@@ -26,6 +26,7 @@ export type DashboardData = {
   totalRevenue: number;
   totalLabourCost: number;
   totalVendorCost: number;
+  totalExpenses: number;
   activeAccounts: number;
   clientActivity: ActivityRow[];
   labourActivity: ActivityRow[];
@@ -40,6 +41,8 @@ export type MonthlyRow = {
   revenue: number;
   labour: number;
   vendor: number;
+  /** Other expenses: petrol, tea, rent … */
+  expenses: number;
   net: number;
 };
 
@@ -65,6 +68,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     labourers,
     vendors,
     flows,
+    expenses,
     recentTxns,
   ] = await Promise.all([
     supabase.from("financial_years").select("*").eq("is_active", true).maybeSingle(),
@@ -75,9 +79,11 @@ export async function getDashboardData(): Promise<DashboardData> {
     supabase.from("labourers").select("id, name"),
     supabase.from("vendors").select("id, name"),
     loadCashFlows(supabase),
+    loadExpenseFlows(supabase),
     supabase
       .from("all_transactions")
       .select("*")
+      .or("amount.gt.0,kind.neq.client_payment")
       .order("created_at", { ascending: false })
       .limit(60),
   ]);
@@ -90,6 +96,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   const clientWorkFy = asWork(flows.revenue.filter(inFy));
   const labourWorkFy = asWork(flows.labour.filter(inFy));
   const vendorBillsFy = asBills(flows.vendor.filter(inFy));
+  const expensesFy = expenses.filter(inFy);
 
   const clientReceivable = sum(clientBalances.data as ClientBalance[]);
   const labourDue = sum(labourBalances.data as LabourBalance[]);
@@ -139,7 +146,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   const labourActivity = toActivity(labourTxns, labourNames, "out", "Work entry added");
   const vendorActivity = toActivity(vendorTxns, vendorNames, "out", "New bill added");
 
-  const monthly = buildMonthlySeries(startDate, endDate, clientWorkFy, labourWorkFy, vendorBillsFy);
+  const monthly = buildMonthlySeries(startDate, endDate, clientWorkFy, labourWorkFy, vendorBillsFy, expensesFy);
 
   return {
     clientReceivable,
@@ -149,6 +156,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     totalRevenue,
     totalLabourCost,
     totalVendorCost,
+    totalExpenses: expensesFy.reduce((a, r) => a + r.amount, 0),
     activeAccounts:
       (clients.data?.length ?? 0) + (labourers.data?.length ?? 0) + (vendors.data?.length ?? 0),
     clientActivity,
@@ -163,7 +171,8 @@ function buildMonthlySeries(
   endDate: string,
   clientWork: { amount: number; work_date: string }[],
   labourWork: { amount: number; work_date: string }[],
-  vendorBills: { amount: number; bill_date: string }[]
+  vendorBills: { amount: number; bill_date: string }[],
+  expenses: FlowRow[]
 ): MonthlyRow[] {
   const start = new Date(startDate);
   const end = new Date(endDate);
@@ -182,6 +191,7 @@ function buildMonthlySeries(
       revenue: 0,
       labour: 0,
       vendor: 0,
+      expenses: 0,
       net: 0,
     });
     cursor.setMonth(cursor.getMonth() + 1);
@@ -205,9 +215,13 @@ function buildMonthlySeries(
     const m = byKey.get(bucketKey(r.bill_date));
     if (m) m.vendor += Number(r.amount);
   });
+  expenses.forEach((r) => {
+    const m = byKey.get(bucketKey(r.date));
+    if (m) m.expenses += r.amount;
+  });
 
   months.forEach((m) => {
-    m.net = m.revenue - m.labour - m.vendor;
+    m.net = m.revenue - m.labour - m.vendor - m.expenses;
   });
 
   return months;
@@ -219,6 +233,8 @@ export type DailyRow = {
   revenue: number;
   labour: number;
   vendor: number;
+  /** Other expenses: petrol, tea, rent … */
+  expenses: number;
   net: number;
 };
 
@@ -236,7 +252,7 @@ export async function getDailyPerformance(from: string, to: string): Promise<Dai
 
   const supabase = await createClient();
 
-  const flows = await loadCashFlows(supabase, { from, to });
+  const [flows, expenses] = await Promise.all([loadCashFlows(supabase, { from, to }), loadExpenseFlows(supabase, { from, to })]);
   const clientWork = asWork(flows.revenue);
   const labourWork = { data: asWork(flows.labour) };
   const vendorBills = { data: asBills(flows.vendor) };
@@ -252,6 +268,7 @@ export async function getDailyPerformance(from: string, to: string): Promise<Dai
       revenue: 0,
       labour: 0,
       vendor: 0,
+      expenses: 0,
       net: 0,
     });
     cursor.setDate(cursor.getDate() + 1);
@@ -269,10 +286,14 @@ export async function getDailyPerformance(from: string, to: string): Promise<Dai
     const d = days.get(r.bill_date);
     if (d) d.vendor += Number(r.amount);
   });
+  expenses.forEach((r) => {
+    const d = days.get(r.date);
+    if (d) d.expenses += r.amount;
+  });
 
   const rows = Array.from(days.values());
   rows.forEach((d) => {
-    d.net = d.revenue - d.labour - d.vendor;
+    d.net = d.revenue - d.labour - d.vendor - d.expenses;
   });
   return rows.reverse();
 }
@@ -284,9 +305,10 @@ export async function getDailyPerformance(from: string, to: string): Promise<Dai
 export async function getMonthlyPerformance(): Promise<MonthlyRow[]> {
   const supabase = await createClient();
 
-  const [activeFy, flows] = await Promise.all([
+  const [activeFy, flows, expenses] = await Promise.all([
     supabase.from("financial_years").select("id, start_date, end_date").eq("is_active", true).maybeSingle(),
     loadCashFlows(supabase),
+    loadExpenseFlows(supabase),
   ]);
 
   const startDate = activeFy.data?.start_date ?? "1970-01-01";
@@ -297,7 +319,8 @@ export async function getMonthlyPerformance(): Promise<MonthlyRow[]> {
     endDate,
     asWork(flows.revenue.filter((r) => r.date >= startDate && r.date <= endDate)),
     asWork(flows.labour.filter((r) => r.date >= startDate && r.date <= endDate)),
-    asBills(flows.vendor.filter((r) => r.date >= startDate && r.date <= endDate))
+    asBills(flows.vendor.filter((r) => r.date >= startDate && r.date <= endDate)),
+    expenses.filter((r) => r.date >= startDate && r.date <= endDate)
   );
 }
 

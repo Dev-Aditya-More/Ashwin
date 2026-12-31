@@ -9,10 +9,10 @@ import { deleteClientWork, deleteClientPayment } from "@/lib/actions/clients";
 import { deleteVendorBill, deleteVendorPayment } from "@/lib/actions/vendors";
 import { deleteLabourWork, deleteLabourPayment } from "@/lib/actions/labour";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { EditClientWorkDialog, EditClientPaymentDialog } from "@/components/admin/dialogs/ClientDialogs";
+import { EditClientWorkDialog, EditClientPaymentDialog, EditClientDiscountDialog } from "@/components/admin/dialogs/ClientDialogs";
 import { EditVendorBillDialog, EditVendorPaymentDialog } from "@/components/admin/dialogs/VendorDialogs";
 import { EditLabourWorkDialog, EditLabourPaymentDialog } from "@/components/admin/dialogs/LabourDialogs";
-import { clientPaymentLabel } from "@/lib/ledger-rows";
+import { clientPaymentLabel, isOnlyDiscount } from "@/lib/ledger-rows";
 import { againstText, type BillOption } from "@/lib/pay-against";
 import { DataTable, type Column, type RowAction } from "@/components/admin/DataTable";
 
@@ -34,6 +34,12 @@ const againstNote = (p: Parameters<typeof againstText>[0], options: BillOption[]
   const t = againstText(p, options);
   return t ? `Against ${t}` : undefined;
 };
+/** "Project: Patil Residence" for an entry that is in a project. */
+const projectNote = (id: string | null | undefined, projects: ProjectOption[]) => {
+  const p = id ? projects.find((x) => x.id === id) : undefined;
+  return p ? `Project: ${p.name}` : undefined;
+};
+const notes = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ") || undefined;
 const money = (n: number) => (n ? formatMoney(n) : "");
 const balanceCell = (v: number) => (
   <span className={`font-medium ${v > 0 ? "text-amber-600" : "text-emerald-600"}`}>
@@ -44,6 +50,8 @@ const balanceCell = (v: number) => (
 const typeTone = (t: string) =>
   /^refund/i.test(t)
     ? "bg-rose-50 text-rose-700 border-rose-200"
+    : /^discount/i.test(t)
+    ? "bg-blue-50 text-blue-700 border-blue-200"
     : /^(payment|advance)/i.test(t)
     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
     : "bg-amber-50 text-amber-700 border-amber-200";
@@ -109,6 +117,7 @@ export function ClientLedgerTable({
   payments,
   clientId,
   projects,
+  balance = 0,
   bills = [],
   billOptions = [],
 }: {
@@ -116,6 +125,8 @@ export function ClientLedgerTable({
   payments: ClientPayment[];
   clientId: string;
   projects: ProjectOption[];
+  /** What the client owes now. */
+  balance?: number;
   /** Estimates and bills with what is due on each: the "Against" picker, and the paid / due note on each entry. */
   billOptions?: BillOption[];
   /** Bills already issued for this client: a Detail Sheet that was billed is struck off and the bill shown instead. */
@@ -139,7 +150,7 @@ export function ClientLedgerTable({
         discount: 0,
         struck: !!(w.bill_no && billedFor.has(w.bill_no)),
         // Bills with payments recorded against them show what was received and what is still due.
-        note: (() => {
+        note: notes(projectNote(w.project_id, projects), (() => {
           const b = billOptions.find((o) => o.id === `w:${w.id}`) ?? billOptions.find((o) => o.workId === w.id);
           if (!b || (!b.paid && !b.discount)) return undefined;
           const details = [
@@ -148,7 +159,7 @@ export function ClientLedgerTable({
             b.due > 0 ? `Due ${formatMoney(b.due)}` : "",
           ].filter(Boolean);
           return b.due > 0 ? details.join(" · ") : `✓ Settled${details.length ? ` · ${details.join(" · ")}` : ""}`;
-        })(),
+        })()),
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditClientWorkDialog work={w} clientId={clientId} projects={projects} open={open} onOpenChange={onOpenChange} />
         ),
@@ -163,19 +174,22 @@ export function ClientLedgerTable({
         key: `p${p.id}`,
         sortKey: `${p.payment_date}T${p.created_at}`,
         date: p.payment_date,
-        type: p.is_refund ? "Refund" : "Payment",
+        type: p.is_refund ? "Refund" : isOnlyDiscount(p) ? "Discount" : "Payment",
         billNo: "",
         particulars: clientPaymentLabel(p),
-        note: againstNote(p, billOptions),
+        note: notes(againstNote(p, billOptions), projectNote(p.project_id, projects)),
         mode: p.payment_mode ?? "",
         // A refund is taken off the money received, so the totals match the cards above the ledger.
         billed: 0,
         received: (p.is_refund ? -1 : 1) * Number(p.amount),
         discount: p.is_refund ? 0 : Number(p.discount_amount) || 0,
-        edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
-          <EditClientPaymentDialog payment={p} clientId={clientId} projects={projects} bills={billOptions} open={open} onOpenChange={onOpenChange} />
-        ),
-        del: { what: "payment", action: deleteClientPayment.bind(null, p.id, clientId) },
+        edit: (open: boolean, onOpenChange: (o: boolean) => void) =>
+          isOnlyDiscount(p) ? (
+            <EditClientDiscountDialog payment={p} clientId={clientId} projects={projects} balance={balance} bills={billOptions} open={open} onOpenChange={onOpenChange} />
+          ) : (
+            <EditClientPaymentDialog payment={p} clientId={clientId} projects={projects} bills={billOptions} open={open} onOpenChange={onOpenChange} />
+          ),
+        del: { what: isOnlyDiscount(p) ? "discount" : "payment", action: deleteClientPayment.bind(null, p.id, clientId) },
       })),
       ...bills
         .filter((b) => b.estimate_no)
@@ -273,11 +287,11 @@ export function VendorLedgerTable({
         type: "Bill",
         billNo: b.bill_no ?? "",
         item: b.description,
-        note: (() => {
+        note: notes(projectNote(b.project_id, projects), (() => {
           const o = billOptions.find((x) => x.id === `v:${b.id}`);
           if (!o || !o.paid) return undefined;
           return o.due > 0 ? `Paid ${formatMoney(o.paid)} · Due ${formatMoney(o.due)}` : "✓ Fully paid";
-        })(),
+        })()),
         mode: "",
         billAmount: Number(b.amount),
         payment: 0,
@@ -359,7 +373,7 @@ export function LabourLedgerTable({
         type: "Work",
         site: w.site_location ?? "",
         client: w.client_name ?? "",
-        details: w.description ?? "",
+        details: [w.description, projectNote(w.project_id, projects)].filter(Boolean).join(" · "),
         qty: Number(w.quantity),
         rate: Number(w.rate),
         workAmount: Number(w.amount),

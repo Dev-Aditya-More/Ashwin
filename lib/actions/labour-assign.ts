@@ -101,12 +101,12 @@ export async function saveLabourPlan(estimateId: string, rows: AssignInput[], re
   }
   const supabase = await createClient();
   const [est, current] = await Promise.all([
-    supabase.from("estimates").select("site_name, confirmed_at, client_id, clients(name)").eq("id", estimateId).maybeSingle(),
+    supabase.from("estimates").select("site_name, confirmed_at, client_id, clients(name), client_work(project_id)").eq("id", estimateId).maybeSingle(),
     supabase.from("labour_work").select("id, labourer_id, description, quantity, rate").eq("estimate_id", estimateId),
   ]);
   const readError = est.error ?? current.error;
   if (readError) return { ok: false, error: reason(readError) };
-  const e = est.data as unknown as { site_name: string | null; confirmed_at: string | null; clients: Named } | null;
+  const e = est.data as unknown as { site_name: string | null; confirmed_at: string | null; clients: Named; client_work: { project_id: string | null } | null } | null;
   if (!e) return { ok: false, error: "Detail Sheet not found." };
   if (!e.confirmed_at) return { ok: false, error: "Make the Detail Sheet first, then assign labour." };
 
@@ -149,6 +149,8 @@ export async function saveLabourPlan(estimateId: string, rows: AssignInput[], re
         work_date: todayIST(),
         financial_year_id: fy.data?.id ?? null,
         site_location: e.site_name,
+        // Labour on a Detail Sheet belongs to the same project as the sheet.
+        project_id: e.client_work?.project_id ?? null,
         client_name: e.clients?.name ?? null,
         ...(actor ? { created_by: actor } : {}),
       }))

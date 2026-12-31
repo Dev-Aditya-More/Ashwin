@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
-import { AddableSelect, BillOptions, MODES } from "@/components/admin/dialogs/shared";
+import { AddableSelect, BillOptions, MODES, ProjectSelect } from "@/components/admin/dialogs/shared";
 import { Field, selectCls } from "@/components/admin/docs/shared";
 import { FormDialog } from "@/components/admin/FormDialog";
 import { StatCard } from "@/components/admin/StatCard";
@@ -23,9 +23,11 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { EXPENSE_TYPES, type Expense, type MoneyRow, type MoneySheet } from "@/lib/money-sheet";
 import type { BillOption } from "@/lib/pay-against";
 import { paymentDiscount } from "@/lib/payment-discount";
+import { soleProject } from "@/lib/project-status";
 import { todayIST } from "@/lib/today";
 
 type Party = { id: string; name: string; balance: number };
+type ProjectOption = { id: string; name: string; client_id: string | null; status: string };
 type Kind = "client" | "labour" | "vendor" | "other";
 
 const KINDS: { id: Kind; label: string; hint: string }[] = [
@@ -60,7 +62,7 @@ function ModeSelect({ defaultValue = "Cash" }: { defaultValue?: string }) {
 }
 
 /** One form for the day's money: a client's payment, a payment to labour or a vendor, or any other expense. */
-export function EntryForm({ clients, labourers, vendors, month }: { clients: Party[]; labourers: Party[]; vendors: Party[]; month: string }) {
+export function EntryForm({ clients, labourers, vendors, projects, month }: { projects: ProjectOption[]; clients: Party[]; labourers: Party[]; vendors: Party[]; month: string }) {
   const router = useRouter();
   const [kind, setKind] = useState<Kind>("client");
   const [partyId, setPartyId] = useState("");
@@ -188,6 +190,14 @@ export function EntryForm({ clients, labourers, vendors, month }: { clients: Par
             </select>
           </Field>
         )}
+        {(kind === "other" || (kind === "client" && partyId)) && (
+          <ProjectSelect
+            key={partyId}
+            projects={kind === "client" ? projects.filter((p) => !p.client_id || p.client_id === partyId) : projects}
+            clientId={kind === "client" ? partyId : undefined}
+            defaultValue={kind === "client" ? soleProject(projects.filter((p) => p.client_id === partyId)) : ""}
+          />
+        )}
         <Field label="Payment Mode"><ModeSelect /></Field>
         <Field label="Note"><Input name="note" aria-label="Note" placeholder="Optional" /></Field>
       </div>
@@ -224,7 +234,7 @@ const COLUMNS: Column<MoneyRow>[] = [
 ];
 
 /** The month on one sheet: totals, other expenses by type, and every entry day by day. */
-export function MonthSheet({ month, sheet }: { month: string; sheet: MoneySheet }) {
+export function MonthSheet({ month, sheet, projects }: { projects: ProjectOption[]; month: string; sheet: MoneySheet }) {
   const router = useRouter();
   const [loading, startLoading] = useTransition();
   const [active, setActive] = useState<{ what: "edit" | "delete"; expense: Expense } | null>(null);
@@ -308,6 +318,7 @@ export function MonthSheet({ month, sheet }: { month: string; sheet: MoneySheet 
               <Input name="payment_date" type="date" required aria-label="Date" max={endOfCurrentMonth()} defaultValue={active.expense.expense_date} />
             </Field>
           </div>
+          <ProjectSelect projects={projects} defaultValue={active.expense.project_id ?? ""} />
           <Field label="Payment Mode"><ModeSelect defaultValue={active.expense.payment_mode ?? ""} /></Field>
           <Field label="Note"><Input name="note" aria-label="Note" defaultValue={active.expense.note ?? ""} /></Field>
         </FormDialog>

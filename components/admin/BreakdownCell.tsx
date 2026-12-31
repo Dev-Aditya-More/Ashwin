@@ -9,12 +9,13 @@ import { formatDate, formatMoney } from "@/lib/format";
 
 type Cat = BreakdownCategory | "net";
 
-const TITLE: Record<Cat, string> = { revenue: "Revenue", labour: "Labour", vendor: "Vendor", net: "Net" };
+const TITLE: Record<Cat, string> = { revenue: "Revenue", labour: "Labour", vendor: "Vendor", expenses: "Expenses", net: "Net" };
 const HINT: Record<Cat, string> = {
   revenue: "Payments received from clients (refunds subtracted). Quotations, estimates and invoices are not counted - only money actually received.",
   labour: "Payments made to labour (refunds subtracted).",
   vendor: "Payments made to vendors (refunds subtracted).",
-  net: "Received from clients minus paid to labour and vendors.",
+  expenses: "Other daily spending such as petrol, tea and rent.",
+  net: "Received from clients minus paid to labour, vendors and other expenses.",
 };
 
 /**
@@ -44,7 +45,7 @@ export function BreakdownCell({
     if (!data) setData(await getBreakdown(from, to));
   }
 
-  const sections: BreakdownCategory[] = category === "net" ? ["revenue", "labour", "vendor"] : [category];
+  const sections: BreakdownCategory[] = category === "net" ? ["revenue", "labour", "vendor", "expenses"] : [category];
 
   return (
     <>
@@ -68,7 +69,7 @@ export function BreakdownCell({
 
           {!data ? (
             <div className="flex items-center justify-center gap-2 py-8 text-sm text-[var(--text-muted)]">
-              <Loader2 className="size-4 animate-spin" /> Loading party-wise details…
+              <Loader2 className="size-4 animate-spin" /> Loading details…
             </div>
           ) : (
             <div className="space-y-4">
@@ -79,7 +80,7 @@ export function BreakdownCell({
                 <span>TOTAL</span>
                 <span>
                   {formatMoney(
-                    category === "net" ? data.revenue.total - data.labour.total - data.vendor.total : data[category].total
+                    category === "net" ? data.revenue.total - data.labour.total - data.vendor.total - data.expenses.total : data[category].total
                   )}
                 </span>
               </div>

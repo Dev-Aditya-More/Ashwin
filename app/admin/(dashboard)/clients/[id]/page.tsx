@@ -6,6 +6,7 @@ import {
   EditClientDialog,
   AddClientWorkDialog,
   AddClientPaymentDialog,
+  AddClientDiscountDialog,
 } from "@/components/admin/dialogs/ClientDialogs";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { AddRefundDialog } from "@/components/admin/dialogs/RefundDialog";
@@ -18,6 +19,8 @@ import { clientBillOptions } from "@/lib/pay-against";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { ClientLedgerTable } from "@/components/admin/EntityLedger";
+import { ProjectCard } from "@/components/admin/ProjectCard";
+import { getProjectMoney } from "@/lib/actions/projects";
 import { formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 
@@ -38,11 +41,12 @@ export default async function ClientDetailPage({
   // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
   const current = clientSinceSettlement(data.work, data.payments);
   const { work, payments } = current;
-  const [clientEstimates, { rows: allBills }, { rows: allQuotes }, converted] = await Promise.all([
+  const [clientEstimates, { rows: allBills }, { rows: allQuotes }, converted, projectMoney] = await Promise.all([
     listClientEstimates(id),
     listInvoices(),
     listQuotations(),
     getQuoteConversions(true),
+    getProjectMoney(projects.map((p) => p.id)),
   ]);
   // Quotations and estimates only join the client's ledger once their Detail Sheet is made: a confirmed estimate,
   // and the quotation it came from (struck through). Pending ones stay in the Quotations / Estimates pages.
@@ -102,15 +106,25 @@ export default async function ClientDetailPage({
         {client.work_status && <span>Status: {client.work_status}</span>}
       </div>
 
+      {projects.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">Projects</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {projects.map((p) => <ProjectCard key={p.id} project={p} money={projectMoney[p.id]} />)}
+          </div>
+        </section>
+      )}
+
       {/* One place for everything: add entries here, then edit / delete any row from its ⋮ menu in the ledger. */}
       <div className="flex flex-wrap items-center gap-2">
         <AddClientWorkDialog clientId={id} projects={projects} />
         <AddClientPaymentDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={billOptions} />
+        <AddClientDiscountDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={billOptions} />
         <AddRefundDialog kind="client" id={id} bills={billOptions} />
       </div>
 
       <div className="space-y-4">
-        <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} bills={ledgerBills} billOptions={billOptions} />
+        <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={ledgerBills} billOptions={billOptions} />
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
           <DetailSheets estimates={sheets} quotations={quotes} converted={converted} />
           <ClientBills bills={bills} />

@@ -1,5 +1,6 @@
 "use server";
 
+import { soleProject } from "@/lib/project-status";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -307,12 +308,14 @@ async function linkedPaid(supabase: Awaited<ReturnType<typeof createClient>>, cl
     const full = await supabase
       .from("client_payments")
       .select("client_id, client_work_id, estimate_id, amount, is_refund")
+      .gt("amount", 0) // amount 0 = only a discount
       .in("client_id", clientIds)
       .or("client_work_id.not.is.null,estimate_id.not.is.null");
     const res = full.error
       ? await supabase
           .from("client_payments")
           .select("client_id, client_work_id, amount, is_refund")
+          .gt("amount", 0)
           .in("client_id", clientIds)
           .not("client_work_id", "is", null)
       : full;
@@ -643,6 +646,8 @@ export async function updateEstimate(
         .from("client_work")
         .update({
           client_id: h.clientId,
+          // Another client's project does not fit any more.
+          ...(est.client_id !== h.clientId ? { project_id: null } : {}),
           amount: t.total,
           work_date: h.date || undefined,
           description: `Estimate / Detail Sheet ${no}`,
@@ -765,13 +770,18 @@ export async function convertToDetailSheet(id: string): Promise<ActionResult> {
   const { data: est, error } = await supabase.from("estimates").select("*").eq("id", id).maybeSingle();
   if (error || !est) return { ok: false, error: "Estimate not found." };
   if (est.confirmed_at) return { ok: false, error: "A Detail Sheet already exists for this Estimate." };
-  const [fy, actor] = await Promise.all([activeFy(supabase), currentUserEmail(supabase)]);
+  const [fy, actor, { data: projects }] = await Promise.all([
+    activeFy(supabase),
+    currentUserEmail(supabase),
+    supabase.from("projects").select("id, status").eq("client_id", est.client_id),
+  ]);
   try {
     const { data } = await insertWithActor(
       supabase,
       "client_work",
       {
         client_id: est.client_id,
+        project_id: soleProject(projects ?? []) || null,
         financial_year_id: fy?.id ?? null,
         description: `Estimate / Detail Sheet ${est.no}`,
         amount: Number(est.total) || 0,

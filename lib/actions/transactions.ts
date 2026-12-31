@@ -14,6 +14,7 @@ export type TransactionRow = {
   amount: number;
   direction: "in" | "out" | "neutral";
   date: string;
+  createdAt: string;
   addedBy: string | null;
   isRefund: boolean;
   mode: string | null;
@@ -48,6 +49,8 @@ export async function listTransactions(
   let query = supabase
     .from("all_transactions")
     .select("*")
+    // A client payment of 0 is only a discount: it is in the ledger, but no money moved.
+    .or("amount.gt.0,kind.neq.client_payment")
     .order("txn_date", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -100,6 +103,7 @@ export async function listTransactions(
       amount: Number(t.amount),
       direction,
       date: t.txn_date,
+      createdAt: t.created_at,
       addedBy: t.created_by ?? null,
       isRefund,
       mode: t.payment_mode ?? null,

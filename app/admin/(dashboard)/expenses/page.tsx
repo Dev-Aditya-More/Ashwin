@@ -3,6 +3,7 @@ import { listClients } from "@/lib/actions/clients";
 import { getMoneySheet } from "@/lib/actions/expenses";
 import { listLabourers } from "@/lib/actions/labour";
 import { listVendors } from "@/lib/actions/vendors";
+import { listProjects } from "@/lib/actions/projects";
 import { thisMonthIST } from "@/lib/today";
 
 const pick = (list: { id: string; name: string; balance: number }[]) =>
@@ -11,7 +12,7 @@ const pick = (list: { id: string; name: string; balance: number }[]) =>
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const { month: asked } = await searchParams;
   const month = typeof asked === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : thisMonthIST();
-  const [sheet, clients, labourers, vendors] = await Promise.all([getMoneySheet(month), listClients(), listLabourers(), listVendors()]);
+  const [sheet, clients, labourers, vendors, projects] = await Promise.all([getMoneySheet(month), listClients(), listLabourers(), listVendors(), listProjects()]);
 
   return (
     <div className="space-y-4">
@@ -25,8 +26,8 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           <code className="font-mono text-xs">supabase/migrations/0022_expenses.sql</code>, then refresh this page.
         </p>
       )}
-      <EntryForm clients={pick(clients)} labourers={pick(labourers)} vendors={pick(vendors)} month={month} />
-      <MonthSheet month={month} sheet={sheet} />
+      <EntryForm clients={pick(clients)} labourers={pick(labourers)} vendors={pick(vendors)} projects={projects} month={month} />
+      <MonthSheet month={month} sheet={sheet} projects={projects} />
     </div>
   );
 }

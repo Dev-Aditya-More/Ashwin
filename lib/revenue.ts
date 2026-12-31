@@ -25,7 +25,7 @@ export async function loadCashFlows(
   range?: { from: string; to: string }
 ): Promise<CashFlows> {
   const sel = "amount, payment_date, note, payment_mode, is_refund";
-  let c = supabase.from("client_payments").select(`client_id, ${sel}, clients(name)`);
+  let c = supabase.from("client_payments").select(`client_id, ${sel}, clients(name)`).gt("amount", 0); // amount 0 = only a discount
   let l = supabase.from("labour_payments").select(`labourer_id, ${sel}, labourers(name)`);
   let v = supabase.from("vendor_payments").select(`vendor_id, ${sel}, vendors(name)`);
   if (range) {
@@ -55,4 +55,33 @@ export async function loadCashFlows(
     labour: map(lr.data, "labourer_id", "labourers", "Payment made"),
     vendor: map(vr.data, "vendor_id", "vendors", "Payment made"),
   };
+}
+
+/**
+ * Other expenses (petrol, tea, rent …) as money paid out; `entity` is the expense type in small letters, so
+ * "Petrol" and "petrol" are one group. Empty while the expenses table does not exist yet (migration 0022).
+ */
+export async function loadExpenseFlows(supabase: SupabaseClient, range?: { from: string; to: string }): Promise<FlowRow[]> {
+  const out: FlowRow[] = [];
+  // In pages: Supabase returns at most 1000 rows per request.
+  for (let at = 0; ; at += 1000) {
+    let q = supabase.from("expenses").select("amount, expense_date, category, payment_mode, note");
+    if (range) q = q.gte("expense_date", range.from).lte("expense_date", range.to);
+    const { data, error } = await q.order("id").range(at, at + 999);
+    if (error) {
+      if (["42P01", "PGRST205"].includes(error.code)) return [];
+      throw error;
+    }
+    for (const e of data) {
+      const name = String(e.category).trim();
+      out.push({
+        date: e.expense_date,
+        amount: Number(e.amount),
+        entity: name.toLowerCase(),
+        name,
+        description: [e.payment_mode, e.note].filter(Boolean).join(" · ") || name,
+      });
+    }
+    if (data.length < 1000) return out;
+  }
 }

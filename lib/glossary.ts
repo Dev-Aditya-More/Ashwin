@@ -40,6 +40,11 @@ export const GLOSSARY = {
     body:
       "All payments you made to workers in this financial year (1 April to 31 March). Money workers returned is subtracted.",
   },
+  otherExpenses: {
+    title: "Other Expenses",
+    body:
+      "Daily spending in this financial year (1 April to 31 March) that is not paid to a vendor or worker: petrol, tea, rent, tools and so on.",
+  },
   activeAccounts: {
     title: "Active Accounts",
     body: "How many clients, workers and vendors are saved in the app.",
@@ -126,10 +131,14 @@ export const GLOSSARY = {
     title: "Vendor",
     body: "Payments made to vendors in that period.",
   },
+  expensesFlow: {
+    title: "Expenses",
+    body: "Other daily spending in that period, such as petrol, tea and rent. Payments to workers and vendors are in their own columns.",
+  },
   net: {
     title: "Net",
     body:
-      "Revenue − Labour − Vendor: money in minus money out. Green means more came in than went out; red means more went out.",
+      "Revenue − Labour − Vendor − Expenses: money in minus money out. Green means more came in than went out; red means more went out.",
   },
 
   // ---- Ledgers ----
