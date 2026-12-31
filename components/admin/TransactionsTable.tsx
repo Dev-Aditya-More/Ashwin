@@ -1,6 +1,7 @@
 "use client";
 
-import { formatDate, formatMoney, shortName } from "@/lib/format";
+import { EntryDate } from "@/components/admin/EntryDate";
+import { formatMoney, shortName } from "@/lib/format";
 import type { TransactionRow } from "@/lib/actions/transactions";
 import { ClientName } from "@/components/admin/docs/shared";
 import { DataTable, type Column } from "@/components/admin/DataTable";
@@ -25,7 +26,7 @@ const typeOf = (t: TransactionRow) => (t.isRefund ? "Refund" : KIND_LABEL[t.kind
 const muted = "text-[var(--text-muted)]";
 
 const COLUMNS: Column<TransactionRow>[] = [
-  { id: "date", header: "Date", value: (t) => t.date, cell: (t) => formatDate(t.date), filter: "date", className: `${muted} whitespace-nowrap` },
+  { id: "date", header: "Date", value: (t) => t.date, cell: (t) => <EntryDate date={t.date} at={t.createdAt} />, filter: "date", className: `${muted} whitespace-nowrap` },
   {
     id: "category",
     header: "Category",

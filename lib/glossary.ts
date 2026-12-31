@@ -28,7 +28,7 @@ export const GLOSSARY = {
   totalFyReceived: {
     title: "Total FY Received",
     body:
-      "All payments actually received from clients in this financial year (FY = 1 April to 31 March). Refunds given back are subtracted. This is money received, not the value of work billed.",
+      "All payments actually received from clients in this financial year (FY = 1 April to 31 March), plus any other income. Refunds given back are subtracted. This is money received, not the value of work billed.",
   },
   totalVendorPaid: {
     title: "Total Vendor Paid",
@@ -121,7 +121,7 @@ export const GLOSSARY = {
   revenue: {
     title: "Revenue",
     body:
-      "Payments received from clients in that period (refunds subtracted). It is money that came in, not the value of work done.",
+      "Payments received from clients in that period (refunds subtracted), plus any other income. It is money that came in, not the value of work done.",
   },
   labourFlow: {
     title: "Labour",

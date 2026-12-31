@@ -1,52 +1,50 @@
 "use client";
 
-import { todayIST } from "@/lib/today";
-
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Download, HardHat, IndianRupee, Loader2, Pencil, TriangleAlert, Truck, Users } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronDown, Download, Loader2, Plus, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { addClientPayment, addClientWork, createClientRecord } from "@/lib/actions/clients";
 import { addLabourPayment, addLabourWork, createLabourerRecord } from "@/lib/actions/labour";
 import { addVendorBill, addVendorPayment, createVendorRecord } from "@/lib/actions/vendors";
 import { getPayAgainstOptions } from "@/lib/actions/pay-against";
 import { AddableSelect, BillOptions } from "@/components/admin/dialogs/shared";
-import { addExpense } from "@/lib/actions/expenses";
+import { addExpense, addOtherIncome } from "@/lib/actions/expenses";
 import { quickAddProject } from "@/lib/actions/projects";
-import { EXPENSE_TYPES } from "@/lib/money-sheet";
+import { EXPENSE_TYPES, INCOME_TYPES } from "@/lib/money-sheet";
 import { soleProject } from "@/lib/project-status";
 import type { BillOption } from "@/lib/pay-against";
+import { paymentDiscount } from "@/lib/payment-discount";
 import { ScanBillButton } from "@/components/admin/ScanBillButton";
 import type { ScannedBill } from "@/lib/scan-bill";
-import { FormDialog } from "@/components/admin/FormDialog";
-import { renameParty, updateClientGstin } from "@/lib/actions/month-view";
 import { GSTIN_RE } from "@/lib/doc-calc";
 import { endOfCurrentMonth } from "@/lib/date-limits";
 import { formatMoney } from "@/lib/format";
+import { todayIST } from "@/lib/today";
 
-type PartyType = "Client" | "Labour" | "Vendor";
-/** An expense (petrol, tea, rent …) belongs to no party. */
-type EntryType = PartyType | "Expense";
-type Kind = "due" | "received" | "against_bill" | "paid" | "refund";
-export type QuickParty = { id: string; name: string; gstin?: string | null };
-export type QuickProject = { id: string; name: string; client_id: string | null; client_name?: string | null; status: string };
+type Flow = "income" | "expense";
+/** Who the money is from or for. "Other" belongs to no ledger: scrap sale, petrol, tea, rent … */
+type Who = "Client" | "Vendor" | "Labour" | "Other";
+export type QuickParty = { id: string; name: string; balance?: number };
+export type QuickProject = { id: string; name: string; client_id: string | null; status: string };
 
-const NO_PARTIES: QuickParty[] = [];
-
-const ENTRY_TYPES: { value: EntryType; label: string; hint: string; icon: typeof Users }[] = [
-  { value: "Client", label: "Client", hint: "Work done or money received", icon: Users },
-  { value: "Labour", label: "Labour", hint: "Work done or wages paid", icon: HardHat },
-  { value: "Vendor", label: "Vendor", hint: "Material bill or payment", icon: Truck },
-  { value: "Expense", label: "Expense", hint: "Petrol, tea, rent and more", icon: IndianRupee },
-];
+type FormProps = {
+  clients: QuickParty[];
+  labourers: QuickParty[];
+  vendors: QuickParty[];
+  projects: QuickProject[];
+  /** On a project's page: everything added goes to this project. */
+  project?: QuickProject;
+};
 
 const MODES = ["Cash", "PhonePe", "GPay", "NEFT", "RTGS", "Cheque", "Other"];
-const selectCls = "h-9 w-full rounded-md border border-[var(--border)] bg-background px-2 text-sm";
-const today = () => todayIST();
+const selectCls = "h-10 w-full rounded-md border border-[var(--border)] bg-background px-2 text-sm sm:h-9";
 const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2);
+const norm = (t: string) => t.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** The vendor whose name shares the most words with the scanned supplier name (null when none is close). */
 function matchVendor(vendors: QuickParty[], scanned: string) {
@@ -63,479 +61,475 @@ function matchVendor(vendors: QuickParty[], scanned: string) {
   return best;
 }
 
-const KINDS: Record<EntryType, { value: Kind; label: string }[]> = {
-  Client: [
-    { value: "due", label: "Due / payable added" },
-    { value: "received", label: "Payment received (client)" },
-    { value: "against_bill", label: "Payment against estimate / bill" },
-    { value: "refund", label: "Refund / Refund Issued" },
-  ],
-  Labour: [
-    { value: "due", label: "Due / payable added" },
-    { value: "paid", label: "Payment paid (labour/vendor)" },
-    { value: "refund", label: "Refund / Refund Issued" },
-  ],
-  Vendor: [
-    { value: "due", label: "Due / payable added" },
-    { value: "paid", label: "Payment paid (labour/vendor)" },
-    { value: "refund", label: "Refund / Refund Issued" },
-  ],
-  Expense: [],
-};
+/** A row of small buttons where one is chosen; quicker to tap than a dropdown. */
+function Chips<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T | ""; onChange: (v: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`min-h-9 rounded-full border px-3.5 text-sm transition-colors sm:min-h-8 sm:text-xs ${value === o.value ? "border-[var(--brand-2)] bg-[var(--brand-2)] font-medium text-white" : "border-[var(--border)] bg-white hover:bg-[var(--bg-2)]"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+const same = (list: string[]) => list.map((v) => ({ value: v, label: v }));
 
-/**
- * Dashboard "Quick Add Transaction": one form for dues, payments and refunds of any party type, and for other
- * expenses. On a project's page `project` is given: everything added there goes to that project.
- */
-export function QuickAddTransaction({
-  clients,
-  labourers,
-  vendors,
-  projects,
-  project,
-}: {
-  clients: QuickParty[];
-  labourers: QuickParty[];
-  vendors: QuickParty[];
-  projects: QuickProject[];
-  project?: QuickProject;
-}) {
-  const homeClient = (project && clients.find((c) => c.id === project.client_id)) || undefined;
-  const [type, setType] = useState<EntryType>("Client");
-  // Party is typed (with saved names suggested); a name that isn't saved yet is added as a new party on save.
-  const [partyName, setPartyName] = useState(homeClient?.name ?? "");
-  const [customParty, setCustomParty] = useState(false);
-  /** Parties added from this form, so a retried save reuses them instead of adding the same name twice. */
-  const created = useRef(new Map<string, string>());
+/** Type a few letters and tap the name. A name that is not saved yet is added on save. */
+function PartyPicker({ who, parties, name, onChange }: { who: Exclude<Who, "Other">; parties: QuickParty[]; name: string; onChange: (name: string) => void }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const chosen = parties.find((p) => norm(p.name) === norm(name));
+  const shown = (chosen ? parties : parties.filter((p) => norm(p.name).includes(norm(name)))).slice(0, 40);
+  const pick = (value: string) => {
+    onChange(value);
+    setOpen(false);
+  };
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        aria-label={`${who} name`}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        autoComplete="off"
+        className="h-10 pr-9 sm:h-9"
+        placeholder={`${who} name`}
+        value={name}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && open && name.trim() && shown.length) {
+            e.preventDefault();
+            pick(shown[0].name);
+          } else if (e.key === "Escape" && open) {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+      />
+      {name && (
+        <button type="button" aria-label="Clear name" className="absolute right-0 top-0 flex h-10 w-9 items-center justify-center text-[var(--text-muted)] sm:h-9" onClick={() => onChange("")}>
+          <X className="size-4" />
+        </button>
+      )}
+      {open && (shown.length > 0 || name.trim()) && (
+        // preventDefault keeps the box focused, so the tap lands before the list closes.
+        <ul
+          id={`${id}-list`}
+          role="listbox"
+          onMouseDown={(e) => e.preventDefault()}
+          className="mt-1 max-h-52 overflow-y-auto rounded-lg border border-[var(--border)] bg-white py-1 shadow-lg sm:absolute sm:inset-x-0 sm:top-full sm:z-30"
+        >
+          {shown.map((p) => (
+            <li key={p.id} role="option" aria-selected={p.id === chosen?.id}>
+              <button type="button" tabIndex={-1} onClick={() => pick(p.name)} className="flex min-h-10 w-full items-center justify-between gap-3 px-3 text-left text-sm hover:bg-[var(--bg-2)] sm:min-h-8">
+                <span className="truncate">{p.name}</span>
+                {!!p.balance && <span className="shrink-0 text-xs text-[var(--text-muted)]">{formatMoney(Math.abs(p.balance))} {p.balance > 0 ? "due" : "advance"}</span>}
+              </button>
+            </li>
+          ))}
+          {name.trim() && !chosen && (
+            <li role="option" aria-selected={false}>
+              <button type="button" tabIndex={-1} onClick={() => pick(name.trim())} className="flex min-h-10 w-full items-center gap-1.5 px-3 text-left text-sm font-medium text-emerald-700 hover:bg-[var(--bg-2)] sm:min-h-8">
+                <Plus className="size-4 shrink-0" /> <span className="truncate">Add &quot;{name.trim()}&quot;</span>
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Income or expense, how much, and who. Everything else has a sensible default or sits under "More". */
+function EntryForm({ clients, labourers, vendors, projects, project, start = "income", autoFocus, onSaved }: FormProps & { start?: Flow; autoFocus?: boolean; onSaved?: () => void }) {
+  const homeClient = (project && clients.find((c) => c.id === project.client_id)?.name) ?? "";
+  const [flow, setFlow] = useState<Flow>(start);
+  const [who, setWho] = useState<Who>(start === "income" ? "Client" : "Vendor");
+  const [name, setName] = useState(start === "income" ? homeClient : "");
   const [amount, setAmount] = useState("");
-  const [kind, setKind] = useState<Kind>("due");
-  const [date, setDate] = useState(today());
+  const [later, setLater] = useState(false);
+  const [category, setCategory] = useState("");
+  const [date, setDate] = useState(todayIST);
   const [mode, setMode] = useState("Cash");
   const [note, setNote] = useState("");
-  const [gstin, setGstin] = useState("");
-  const [billNo, setBillNo] = useState("");
-  const [taxable, setTaxable] = useState("");
-  const [gstAmt, setGstAmt] = useState("");
-  const [category, setCategory] = useState("");
+  const [more, setMore] = useState(false);
+  const [bill, setBill] = useState({ no: "", gstin: "", taxable: "", gst: "" });
   /** The project picked by hand, for the party it was picked for; until then a client's only project is used. */
   const [picked, setPicked] = useState<{ scope: string; id: string } | null>(null);
-  /** Changes after each save, which empties the project picker. */
+  /** Changes after each save, which empties the project picker and reloads the bills. */
   const [round, setRound] = useState(0);
   const [scanNotes, setScanNotes] = useState<string[]>([]);
-  const [pending, startTransition] = useTransition();
-
-  const isExpense = type === "Expense";
-  const parties = type === "Client" ? clients : type === "Labour" ? labourers : type === "Vendor" ? vendors : NO_PARTIES;
-  const norm = (t: string) => t.trim().replace(/\s+/g, " ").toLowerCase();
-  const party = useMemo(() => parties.find((p) => norm(p.name) === norm(partyName)), [parties, partyName]);
-  const partyId = party?.id ?? "";
-  // A project's page only takes entries that can belong to a project: labour and vendor payments cannot, their
-  // work and bills already carry the cost.
-  const kinds = KINDS[type].filter((k) => !project || type === "Client" || k.value === "due");
-  const hasProject = type === "Client" || isExpense || kind === "due";
-  const projectChoices = projects.filter((p) => type !== "Client" || !p.client_id || p.client_id === partyId);
-  const scope = `${type}:${partyId}:${round}`;
-  const autoProject = type === "Client" && partyId ? soleProject(projects.filter((p) => p.client_id === partyId)) : "";
-  const projectId = !hasProject ? "" : project ? project.id : picked?.scope === scope ? picked.id : autoProject;
-  /** The chosen party's estimates / bills, tagged with the party they belong to. */
   const [options, setOptions] = useState<{ party: string; list: BillOption[] }>({ party: "", list: [] });
   const [against, setAgainst] = useState("");
-  const canLink = kind !== "due" && type !== "Labour" && !isExpense && !!partyId;
+  const [pending, startTransition] = useTransition();
+  /** Parties added from this form, so a retried save reuses them instead of adding the same name twice. */
+  const created = useRef(new Map<string, string>());
+
+  const isOther = who === "Other";
+  const parties = who === "Client" ? clients : who === "Vendor" ? vendors : who === "Labour" ? labourers : [];
+  const party = parties.find((p) => norm(p.name) === norm(name));
+  const partyId = party?.id ?? "";
+  // A project's cost is the labour work and the vendor bill, not the payment for it, so only those are added there.
+  const costOnly = !!project && (who === "Vendor" || who === "Labour");
+  /** Saved as work or a bill, with no money moved yet. */
+  const due = !isOther && (later || costOnly);
+  const vendorBill = who === "Vendor" && due;
+  const hasProject = who === "Client" || (isOther && flow === "expense") || due;
+  const scope = `${who}:${partyId}:${round}`;
+  const autoProject = who === "Client" && partyId ? soleProject(projects.filter((p) => p.client_id === partyId)) : "";
+  const projectId = !hasProject ? "" : project ? project.id : picked?.scope === scope ? picked.id : autoProject;
+  const projectName = project ? "" : projects.find((p) => p.id === projectId)?.name;
+
+  const canLink = !due && (who === "Client" || who === "Vendor") && !!partyId;
   const linkable = canLink && options.party === partyId ? options.list : [];
-  const loadingOptions = canLink && options.party !== partyId;
   const chosen = linkable.some((o) => o.id === against) ? against : "";
   useEffect(() => {
     if (!canLink) return;
     let live = true;
-    getPayAgainstOptions(type as "Client" | "Vendor", partyId)
+    getPayAgainstOptions(who as "Client" | "Vendor", partyId)
       .then((list) => live && setOptions({ party: partyId, list }))
-      .catch(() => {
-        if (!live) return;
-        setOptions({ party: partyId, list: [] });
-        toast.error("Could not load estimates or bills for this party.");
-      });
+      .catch(() => live && toast.error("Could not load this account's bills. You can still save the payment."));
     return () => {
       live = false;
     };
-  }, [canLink, type, partyId, round]);
-  const isNewParty = !party && partyName.trim() !== "";
-  /** A vendor bill carries the supplier's GST details; every other kind of entry doesn't. */
-  const vendorBill = type === "Vendor" && kind === "due";
+  }, [canLink, who, partyId, round]);
 
-  /** Scan Bill reads a supplier's purchase bill, so it always lands as a Vendor "Due / payable added". */
+  const amt = Number(amount) || 0;
+  const balance = party?.balance ?? 0;
+  const left = !due && amt > 0 ? Math.round((balance - amt) * 100) / 100 : 0;
+  const discount = who === "Client" && left > 0 ? paymentDiscount(balance, amt) : 0;
+
+  function changeWho(next: Who) {
+    if (next === who) return;
+    setWho(next);
+    setName(next === "Client" ? homeClient : "");
+    setCategory("");
+    setAgainst("");
+    setScanNotes([]);
+  }
+  function changeFlow(next: Flow) {
+    if (next === flow) return;
+    setFlow(next);
+    setLater(false);
+    setWho(next === "income" ? "Client" : "Vendor");
+    setName(next === "income" ? homeClient : "");
+    setCategory("");
+    setAgainst("");
+    setScanNotes([]);
+  }
+
+  /** Scan Bill reads a supplier's purchase bill, so it always lands as a vendor bill to pay. */
   function applyScan(b: ScannedBill, notes: string[]) {
     const out = [...notes];
-    setType("Vendor");
-    setKind("due");
+    setLater(true);
+    setMore(true);
     setAgainst("");
-    setGstin(b.vendorGstin);
-    setBillNo(b.billNo);
-    setTaxable(b.taxable != null ? String(b.taxable) : "");
-    setGstAmt(b.gst != null ? String(b.gst) : "");
+    setBill({ no: b.billNo, gstin: b.vendorGstin, taxable: b.taxable != null ? String(b.taxable) : "", gst: b.gst != null ? String(b.gst) : "" });
     if (b.total != null) setAmount(String(b.total));
     if (b.billDate) setDate(b.billDate);
     setNote(b.description);
     const v = b.vendorName ? matchVendor(vendors, b.vendorName) : null;
-    setPartyName(v?.name ?? b.vendorName ?? "");
-    setCustomParty(!v);
+    setName(v?.name ?? b.vendorName ?? "");
     if (v) out.unshift(`Vendor matched: ${v.name}. You can change the name if it's wrong.`);
-    else if (b.vendorName) out.unshift(`"${b.vendorName}" isn't a saved vendor yet. It will be added as a new vendor when you save (edit the name first if needed).`);
-    else out.unshift("Please type or choose the vendor.");
-    out.unshift("Bill scanned. Please check the filled-in details before saving.");
+    else if (!b.vendorName) out.unshift("Please type or choose the vendor.");
+    out.unshift("Bill scanned. Please check the details before saving.");
     setScanNotes(out);
-  }
-
-  function changeType(t: EntryType) {
-    if (t === type) return;
-    setType(t);
-    setPartyName(t === "Client" ? homeClient?.name ?? "" : "");
-    setCustomParty(false);
-    setAgainst("");
-    setGstin("");
-    setScanNotes([]);
-    if (project || !KINDS[t].some((k) => k.value === kind)) setKind("due");
-  }
-
-  function changeParty(name: string) {
-    setPartyName(name);
-    setAgainst("");
-    const match = parties.find((p) => norm(p.name) === norm(name));
-    if (match) setCustomParty(false);
-    if (type === "Client" && match) setGstin(match.gstin ?? "");
   }
 
   /** The chosen party's id, adding the party first when the typed name isn't saved yet. */
   async function ensureParty(): Promise<string> {
     if (partyId) return partyId;
-    const key = `${type}:${norm(partyName)}`;
+    const key = `${who}:${norm(name)}`;
     const known = created.current.get(key);
     if (known) return known;
     const fd = new FormData();
-    fd.set("name", partyName.trim().replace(/\s+/g, " "));
-    if (type === "Client" && gstin.trim()) fd.set("gstin", gstin.trim().toUpperCase());
-    const res = type === "Client" ? await createClientRecord(fd) : type === "Labour" ? await createLabourerRecord(fd) : await createVendorRecord(fd);
-    if (res.id) created.current.set(key, res.id);
+    fd.set("name", name.trim().replace(/\s+/g, " "));
+    const res = who === "Client" ? await createClientRecord(fd) : who === "Labour" ? await createLabourerRecord(fd) : await createVendorRecord(fd);
+    if (res.id) {
+      created.current.set(key, res.id);
+      toast.success(`Added new ${who.toLowerCase()}: ${name.trim()}`);
+    }
     return res.id ?? "";
   }
 
-  async function send(confirm: boolean, partyId: string) {
+  async function send(confirm: boolean, id: string) {
     const fd = new FormData();
     fd.set("amount", amount);
     fd.set("note", note.trim());
     if (confirm) fd.set("confirm", "1");
     if (projectId) fd.set("project_id", projectId);
-
-    if (isExpense) {
-      fd.set("category", category);
-      fd.set("payment_date", date);
-      fd.set("payment_mode", mode);
-      return addExpense(fd);
-    }
-
-    if (kind === "due") {
-      const desc = note.trim() || "Due added";
-      fd.set("description", desc);
+    if (due) {
+      fd.set("description", note.trim() || (who === "Client" ? "Work billed" : who === "Labour" ? "Work done" : "Material bill"));
       fd.set("bill_date", date);
       fd.set("work_date", date);
-      if (vendorBill) {
-        fd.set("bill_no", billNo.trim());
-        fd.set("vendor_gstin", gstin.trim().toUpperCase());
-        fd.set("taxable_amount", taxable);
-        fd.set("gst_amount", gstAmt);
-      }
-      if (type === "Labour") {
+      if (who === "Client") return addClientWork(id, fd);
+      if (who === "Labour") {
         fd.set("quantity", "1");
         fd.set("rate", amount);
+        return addLabourWork(id, fd);
       }
-      return type === "Client"
-        ? addClientWork(partyId, fd)
-        : type === "Labour"
-        ? addLabourWork(partyId, fd)
-        : addVendorBill(partyId, fd);
+      fd.set("bill_no", bill.no.trim());
+      fd.set("vendor_gstin", bill.gstin.trim().toUpperCase());
+      fd.set("taxable_amount", bill.taxable);
+      fd.set("gst_amount", bill.gst);
+      return addVendorBill(id, fd);
     }
     fd.set("payment_date", date);
     fd.set("payment_mode", mode);
-    if (kind === "refund") fd.set("is_refund", "1");
+    if (isOther) {
+      fd.set("category", category);
+      return flow === "income" ? addOtherIncome(fd) : addExpense(fd);
+    }
     if (chosen) fd.set("against", chosen);
-    return type === "Client"
-      ? addClientPayment(partyId, fd)
-      : type === "Labour"
-      ? addLabourPayment(partyId, fd)
-      : addVendorPayment(partyId, fd);
+    return who === "Client" ? addClientPayment(id, fd) : who === "Labour" ? addLabourPayment(id, fd) : addVendorPayment(id, fd);
   }
 
-  function save() {
-    const amt = Number(amount);
-    if (isExpense ? !category.trim() || !(amt > 0) : !partyName.trim() || !(amt > 0)) {
-      toast.error(isExpense ? "Choose what the expense was for and enter an amount greater than zero." : "Enter a party name and an amount greater than zero.");
-      return;
-    }
-    if (!isExpense && kind === "against_bill" && !chosen) {
-      toast.error("Choose an estimate or bill for this payment.");
-      return;
-    }
-    const g = gstin.trim().toUpperCase();
-    if ((type === "Client" || vendorBill) && g && !GSTIN_RE.test(g)) {
-      toast.error("GSTIN must contain exactly 15 letters/numbers.");
-      return;
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!(amt > 0)) return void toast.error("Enter an amount greater than zero.");
+    if (isOther && !category.trim()) return void toast.error(flow === "income" ? "Choose where the money came from." : "Choose what the expense was for.");
+    if (!isOther && !name.trim()) return void toast.error(`Choose a ${who.toLowerCase()}.`);
+    if (vendorBill && bill.gstin.trim() && !GSTIN_RE.test(bill.gstin.trim().toUpperCase())) {
+      setMore(true);
+      return void toast.error("GSTIN must contain exactly 15 letters/numbers.");
     }
     startTransition(async () => {
-      const id = isExpense ? "" : await ensureParty();
-      if (!isExpense && !id) {
-        toast.error(`Couldn't add "${partyName.trim()}" as a new ${type.toLowerCase()}. Please try again.`);
-        return;
-      }
-      if (isNewParty) toast.success(`Added new ${type.toLowerCase()}: ${partyName.trim()}`);
-      let res = await send(false, id);
-      if (res && "warning" in res && res.warning) {
-        if (!window.confirm(`${res.warning}\n\nAdd anyway?`)) return;
-        res = await send(true, id);
+      try {
+        const id = isOther ? "" : await ensureParty();
+        if (!isOther && !id) return void toast.error(`Couldn't add "${name.trim()}". Please try again.`);
+        let res = await send(false, id);
         if (res && "warning" in res && res.warning) {
-          toast.error(res.warning);
-          return;
+          if (!window.confirm(res.warning)) return;
+          res = await send(true, id);
+          if (res && "warning" in res && res.warning) return void toast.error(res.warning);
         }
+        if (res && "error" in res && res.error) return void toast.error(res.error);
+        const given = res && "discountAmount" in res ? Number(res.discountAmount) || 0 : 0;
+        toast.success(`${formatMoney(amt)} saved.${given > 0 ? ` The last ${formatMoney(given)} was saved as discount.` : ""}`);
+        setAmount("");
+        setNote("");
+        setCategory("");
+        setName(who === "Client" ? homeClient : "");
+        setAgainst("");
+        setLater(false);
+        setMore(false);
+        setBill({ no: "", gstin: "", taxable: "", gst: "" });
+        setScanNotes([]);
+        setRound((n) => n + 1);
+        onSaved?.();
+      } catch {
+        toast.error("Could not save. Please check your connection and try again.");
       }
-      if (res && "error" in res && res.error) {
-        toast.error(res.error);
-        return;
-      }
-      if (type === "Client" && g && !isNewParty && g !== (party?.gstin ?? "")) await updateClientGstin(id, g);
-      const discount = res && "discountAmount" in res ? Number(res.discountAmount) || 0 : 0;
-      toast.success(discount > 0
-        ? `Payment saved. The last ${formatMoney(discount)} was saved as discount, so this account is settled.`
-        : isExpense
-        ? `${formatMoney(amt)} expense saved.`
-        : "Transaction saved. Please verify the party balance.");
-      setCategory("");
-      setRound((n) => n + 1);
-      setAmount("");
-      setNote("");
-      setPartyName(type === "Client" ? homeClient?.name ?? "" : "");
-      setCustomParty(false);
-      setAgainst("");
-      setGstin("");
-      setBillNo("");
-      setTaxable("");
-      setGstAmt("");
-      setScanNotes([]);
     });
   }
 
+  const income = flow === "income";
+  const whoOptions: { value: Who; label: string }[] = income
+    ? [{ value: "Client", label: "Client" }, ...(project ? [] : [{ value: "Other" as const, label: "Other" }])]
+    : [{ value: "Vendor", label: "Vendor" }, { value: "Labour", label: "Labour" }, { value: "Other", label: "Other" }];
+
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
-      <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-2)] flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold text-sm">{project ? `Add to ${project.name}` : "Quick Add Transaction"}</p>
-        {!project && <Button asChild variant="outline" size="sm">
-          <Link href="/admin/transactions/export" prefetch={false}>
-            <Download className="size-4" /> Export Transactions CSV
-          </Link>
-        </Button>}
-      </div>
-      <div className="p-4 space-y-4">
-        <div role="radiogroup" aria-label="What do you want to add?" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          {ENTRY_TYPES.map((t) => (
+    <form onSubmit={save} className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div role="radiogroup" aria-label="Income or expense" className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--bg-2)] p-1 sm:w-72">
+          {(["income", "expense"] as const).map((f) => (
             <button
-              key={t.value}
+              key={f}
               type="button"
               role="radio"
-              aria-checked={type === t.value}
+              aria-checked={flow === f}
               disabled={pending}
-              onClick={() => changeType(t.value)}
-              className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors ${type === t.value ? "border-[var(--brand-2)] bg-[var(--brand-2)]/5 ring-1 ring-[var(--brand-2)]" : "border-[var(--border)] hover:bg-[var(--bg-2)]"}`}
+              onClick={() => changeFlow(f)}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-md text-sm font-medium transition-colors sm:min-h-8 ${flow === f ? (f === "income" ? "bg-emerald-600 text-white" : "bg-rose-600 text-white") : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"}`}
             >
-              <t.icon className="size-4 shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium">{t.label}</span>
-                <span className="block text-xs text-[var(--text-muted)]">{t.hint}</span>
-              </span>
+              {f === "income" ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}
+              {f === "income" ? "Income" : "Expense"}
             </button>
           ))}
         </div>
-        {!isExpense && <ScanBillButton onScanned={applyScan} />}
-        {isExpense && (
+        {whoOptions.length > 1 && <Chips label={income ? "Received from" : "Paid to"} options={whoOptions} value={who} onChange={changeWho} />}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_10rem]">
+        <div className="relative self-start">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-2xl font-semibold text-[var(--text-muted)] sm:text-sm">₹</span>
+          <Input
+            aria-label="Amount in rupees"
+            autoFocus={autoFocus}
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            step="0.01"
+            placeholder="0"
+            className={`h-14 pl-9 text-3xl font-semibold sm:h-9 sm:pl-7 sm:text-sm md:text-sm ${income ? "text-emerald-700" : "text-rose-700"}`}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </div>
+        {isOther ? (
           <div className="space-y-2">
-            <Label htmlFor="quick-expense">What was it for?</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {EXPENSE_TYPES.filter((t) => t !== "Other").map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  aria-pressed={category === t}
-                  onClick={() => setCategory(t)}
-                  className={`rounded-full border px-3 py-1 text-xs ${category === t ? "border-[var(--brand-2)] bg-[var(--brand-2)] text-white" : "border-[var(--border)] hover:bg-[var(--bg-2)]"}`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <Input id="quick-expense" className="sm:max-w-sm" placeholder="Pick one above or type your own" value={category} onChange={(e) => setCategory(e.target.value)} />
+            <Input aria-label={income ? "Where the money came from" : "What it was for"} className="h-10 sm:h-9" placeholder={income ? "Where it came from" : "What it was for"} value={category} onChange={(e) => setCategory(e.target.value)} />
+            <Chips label="Common types" options={same((income ? INCOME_TYPES : EXPENSE_TYPES).filter((t) => t !== "Other"))} value={category} onChange={setCategory} />
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <PartyPicker key={who} who={who} parties={parties} name={name} onChange={(n) => { setName(n); setAgainst(""); }} />
+            {party && balance !== 0 && (
+              <p className="text-xs text-[var(--text-muted)]">
+                {balance > 0 ? `${formatMoney(balance)} ${who === "Client" ? "to receive" : "to pay"}` : `${formatMoney(-balance)} advance`}
+                {left > 0 && (discount > 0 ? `. The last ${formatMoney(discount)} will be saved as discount.` : `, ${formatMoney(left)} left after this`)}
+              </p>
+            )}
+            {!party && name.trim() && <p className="text-xs text-emerald-700">New {who.toLowerCase()}, added when you save.</p>}
           </div>
         )}
-        {scanNotes.length > 0 && (
-          <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-            {scanNotes.map((n, i) => (
-              <li key={i} className="flex gap-1.5">
-                <TriangleAlert className="size-3.5 shrink-0 mt-px" /> {n}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {type !== "Expense" && <div className="space-y-1.5">
-            <Label>{type} Name</Label>
-            <div className="flex gap-2">
-            <select
-              className={`${selectCls} min-w-0 flex-1`}
-              value={customParty ? "__new__" : partyId}
-              onChange={(e) => {
-                if (e.target.value === "__new__") {
-                  setCustomParty(true);
-                  setPartyName("");
-                  setGstin("");
-                } else {
-                  setCustomParty(false);
-                  const selected = parties.find((p) => p.id === e.target.value);
-                  changeParty(selected?.name ?? "");
-                }
-              }}
-            >
-              <option value="">Select {type.toLowerCase()}</option>
-              {parties.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-              <option value="__new__">+ Add new {type.toLowerCase()}…</option>
-            </select>
-            {party && (
-              <FormDialog
-                key={party.id}
-                title={`Edit ${type} Name`}
-                action={async (fd) => {
-                  const res = await renameParty(type, party.id, fd);
-                  // The form finds the party by name, so it follows the new one.
-                  if (!res?.error) setPartyName(String(fd.get("name") ?? ""));
-                  return res;
-                }}
-                trigger={
-                  <Button type="button" variant="outline" size="icon" className="shrink-0" title={`Edit name of ${party.name}`} aria-label={`Edit name of ${party.name}`}>
-                    <Pencil className="size-4" />
-                  </Button>
-                }
-              >
-                <div className="space-y-1.5">
-                  <Label htmlFor="rename-party">Name</Label>
-                  <Input id="rename-party" name="name" defaultValue={party.name} required />
-                </div>
-              </FormDialog>
-            )}
-            </div>
-            {customParty && (
-              <Input
-                autoFocus
-                placeholder={`Enter ${type.toLowerCase()} name`}
-                value={partyName}
-                onChange={(e) => changeParty(e.target.value)}
-              />
-            )}
-            {isNewParty && (
-              <p className="text-xs text-emerald-700">New {type.toLowerCase()} - will be added when you save.</p>
-            )}
-          </div>}
+        <Input aria-label="Date" type="date" required className="h-10 min-w-0 max-w-full sm:h-9" value={date} max={endOfCurrentMonth()} onChange={(e) => setDate(e.target.value)} />
+      </div>
+
+      {scanNotes.length > 0 && (
+        <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+          {scanNotes.map((n, i) => (
+            <li key={i} className="flex gap-1.5">
+              <TriangleAlert className="size-3.5 shrink-0 mt-px" /> {n}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!due && <Chips label="Payment mode" options={same(MODES)} value={mode} onChange={setMode} />}
+      {costOnly && <p className="text-xs text-[var(--text-muted)]">Saved as a cost of this project. Write the payment in the {who.toLowerCase()} ledger or on the dashboard.</p>}
+      {!isOther && !costOnly && (
+        <label className="flex w-fit items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-[var(--brand-2)]" checked={later} onChange={(e) => setLater(e.target.checked)} />
+          {income ? "Not received yet (bill for work)" : who === "Vendor" ? "Not paid yet (bill to pay)" : "Not paid yet (work done)"}
+        </label>
+      )}
+
+      {more && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5">
-            <Label>Amount (₹)</Label>
-            <Input type="number" min="0.01" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <Label>Note</Label>
+            <Input aria-label="Note" className="h-10 sm:h-9" placeholder="Optional" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
-          {!isExpense && <div className="space-y-1.5">
-            <Label>Transaction</Label>
-            <select className={selectCls} value={kind} onChange={(e) => { setKind(e.target.value as Kind); setAgainst(""); }}>
-              {kinds.map((k) => (
-                <option key={k.value} value={k.value}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-          </div>}
           {!project && hasProject && (
             <div className="space-y-1.5">
-              <Label>Project / Site</Label>
+              <Label>Project</Label>
               <AddableSelect
                 key={scope}
                 name="quick_project"
-                options={projectChoices}
-                defaultValue={autoProject}
+                options={projects.filter((p) => who !== "Client" || !p.client_id || p.client_id === partyId)}
+                defaultValue={projectId}
                 none="No project"
                 what="project"
-                onAdd={(name) => quickAddProject(name, type === "Client" ? partyId : undefined)}
+                onAdd={(n) => quickAddProject(n, who === "Client" ? partyId : undefined)}
                 onValueChange={(id) => setPicked({ scope, id })}
               />
             </div>
           )}
-          {(linkable.length > 0 || (kind === "against_bill" && !!partyId)) && (
+          {linkable.length > 0 && (
             <div className="space-y-1.5">
-              <Label>{type === "Vendor" ? "Against Bill" : kind === "against_bill" ? "Select Estimate / Bill" : "Against Estimate / Bill"}</Label>
-              <select className={selectCls} value={chosen} onChange={(e) => setAgainst(e.target.value)} disabled={linkable.length === 0}>
-                <option value="">{kind === "against_bill" ? "Choose an estimate or bill" : "Not linked (general payment / advance)"}</option>
+              <Label>For which bill</Label>
+              <select aria-label="For which bill" className={selectCls} value={chosen} onChange={(e) => setAgainst(e.target.value)}>
+                <option value="">General payment</option>
                 <BillOptions bills={linkable} />
               </select>
-              {kind === "against_bill" && linkable.length === 0 && (
-                <p className="text-xs text-[var(--text-muted)]">
-                  {loadingOptions ? "Loading estimates and bills…" : "No estimates or bills are available for this party."}
-                </p>
-              )}
             </div>
           )}
-          <div className="space-y-1.5">
-            <Label>Date</Label>
-            <Input type="date" className="min-w-0 max-w-full" value={date} max={endOfCurrentMonth()} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Payment Mode</Label>
-            <select className={selectCls} value={mode} onChange={(e) => setMode(e.target.value)}>
-              {MODES.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-            {!isExpense && kind === "due" && (
-              <p className="text-xs text-[var(--text-muted)]">Saved with payments. For a due / bill, pick &quot;Payment paid&quot; under Transaction to record how it was paid.</p>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <Label>{isExpense ? "Note" : "Bill / Site / Note"}</Label>
-            <Input placeholder={isExpense ? "Optional" : "Site, bill number, details"} value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          {(type === "Client" || vendorBill) && <div className="space-y-1.5">
-            <Label>{vendorBill ? "Vendor GSTIN" : "Client GSTIN (auto-filled)"}</Label>
-            <Input
-              placeholder={vendorBill ? "Vendor GSTIN (optional)" : "Client GSTIN"}
-              maxLength={15}
-              value={gstin}
-              onChange={(e) => setGstin(e.target.value.toUpperCase())}
-            />
-          </div>}
-          {vendorBill && (
-            <>
-              <div className="space-y-1.5">
-                <Label>Bill No.</Label>
-                <Input placeholder="Supplier bill number" value={billNo} onChange={(e) => setBillNo(e.target.value)} />
+          {vendorBill &&
+            ([
+              ["no", "Bill No.", "text"],
+              ["gstin", "Vendor GSTIN", "text"],
+              ["taxable", "Taxable (₹)", "number"],
+              ["gst", "GST (₹)", "number"],
+            ] as const).map(([key, label, type]) => (
+              <div key={key} className="space-y-1.5">
+                <Label>{label}</Label>
+                <Input
+                  aria-label={label}
+                  className="h-10 sm:h-9"
+                  type={type}
+                  placeholder="Optional"
+                  {...(type === "number" ? { min: "0", step: "0.01", inputMode: "decimal" as const } : key === "gstin" ? { maxLength: 15 } : {})}
+                  value={bill[key]}
+                  onChange={(e) => setBill((b) => ({ ...b, [key]: key === "gstin" ? e.target.value.toUpperCase() : e.target.value }))}
+                />
               </div>
-              <div className="space-y-1.5">
-                <Label>Taxable (₹)</Label>
-                <Input type="number" min="0" step="0.01" placeholder="Optional" value={taxable} onChange={(e) => setTaxable(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>GST (₹)</Label>
-                <Input type="number" min="0" step="0.01" placeholder="CGST+SGST / IGST" value={gstAmt} onChange={(e) => setGstAmt(e.target.value)} />
-              </div>
-            </>
+            ))}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-2 sm:order-last">
+          <Button type="button" size="sm" variant="ghost" aria-expanded={more} onClick={() => setMore(!more)}>
+            <ChevronDown className={`size-4 transition-transform ${more ? "rotate-180" : ""}`} /> {more ? "Less" : "More"}
+          </Button>
+          {!more && projectName && <span className="truncate text-xs text-[var(--text-muted)]">Project: {projectName}</span>}
+          {who === "Vendor" && <ScanBillButton compact onScanned={applyScan} />}
+        </div>
+        <Button type="submit" disabled={pending} className={`h-12 w-full text-base text-white sm:h-9 sm:w-auto sm:text-sm ${income ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"}`}>
+          {pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Save {income ? "Income" : "Expense"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Adding money, everywhere in the admin. On a computer the form sits on the page. On a phone two buttons stay at the
+ * bottom of the screen and open it as a sheet, so there is no long form to scroll through.
+ */
+export function QuickAddTransaction(props: FormProps) {
+  const [sheet, setSheet] = useState<{ open: boolean; flow: Flow }>({ open: false, flow: "income" });
+  const title = props.project ? `Add to ${props.project.name}` : "Quick Add";
+  return (
+    <>
+      <section className="hidden rounded-xl border border-[var(--border)] bg-white sm:block">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          {!props.project && (
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/transactions/export" prefetch={false}>
+                <Download className="size-4" /> Export CSV
+              </Link>
+            </Button>
           )}
         </div>
-        <Button onClick={save} disabled={pending}>
-          {pending && <Loader2 className="size-4 animate-spin" />} {isExpense ? "Save Expense" : "Save Transaction"}
+        <div className="p-4">
+          <EntryForm {...props} />
+        </div>
+      </section>
+
+      {/* Keeps the end of the page clear of the fixed buttons. */}
+      <style>{`@media (max-width:639px){.admin-main{padding-bottom:calc(6rem + env(safe-area-inset-bottom))}}`}</style>
+      <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-2 border-t border-[var(--border)] bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
+        <Button type="button" className="h-12 bg-emerald-600 text-base text-white hover:bg-emerald-700" onClick={() => setSheet({ open: true, flow: "income" })}>
+          <ArrowDownLeft className="size-5" /> Income
         </Button>
-        {!isExpense && <p className="text-xs text-[var(--text-muted)]">
-          Refund: record money returned to a party. A refund adds back to the party&apos;s balance (client refunds
-          increase what they owe; vendor/labour refunds increase what you owe them).
-        </p>}
+        <Button type="button" className="h-12 bg-rose-600 text-base text-white hover:bg-rose-700" onClick={() => setSheet({ open: true, flow: "expense" })}>
+          <ArrowUpRight className="size-5" /> Expense
+        </Button>
       </div>
-    </div>
+      <Sheet open={sheet.open} onOpenChange={(open) => setSheet((s) => ({ ...s, open }))}>
+        <SheetContent side="bottom" className="max-h-[92dvh] gap-3 overflow-y-auto rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <SheetTitle>{title}</SheetTitle>
+          <SheetDescription className="sr-only">Enter the amount and who it is from or for.</SheetDescription>
+          <EntryForm key={sheet.flow} {...props} start={sheet.flow} autoFocus onSaved={() => setSheet((s) => ({ ...s, open: false }))} />
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

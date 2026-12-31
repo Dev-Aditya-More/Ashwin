@@ -46,6 +46,8 @@ export type Project = {
   site_address: string | null;
   status: ProjectStatus;
   created_at: string;
+  /** The day it was completed (migration 0025). */
+  ended_on?: string | null;
 };
 
 export type ClientWork = {

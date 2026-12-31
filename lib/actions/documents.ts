@@ -1,6 +1,6 @@
 "use server";
 
-import { soleProject } from "@/lib/project-status";
+import { projectForSheet } from "@/lib/project-status";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -647,7 +647,9 @@ export async function updateEstimate(
         .update({
           client_id: h.clientId,
           // Another client's project does not fit any more.
-          ...(est.client_id !== h.clientId ? { project_id: null } : {}),
+          ...(est.client_id !== h.clientId
+            ? { project_id: await sheetProject(supabase, h.clientId, h.siteName, (await activeFy(supabase))?.id ?? null) }
+            : {}),
           amount: t.total,
           work_date: h.date || undefined,
           description: `Estimate / Detail Sheet ${no}`,
@@ -764,24 +766,41 @@ export async function getClientDocCounts(): Promise<Record<string, DocCounts>> {
   return out;
 }
 
+/**
+ * The project a client's Detail Sheet goes in, added when there is none for its site. Null when it could not be
+ * found or added: the Detail Sheet is still made, and can be put in a project later.
+ */
+async function sheetProject(supabase: SupabaseClient, clientId: string, siteName: string | null, fyId: string | null): Promise<string | null> {
+  const [{ data: projects, error }, { data: client }] = await Promise.all([
+    supabase.from("projects").select("id, name, site_address, status").eq("client_id", clientId).order("created_at", { ascending: false }),
+    supabase.from("clients").select("name").eq("id", clientId).maybeSingle(),
+  ]);
+  if (error) return null;
+  const found = projectForSheet(projects ?? [], siteName, client?.name ?? "");
+  if ("id" in found) return found.id;
+  const { data } = await supabase
+    .from("projects")
+    .insert({ name: found.create, client_id: clientId, status: "ongoing", financial_year_id: fyId })
+    .select("id")
+    .single();
+  return data?.id ?? null;
+}
+
 /** Confirms an estimate as the client's Detail Sheet and books its total as a Due entry in their ledger. */
 export async function convertToDetailSheet(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { data: est, error } = await supabase.from("estimates").select("*").eq("id", id).maybeSingle();
   if (error || !est) return { ok: false, error: "Estimate not found." };
   if (est.confirmed_at) return { ok: false, error: "A Detail Sheet already exists for this Estimate." };
-  const [fy, actor, { data: projects }] = await Promise.all([
-    activeFy(supabase),
-    currentUserEmail(supabase),
-    supabase.from("projects").select("id, status").eq("client_id", est.client_id),
-  ]);
+  const [fy, actor] = await Promise.all([activeFy(supabase), currentUserEmail(supabase)]);
+  const projectId = await sheetProject(supabase, est.client_id, est.site_name, fy?.id ?? null);
   try {
     const { data } = await insertWithActor(
       supabase,
       "client_work",
       {
         client_id: est.client_id,
-        project_id: soleProject(projects ?? []) || null,
+        project_id: projectId,
         financial_year_id: fy?.id ?? null,
         description: `Estimate / Detail Sheet ${est.no}`,
         amount: Number(est.total) || 0,
@@ -802,7 +821,13 @@ export async function convertToDetailSheet(id: string): Promise<ActionResult> {
   revalidatePath(`/admin/clients/${est.client_id}`);
   revalidatePath("/admin");
   revalidatePath("/admin/quotations");
-  return { ok: true, message: "Detail Sheet created and Estimate Due saved in Client Ledger." };
+  revalidatePath("/admin/projects", "layout");
+  return {
+    ok: true,
+    message: projectId
+      ? "Detail Sheet created. It is in the client's ledger and in their project."
+      : "Detail Sheet created and saved in the client's ledger, but it could not be put in a project. You can add it from the project's page.",
+  };
 }
 
 export async function saveInvoice(input: {

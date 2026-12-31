@@ -1,8 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { GSTIN_RE } from "@/lib/doc-calc";
 import type { Transaction, TransactionKind } from "@/lib/types";
 
 export type PartyType = "Client" | "Labour" | "Vendor";
@@ -15,20 +13,6 @@ const TYPE_OF: Record<TransactionKind, PartyType> = {
   vendor_bill: "Vendor",
   vendor_payment: "Vendor",
 };
-
-/** Changes only the name of a client, vendor or labourer (Quick Add's pencil). */
-export async function renameParty(type: PartyType, id: string, formData: FormData): Promise<{ error?: string } | void> {
-  const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ");
-  if (!name) return { error: "Name is required." };
-  const table = type === "Client" ? "clients" : type === "Vendor" ? "vendors" : "labourers";
-  const supabase = await createClient();
-  const like = name.replace(/[\\%_]/g, "\\$&");
-  const { data: dup } = await supabase.from(table).select("id").ilike("name", like).neq("id", id).limit(1);
-  if (dup?.length) return { error: `Another ${type.toLowerCase()} already has this name.` };
-  const { data, error } = await supabase.from(table).update({ name }).eq("id", id).select("id");
-  if (error || !data?.length) return { error: "Could not save the name." };
-  revalidatePath("/admin", "layout");
-}
 
 function monthRange(month: string): { from: string; to: string } | null {
   if (!/^\d{4}-\d{2}$/.test(month)) return null;
@@ -136,9 +120,9 @@ export async function getDaywiseTransactions(month: string): Promise<DaywiseRow[
   }));
 }
 
-export type PartyOption = { id: string; name: string; gstin?: string | null };
+export type PartyOption = { id: string; name: string; /** What is still due; negative = paid in advance. */ balance: number };
 
-/** id + name (+ GSTIN) of every party - all the Quick Add form needs, in three small parallel queries. */
+/** Every party with what is still due, for the Quick Add form. */
 export async function listPartyOptions(): Promise<{
   clients: PartyOption[];
   labourers: PartyOption[];
@@ -146,31 +130,10 @@ export async function listPartyOptions(): Promise<{
 }> {
   const supabase = await createClient();
   const [c, l, v] = await Promise.all([
-    supabase.from("clients").select("id, name, gstin").order("name"),
-    supabase.from("labourers").select("id, name").order("name"),
-    supabase.from("vendors").select("id, name").order("name"),
+    supabase.from("client_balances").select("id:client_id, name, balance").order("name"),
+    supabase.from("labour_balances").select("id:labourer_id, name, balance").order("name"),
+    supabase.from("vendor_balances").select("id:vendor_id, name, balance").order("name"),
   ]);
-  // gstin column missing (migration 0007 pending) - fall back to names only.
-  const clients = c.error
-    ? ((await supabase.from("clients").select("id, name").order("name")).data ?? [])
-    : c.data ?? [];
-  return {
-    clients: clients as PartyOption[],
-    labourers: (l.data ?? []) as PartyOption[],
-    vendors: (v.data ?? []) as PartyOption[],
-  };
-}
-
-/** Stores the client's GSTIN (used by Quick Add, which shows it auto-filled and editable). */
-export async function updateClientGstin(
-  clientId: string,
-  gstin: string
-): Promise<{ ok: boolean; error?: string }> {
-  const v = gstin.trim().toUpperCase();
-  if (v && !GSTIN_RE.test(v)) return { ok: false, error: "GSTIN must contain exactly 15 letters/numbers." };
-  const supabase = await createClient();
-  const { error } = await supabase.from("clients").update({ gstin: v || null }).eq("id", clientId);
-  if (error) return { ok: false, error: "Could not save the GSTIN (has migration 0007 been run?)." };
-  revalidatePath("/admin/clients");
-  return { ok: true };
+  const options = (data: unknown) => ((data ?? []) as PartyOption[]).map((p) => ({ ...p, balance: Number(p.balance) || 0 }));
+  return { clients: options(c.data), labourers: options(l.data), vendors: options(v.data) };
 }

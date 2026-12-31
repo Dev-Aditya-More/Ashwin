@@ -13,7 +13,10 @@ export type Expense = {
   project_name?: string | null;
 };
 
-export type MoneyType = "Client" | "Labour" | "Vendor" | "Other expense";
+/** Income that is not from a client has the same details as an expense. */
+export type EntryKind = "expense" | "income";
+
+export type MoneyType = "Client" | "Labour" | "Vendor" | "Other expense" | "Other income";
 
 /** One line of the monthly sheet: money that came in or went out on a day. */
 export type MoneyRow = {
@@ -27,18 +30,22 @@ export type MoneyRow = {
   details: string;
   moneyIn: number;
   moneyOut: number;
-  /** Set for other expenses, which are edited and deleted on the sheet itself. */
-  expense?: Expense;
+  /** When it was saved. */
+  at?: string | null;
+  /** Set for other expenses and other income, which are edited and deleted on the sheet itself. */
+  entry?: Expense;
 };
 
 export type MoneySheet = {
   /** Newest day first. */
   rows: MoneyRow[];
-  /** Refunds are already taken off each of these. */
+  /** Refunds are already taken off each of these. `received` includes other income. */
   totals: { received: number; labour: number; vendor: number; other: number; balance: number };
   /** Other expenses added up by type, biggest first. */
   categories: { name: string; amount: number }[];
 };
+
+export const INCOME_TYPES = ["Scrap Sale", "Commission", "Rent Received", "Interest", "Other"];
 
 export const EXPENSE_TYPES = [
   "Petrol / Diesel",
@@ -62,7 +69,7 @@ export function monthDays(month: string): { from: string; to: string } {
 }
 
 /** Puts client, labour and vendor payments and the other expenses of a month on one sheet. */
-export function buildMoneySheet(flows: CashFlows, expenses: Expense[]): MoneySheet {
+export function buildMoneySheet(flows: CashFlows, expenses: Expense[], income: Expense[] = []): MoneySheet {
   // A refund is a negative payment, so it shows on the opposite side.
   const party = (list: CashFlows["revenue"], type: MoneyType, path: string, receiving: boolean): MoneyRow[] =>
     list.map((r, i) => {
@@ -74,28 +81,32 @@ export function buildMoneySheet(flows: CashFlows, expenses: Expense[]): MoneyShe
         name: r.name ?? "Unknown",
         href: `/admin/${path}/${r.entity}`,
         details: r.description,
+        at: r.at,
         moneyIn: cameIn ? Math.abs(r.amount) : 0,
         moneyOut: cameIn ? 0 : Math.abs(r.amount),
       };
     });
+  const loose = (e: Expense, type: "Other expense" | "Other income"): MoneyRow => ({
+    key: `${type}${e.id}`,
+    date: e.expense_date,
+    type,
+    name: e.category,
+    details: [e.project_name, e.payment_mode, e.note].filter(Boolean).join(" · "),
+    moneyIn: type === "Other income" ? e.amount : 0,
+    moneyOut: type === "Other income" ? 0 : e.amount,
+    at: e.created_at,
+    entry: e,
+  });
   const rows = [
     ...party(flows.revenue, "Client", "clients", true),
     ...party(flows.labour, "Labour", "labour", false),
     ...party(flows.vendor, "Vendor", "vendors", false),
-    ...expenses.map((e): MoneyRow => ({
-      key: `x${e.id}`,
-      date: e.expense_date,
-      type: "Other expense",
-      name: e.category,
-      details: [e.project_name, e.payment_mode, e.note].filter(Boolean).join(" · "),
-      moneyIn: 0,
-      moneyOut: e.amount,
-      expense: e,
-    })),
-  ].sort((a, b) => b.date.localeCompare(a.date));
+    ...expenses.map((e) => loose(e, "Other expense")),
+    ...income.map((e) => loose(e, "Other income")),
+  ].sort((a, b) => b.date.localeCompare(a.date) || String(b.at ?? "").localeCompare(String(a.at ?? "")));
 
   const sum = (list: { amount: number }[]) => round2(list.reduce((s, r) => s + r.amount, 0));
-  const received = sum(flows.revenue), labour = sum(flows.labour), vendor = sum(flows.vendor), other = sum(expenses);
+  const received = round2(sum(flows.revenue) + sum(income)), labour = sum(flows.labour), vendor = sum(flows.vendor), other = sum(expenses);
 
   // "Petrol" and "petrol " are the same type.
   const byType = new Map<string, { name: string; amount: number }>();

@@ -14,6 +14,7 @@ const TABLES = [
   "vendor_bills",
   "vendor_payments",
   "expenses",
+  "other_income",
   "quotations",
   "estimates",
   "gst_invoices",

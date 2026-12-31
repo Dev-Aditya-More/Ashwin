@@ -7,6 +7,10 @@ export type FlowRow = {
   entity: string;
   name: string | null;
   description: string;
+  /** When it was saved. */
+  at?: string | null;
+  /** Income that is not from a client: `entity` is its type, not a client id. */
+  other?: boolean;
 };
 
 export type CashFlows = { revenue: FlowRow[]; labour: FlowRow[]; vendor: FlowRow[] };
@@ -24,7 +28,7 @@ export async function loadCashFlows(
   supabase: SupabaseClient,
   range?: { from: string; to: string }
 ): Promise<CashFlows> {
-  const sel = "amount, payment_date, note, payment_mode, is_refund";
+  const sel = "amount, payment_date, created_at, note, payment_mode, is_refund";
   let c = supabase.from("client_payments").select(`client_id, ${sel}, clients(name)`).gt("amount", 0); // amount 0 = only a discount
   let l = supabase.from("labour_payments").select(`labourer_id, ${sel}, labourers(name)`);
   let v = supabase.from("vendor_payments").select(`vendor_id, ${sel}, vendors(name)`);
@@ -36,13 +40,14 @@ export async function loadCashFlows(
   const [cr, lr, vr] = await Promise.all([c, l, v]);
 
   type P = {
-    amount: number; payment_date: string; note: string | null; payment_mode: string | null; is_refund?: boolean;
+    amount: number; payment_date: string; created_at?: string; note: string | null; payment_mode: string | null; is_refund?: boolean;
     client_id?: string; labourer_id?: string; vendor_id?: string;
     clients?: { name: string } | null; labourers?: { name: string } | null; vendors?: { name: string } | null;
   };
   const map = (rows: unknown, entityKey: "client_id" | "labourer_id" | "vendor_id", rel: "clients" | "labourers" | "vendors", word: string) =>
     ((rows ?? []) as P[]).map((r) => ({
       date: r.payment_date,
+      at: r.created_at,
       amount: r.is_refund ? -Number(r.amount) : Number(r.amount),
       entity: r[entityKey] ?? "",
       name: r[rel]?.name ?? null,
@@ -58,30 +63,52 @@ export async function loadCashFlows(
 }
 
 /**
- * Other expenses (petrol, tea, rent …) as money paid out; `entity` is the expense type in small letters, so
- * "Petrol" and "petrol" are one group. Empty while the expenses table does not exist yet (migration 0022).
+ * Entries that belong to no party; `entity` is the type in small letters, so "Petrol" and "petrol" are one group.
+ * Empty while the table does not exist yet (migrations 0022 and 0025).
  */
-export async function loadExpenseFlows(supabase: SupabaseClient, range?: { from: string; to: string }): Promise<FlowRow[]> {
+async function loadTypedFlows(supabase: SupabaseClient, table: "expenses" | "other_income", dateCol: string, range?: { from: string; to: string }): Promise<FlowRow[]> {
   const out: FlowRow[] = [];
   // In pages: Supabase returns at most 1000 rows per request.
   for (let at = 0; ; at += 1000) {
-    let q = supabase.from("expenses").select("amount, expense_date, category, payment_mode, note");
-    if (range) q = q.gte("expense_date", range.from).lte("expense_date", range.to);
+    let q = supabase.from(table).select(`amount, date:${dateCol}, category, payment_mode, note`);
+    if (range) q = q.gte(dateCol, range.from).lte(dateCol, range.to);
     const { data, error } = await q.order("id").range(at, at + 999);
     if (error) {
       if (["42P01", "PGRST205"].includes(error.code)) return [];
       throw error;
     }
-    for (const e of data) {
+    for (const e of data as unknown as { amount: number; date: string; category: string; payment_mode: string | null; note: string | null }[]) {
       const name = String(e.category).trim();
       out.push({
-        date: e.expense_date,
+        date: e.date,
         amount: Number(e.amount),
         entity: name.toLowerCase(),
         name,
         description: [e.payment_mode, e.note].filter(Boolean).join(" · ") || name,
+        ...(table === "other_income" ? { other: true } : {}),
       });
     }
     if (data.length < 1000) return out;
   }
+}
+
+/** Other expenses (petrol, tea, rent …) as money paid out. */
+export const loadExpenseFlows = (supabase: SupabaseClient, range?: { from: string; to: string }) =>
+  loadTypedFlows(supabase, "expenses", "expense_date", range);
+
+/** Income that is not from a client (scrap sale, commission, interest …). Counted in Revenue. */
+export const loadOtherIncome = (supabase: SupabaseClient, range?: { from: string; to: string }) =>
+  loadTypedFlows(supabase, "other_income", "income_date", range);
+
+/** All money in and out for the performance figures: client payments and other income together are the revenue. */
+export async function loadAllFlows(
+  supabase: SupabaseClient,
+  range?: { from: string; to: string }
+): Promise<CashFlows & { expenses: FlowRow[] }> {
+  const [flows, income, expenses] = await Promise.all([
+    loadCashFlows(supabase, range),
+    loadOtherIncome(supabase, range),
+    loadExpenseFlows(supabase, range),
+  ]);
+  return { ...flows, revenue: [...flows.revenue, ...income], expenses };
 }

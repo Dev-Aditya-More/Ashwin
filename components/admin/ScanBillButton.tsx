@@ -47,7 +47,7 @@ async function pdfToBase64(file: File): Promise<{ data: string; mime: string }> 
   return { data: btoa(bin), mime: "application/pdf" };
 }
 
-export function ScanBillButton({ onScanned }: { onScanned: (bill: ScannedBill, notes: string[]) => void }) {
+export function ScanBillButton({ onScanned, compact }: { onScanned: (bill: ScannedBill, notes: string[]) => void; /** Only the buttons, without the box and its text. */ compact?: boolean }) {
   const touch = useIsTouchDevice();
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -89,19 +89,19 @@ export function ScanBillButton({ onScanned }: { onScanned: (bill: ScannedBill, n
   }
 
   return (
-    <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg-2)] p-3 space-y-2">
-      <div className="flex items-start gap-2">
+    <div className={compact ? "space-y-2" : "rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg-2)] p-3 space-y-2"}>
+      {!compact && <div className="flex items-start gap-2">
         <ScanLine className="size-4 mt-0.5 shrink-0" />
         <div className="min-w-0">
           <p className="text-sm font-medium leading-tight">Scan Bill</p>
           <p className="text-xs text-[var(--text-muted)]">Fills in what it can read. You can edit everything.</p>
         </div>
-      </div>
+      </div>}
       <div className={touch ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
         {touch ? (
           <>
             <Button type="button" size="sm" variant="outline" className="w-full" disabled={busy} onClick={() => cameraRef.current?.click()}>
-              <Camera className="size-4" /> Take Photo
+              <Camera className="size-4" /> {compact ? "Scan Bill" : "Take Photo"}
             </Button>
             <Button type="button" size="sm" variant="outline" className="w-full" disabled={busy} onClick={() => fileRef.current?.click()}>
               <ImageIcon className="size-4" /> Gallery / PDF
@@ -109,7 +109,7 @@ export function ScanBillButton({ onScanned }: { onScanned: (bill: ScannedBill, n
           </>
         ) : (
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
-            <Upload className="size-4" /> Upload Photo / PDF
+            <Upload className="size-4" /> {compact ? "Scan Bill" : "Upload Photo / PDF"}
           </Button>
         )}
       </div>

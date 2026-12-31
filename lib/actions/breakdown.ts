@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { loadCashFlows, loadExpenseFlows, type FlowRow } from "@/lib/revenue";
+import { loadAllFlows, type FlowRow } from "@/lib/revenue";
 
 export type BreakdownCategory = "revenue" | "labour" | "vendor" | "expenses";
 
@@ -24,33 +24,35 @@ type Row = {
   description: string;
   billNo?: string | null;
   amount: number;
+  other?: boolean;
 };
 
 /**
  * Party-wise detail behind a Revenue / Labour / Vendor / Expenses figure for a date range - the payments the
- * performance table adds up, grouped by party (Revenue = received from clients, Labour/Vendor = paid
+ * performance table adds up, grouped by party (Revenue = received from clients and other income, Labour/Vendor = paid
  * out; refunds subtract). Documents such as estimates, Detail Sheets and invoices are not counted.
  */
 export async function getBreakdown(from: string, to: string): Promise<Breakdown> {
   const supabase = await createClient();
-  const [flows, expenses] = await Promise.all([loadCashFlows(supabase, { from, to }), loadExpenseFlows(supabase, { from, to })]);
+  const flows = await loadAllFlows(supabase, { from, to });
+  // Expenses and other income have no party: they are grouped by type and open the month's sheet.
+  const sheet = `/admin/expenses?month=${from.slice(0, 7)}`;
   const rows = (list: FlowRow[]): Row[] =>
-    list.map((r) => ({ entity: r.entity, name: r.name, date: r.date, description: r.description, amount: r.amount }));
+    list.map((r) => ({ entity: r.entity, name: r.name, date: r.date, description: r.description, amount: r.amount, other: r.other }));
   return {
-    revenue: group(rows(flows.revenue), "/admin/clients/"),
-    labour: group(rows(flows.labour), "/admin/labour/"),
-    vendor: group(rows(flows.vendor), "/admin/vendors/"),
-    // Expenses have no party: they are grouped by type and open the month's sheet.
-    expenses: group(rows(expenses), () => `/admin/expenses?month=${from.slice(0, 7)}`),
+    revenue: group(rows(flows.revenue), (r) => (r.other ? sheet : `/admin/clients/${r.entity}`)),
+    labour: group(rows(flows.labour), (r) => `/admin/labour/${r.entity}`),
+    vendor: group(rows(flows.vendor), (r) => `/admin/vendors/${r.entity}`),
+    expenses: group(rows(flows.expenses), () => sheet),
   };
 }
 
-function group(rows: Row[], base: string | (() => string)) {
+function group(rows: Row[], href: (r: Row) => string) {
   const map = new Map<string, BreakdownParty>();
   for (const r of rows) {
     const p =
       map.get(r.entity) ??
-      { id: r.entity, name: r.name ?? "Unknown", href: typeof base === "string" ? base + r.entity : base(), amount: 0, entries: [] as BreakdownEntry[] };
+      { id: r.entity, name: r.name ?? "Unknown", href: href(r), amount: 0, entries: [] as BreakdownEntry[] };
     p.amount += r.amount;
     p.entries.push({
       date: r.date,

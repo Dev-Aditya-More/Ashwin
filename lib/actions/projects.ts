@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { projectMoney, type ProjectMoney } from "@/lib/project-money";
+import { hasEnded } from "@/lib/project-status";
+import { todayIST } from "@/lib/today";
 import type { Project } from "@/lib/types";
 
 export async function listProjects(): Promise<
@@ -38,22 +40,32 @@ export async function listClientsForSelect() {
   return data ?? [];
 }
 
-export async function createProject(formData: FormData) {
+/** The end-date column is not there yet (migration 0025 pending). */
+const noEndDate = (error: { code?: string } | null) => ["42703", "PGRST204"].includes(error?.code ?? "");
+const END_DATE_SETUP =
+  "To save an end date, open the Supabase SQL editor, run supabase/migrations/0025_project_end_date_and_other_income.sql, then try again.";
+/** The end date goes with a completed project (today unless one was picked) and is cleared when it runs again. */
+const endDate = (formData: FormData, status: string) => (hasEnded(status) ? String(formData.get("ended_on") ?? "") || todayIST() : null);
+
+export async function createProject(formData: FormData): Promise<{ error?: string } | void> {
   const name = String(formData.get("name") ?? "").trim();
-  if (!name) return;
+  if (!name) return { error: "Enter a project name." };
   const client_id = String(formData.get("client_id") ?? "") || null;
   const site_address = String(formData.get("site_address") ?? "").trim() || null;
   const status = String(formData.get("status") ?? "ongoing");
 
   const supabase = await createClient();
   const fy = await supabase.from("financial_years").select("id").eq("is_active", true).maybeSingle();
-  await supabase.from("projects").insert({
+  const ended_on = endDate(formData, status);
+  const { error } = await supabase.from("projects").insert({
     name,
     client_id,
     site_address,
     status,
     financial_year_id: fy.data?.id ?? null,
+    ...(ended_on ? { ended_on } : {}),
   });
+  if (error) return { error: noEndDate(error) ? END_DATE_SETUP : "Could not add the project. Please try again." };
   revalidatePath("/admin", "layout");
 }
 
@@ -163,15 +175,21 @@ export async function quickAddProject(name: string, clientId?: string): Promise<
   return { id: data.id };
 }
 
-export async function updateProject(id: string, formData: FormData) {
+export async function updateProject(id: string, formData: FormData): Promise<{ error?: string } | void> {
   const name = String(formData.get("name") ?? "").trim();
   const client_id = String(formData.get("client_id") ?? "") || null;
   const site_address = String(formData.get("site_address") ?? "").trim() || null;
   const status = String(formData.get("status") ?? "ongoing");
 
   const supabase = await createClient();
-  const { error } = await supabase.from("projects").update({ name, client_id, site_address, status }).eq("id", id);
-  if (error) throw error;
+  const ended_on = endDate(formData, status);
+  const row = { name, client_id, site_address, status };
+  let { error } = await supabase.from("projects").update({ ...row, ended_on }).eq("id", id);
+  if (error && noEndDate(error)) {
+    if (ended_on) return { error: END_DATE_SETUP };
+    ({ error } = await supabase.from("projects").update(row).eq("id", id));
+  }
+  if (error) return { error: "Could not save the project. Please try again." };
   revalidatePath("/admin", "layout");
 }
 

@@ -13,6 +13,7 @@ import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { EditClientButton } from "@/components/admin/docs/shared";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
+import { EntryDate } from "@/components/admin/EntryDate";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -101,6 +102,7 @@ export default async function ProjectDetailPage({
         )}
         {project.site_address && <span>📍 {project.site_address}</span>}
         <Badge>{STATUS_LABEL[project.status]}</Badge>
+        {project.ended_on && <span>Ended {formatDate(project.ended_on)}</span>}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
@@ -126,7 +128,7 @@ export default async function ProjectDetailPage({
         labourers={parties.labourers}
         vendors={parties.vendors}
         projects={[]}
-        project={{ id, name: project.name, client_id: project.client_id, client_name: clientName, status: project.status }}
+        project={{ id, name: project.name, client_id: project.client_id, status: project.status }}
       />
 
       <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
@@ -147,7 +149,7 @@ export default async function ProjectDetailPage({
           <TableBody>
             {entries.map((t) => (
               <TableRow key={t.id}>
-                <TableCell className="text-[var(--text-muted)] whitespace-nowrap">{formatDate(t.date)}</TableCell>
+                <TableCell className="text-[var(--text-muted)] whitespace-nowrap"><EntryDate date={t.date} at={t.at} /></TableCell>
                 <TableCell>{t.type}</TableCell>
                 <TableCell className="font-medium"><Link href={t.href} className="hover:underline">{t.name}</Link></TableCell>
                 <TableCell className="text-[var(--text-muted)]">{t.description}</TableCell>

@@ -86,7 +86,7 @@ export async function getClient(id: string) {
         .select("*")
         .eq("client_id", id)
         .order("payment_date", { ascending: false }),
-      supabase.from("projects").select("id, name, status").eq("client_id", id).order("created_at", { ascending: false }),
+      supabase.from("projects").select("*").eq("client_id", id).order("created_at", { ascending: false }),
       estimateLinksReady(supabase),
     ]);
 

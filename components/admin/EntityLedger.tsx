@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
+import { EntryDate } from "@/components/admin/EntryDate";
 import type { ClientWork, ClientPayment, VendorBill, VendorPayment, LabourPayment } from "@/lib/types";
 import type { LabourWorkWithSite } from "@/lib/actions/labour";
 import { deleteClientWork, deleteClientPayment } from "@/lib/actions/clients";
@@ -23,6 +24,8 @@ type Base = {
   key: string;
   sortKey: string;
   date: string;
+  /** When it was saved. */
+  at?: string;
   /** Work, Payment, Refund, Bill… - filterable. */
   type: string;
   balance: number;
@@ -59,7 +62,7 @@ const dateCol = <R extends Base>(): Column<R> => ({
   id: "date",
   header: "Date",
   value: (r) => r.date,
-  cell: (r) => formatDate(r.date),
+  cell: (r) => <EntryDate date={r.date} at={r.at} />,
   filter: "date",
   className: "whitespace-nowrap",
 });
@@ -141,6 +144,7 @@ export function ClientLedgerTable({
         key: `w${w.id}`,
         sortKey: `${w.work_date}T${w.created_at}`,
         date: w.work_date,
+        at: w.created_at,
         type: "Work billed",
         billNo: w.bill_no ?? "",
         particulars: w.description,
@@ -174,6 +178,7 @@ export function ClientLedgerTable({
         key: `p${p.id}`,
         sortKey: `${p.payment_date}T${p.created_at}`,
         date: p.payment_date,
+        at: p.created_at,
         type: p.is_refund ? "Refund" : isOnlyDiscount(p) ? "Discount" : "Payment",
         billNo: "",
         particulars: clientPaymentLabel(p),
@@ -211,7 +216,7 @@ export function ClientLedgerTable({
 
   const strike = (r: Row, v: React.ReactNode) => (r.struck ? <span className="line-through">{v}</span> : v);
   const columns: Column<Row>[] = [
-    { ...dateCol<Row>(), cell: (r) => strike(r, formatDate(r.date)) },
+    { ...dateCol<Row>(), cell: (r) => strike(r, <EntryDate date={r.date} at={r.at} />) },
     typeCol<Row>(),
     { id: "billNo", header: "Bill No.", value: (r) => r.billNo, cell: (r) => strike(r, r.billNo || "-"), filter: "text", className: "text-[var(--text-muted)]" },
     {
@@ -284,6 +289,7 @@ export function VendorLedgerTable({
         key: `b${b.id}`,
         sortKey: `${b.bill_date}T${b.created_at}`,
         date: b.bill_date,
+        at: b.created_at,
         type: "Bill",
         billNo: b.bill_no ?? "",
         item: b.description,
@@ -304,6 +310,7 @@ export function VendorLedgerTable({
         key: `p${p.id}`,
         sortKey: `${p.payment_date}T${p.created_at}`,
         date: p.payment_date,
+        at: p.created_at,
         type: p.is_refund ? "Refund" : "Payment",
         billNo: "",
         item: p.note ?? (p.is_refund ? "Refund" : "Payment made"),
@@ -370,6 +377,7 @@ export function LabourLedgerTable({
         key: `w${w.id}`,
         sortKey: `${w.work_date}T${w.created_at}`,
         date: w.work_date,
+        at: w.created_at,
         type: "Work",
         site: w.site_location ?? "",
         client: w.client_name ?? "",
@@ -388,6 +396,7 @@ export function LabourLedgerTable({
         key: `p${p.id}`,
         sortKey: `${p.payment_date}T${p.created_at}`,
         date: p.payment_date,
+        at: p.created_at,
         type: p.is_refund ? "Refund" : (p.entry_type ?? "Payment"),
         site: "",
         client: "",

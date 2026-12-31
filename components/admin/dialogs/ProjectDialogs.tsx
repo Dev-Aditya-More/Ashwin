@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Plus } from "lucide-react";
 import { FormDialog } from "@/components/admin/FormDialog";
 import { Input } from "@/components/ui/input";
@@ -8,20 +9,33 @@ import { Button } from "@/components/ui/button";
 import { createProject, updateProject } from "@/lib/actions/projects";
 import { AddableSelect } from "@/components/admin/dialogs/shared";
 import { createDocClient } from "@/lib/actions/documents";
+import { hasEnded } from "@/lib/project-status";
+import { todayIST } from "@/lib/today";
 import type { Project } from "@/lib/types";
 
-function StatusSelect({ defaultValue = "ongoing" }: { defaultValue?: string }) {
+/** Status, with the end date beside it once the project is completed. */
+function StatusSelect({ defaultValue = "ongoing", endedOn }: { defaultValue?: string; endedOn?: string | null }) {
+  const [status, setStatus] = useState(defaultValue);
   return (
+    <>
     <select
       id="status"
       name="status"
-      defaultValue={defaultValue}
+      value={status}
+      onChange={(e) => setStatus(e.target.value)}
       className="w-full h-9 rounded-md border border-[var(--border)] bg-background px-3 text-sm"
     >
       <option value="ongoing">Ongoing</option>
       <option value="completed">Completed</option>
       <option value="on_hold">On Hold</option>
     </select>
+    {hasEnded(status) && (
+      <div className="space-y-1.5 pt-2">
+        <Label htmlFor="ended_on">End Date</Label>
+        <Input id="ended_on" name="ended_on" type="date" required defaultValue={endedOn || todayIST()} />
+      </div>
+    )}
+    </>
   );
 }
 
@@ -85,7 +99,7 @@ export function EditProjectDialog({
   open,
   onOpenChange,
 }: {
-  project: Pick<Project, "id" | "name" | "client_id" | "site_address" | "status">;
+  project: Pick<Project, "id" | "name" | "client_id" | "site_address" | "status" | "ended_on">;
   clients: { id: string; name: string }[];
   /** Open it from outside (e.g. a list's pencil) instead of its own Edit button. */
   open?: boolean;
@@ -113,7 +127,7 @@ export function EditProjectDialog({
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="status">Status</Label>
-        <StatusSelect defaultValue={project.status} />
+        <StatusSelect defaultValue={project.status} endedOn={project.ended_on} />
       </div>
     </FormDialog>
   );

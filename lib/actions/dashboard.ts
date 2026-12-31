@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { loadCashFlows, loadExpenseFlows, type FlowRow } from "@/lib/revenue";
+import { loadAllFlows, type FlowRow } from "@/lib/revenue";
 import type {
   ClientBalance,
   LabourBalance,
@@ -68,7 +68,6 @@ export async function getDashboardData(): Promise<DashboardData> {
     labourers,
     vendors,
     flows,
-    expenses,
     recentTxns,
   ] = await Promise.all([
     supabase.from("financial_years").select("*").eq("is_active", true).maybeSingle(),
@@ -78,8 +77,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     supabase.from("clients").select("id, name"),
     supabase.from("labourers").select("id, name"),
     supabase.from("vendors").select("id, name"),
-    loadCashFlows(supabase),
-    loadExpenseFlows(supabase),
+    loadAllFlows(supabase),
     supabase
       .from("all_transactions")
       .select("*")
@@ -96,7 +94,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   const clientWorkFy = asWork(flows.revenue.filter(inFy));
   const labourWorkFy = asWork(flows.labour.filter(inFy));
   const vendorBillsFy = asBills(flows.vendor.filter(inFy));
-  const expensesFy = expenses.filter(inFy);
+  const expensesFy = flows.expenses.filter(inFy);
 
   const clientReceivable = sum(clientBalances.data as ClientBalance[]);
   const labourDue = sum(labourBalances.data as LabourBalance[]);
@@ -252,7 +250,8 @@ export async function getDailyPerformance(from: string, to: string): Promise<Dai
 
   const supabase = await createClient();
 
-  const [flows, expenses] = await Promise.all([loadCashFlows(supabase, { from, to }), loadExpenseFlows(supabase, { from, to })]);
+  const flows = await loadAllFlows(supabase, { from, to });
+  const expenses = flows.expenses;
   const clientWork = asWork(flows.revenue);
   const labourWork = { data: asWork(flows.labour) };
   const vendorBills = { data: asBills(flows.vendor) };
@@ -305,10 +304,9 @@ export async function getDailyPerformance(from: string, to: string): Promise<Dai
 export async function getMonthlyPerformance(): Promise<MonthlyRow[]> {
   const supabase = await createClient();
 
-  const [activeFy, flows, expenses] = await Promise.all([
+  const [activeFy, flows] = await Promise.all([
     supabase.from("financial_years").select("id, start_date, end_date").eq("is_active", true).maybeSingle(),
-    loadCashFlows(supabase),
-    loadExpenseFlows(supabase),
+    loadAllFlows(supabase),
   ]);
 
   const startDate = activeFy.data?.start_date ?? "1970-01-01";
@@ -320,7 +318,7 @@ export async function getMonthlyPerformance(): Promise<MonthlyRow[]> {
     asWork(flows.revenue.filter((r) => r.date >= startDate && r.date <= endDate)),
     asWork(flows.labour.filter((r) => r.date >= startDate && r.date <= endDate)),
     asBills(flows.vendor.filter((r) => r.date >= startDate && r.date <= endDate)),
-    expenses.filter((r) => r.date >= startDate && r.date <= endDate)
+    flows.expenses.filter((r) => r.date >= startDate && r.date <= endDate)
   );
 }
 

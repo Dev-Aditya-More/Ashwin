@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { currentUserEmail } from "@/lib/actions/audit-helper";
 import { duplicateWarning, hasRecentDuplicate } from "@/lib/actions/duplicate-check";
 import { FUTURE_MONTH_WARNING, isAfterCurrentMonth } from "@/lib/date-limits";
-import { buildMoneySheet, monthDays, type Expense, type MoneySheet } from "@/lib/money-sheet";
+import { buildMoneySheet, monthDays, type EntryKind, type Expense, type MoneySheet } from "@/lib/money-sheet";
 import { loadCashFlows } from "@/lib/revenue";
 import { todayIST } from "@/lib/today";
 
@@ -13,6 +13,8 @@ const SETUP =
   "One-time database setup needed: open the Supabase SQL editor, run supabase/migrations/0022_expenses.sql, then try again.";
 const PROJECT_SETUP =
   "To put expenses in a project, open the Supabase SQL editor, run supabase/migrations/0024_project_expenses_and_discounts.sql, then try again.";
+const INCOME_SETUP =
+  "To save income that is not from a client, open the Supabase SQL editor, run supabase/migrations/0025_project_end_date_and_other_income.sql, then try again.";
 /** The project column is not there yet (migration 0024 pending). */
 const noProjectColumn = (error: { code?: string }) => ["42703", "PGRST204", "PGRST200"].includes(error.code ?? "");
 const isMissing = (error: { code?: string }) => ["42P01", "PGRST205"].includes(error.code ?? "");
@@ -25,13 +27,19 @@ export async function getMoneySheet(month: string): Promise<MoneySheet & { setup
   const { from, to } = monthDays(month);
   const read = (columns: string) =>
     supabase.from("expenses").select(columns).gte("expense_date", from).lte("expense_date", to).order("created_at", { ascending: false });
-  const [flows, first] = await Promise.all([loadCashFlows(supabase, { from, to }), read(WITH_PROJECT)]);
+  const [flows, first, income] = await Promise.all([
+    loadCashFlows(supabase, { from, to }),
+    read(WITH_PROJECT),
+    supabase.from("other_income").select(INCOME_COLUMNS).gte("income_date", from).lte("income_date", to),
+  ]);
+  if (income.error && !isMissing(income.error)) throw income.error;
   const res = first.error && noProjectColumn(first.error) ? await read(COLUMNS) : first;
   if (res.error && !isMissing(res.error)) throw res.error;
-  return { ...buildMoneySheet(flows, toExpenses(res.data)), setup: !!res.error };
+  return { ...buildMoneySheet(flows, toExpenses(res.data), toExpenses(income.data)), setup: !!res.error };
 }
 
 const COLUMNS = "id, expense_date, category, amount, payment_mode, note, created_at";
+const INCOME_COLUMNS = COLUMNS.replace("expense_date", "expense_date:income_date");
 const WITH_PROJECT = `${COLUMNS}, project_id, projects(name)`;
 
 function toExpenses(data: unknown): Expense[] {
@@ -55,6 +63,18 @@ export async function listExpenses(limit: number, projectId?: string): Promise<E
   return res.error ? [] : toExpenses(res.data);
 }
 
+/** The newest income that is not from a client. Empty while its setup is pending. */
+export async function listOtherIncome(limit: number): Promise<Expense[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("other_income")
+    .select(INCOME_COLUMNS)
+    .order("income_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return error ? [] : toExpenses(data);
+}
+
 function readForm(formData: FormData) {
   const row = {
     category: String(formData.get("category") ?? "").trim().replace(/\s+/g, " "),
@@ -64,7 +84,7 @@ function readForm(formData: FormData) {
     note: String(formData.get("note") ?? "").trim() || null,
   };
   const error = !row.category
-    ? "Write what the expense was for."
+    ? "Write what it was for."
     : !(row.amount > 0)
     ? "Enter an amount greater than zero."
     : isAfterCurrentMonth(row.expense_date)
@@ -102,9 +122,36 @@ export async function updateExpense(id: string, formData: FormData): Promise<Res
   revalidatePath("/admin", "layout");
 }
 
-export async function deleteExpense(id: string): Promise<void> {
+/** `income_date` in place of `expense_date`: the only column that differs between the two tables. */
+const incomeRow = ({ expense_date, ...row }: ReturnType<typeof readForm>["row"]) => ({ ...row, income_date: expense_date });
+
+/** Saves income that is not from a client. */
+export async function addOtherIncome(formData: FormData): Promise<Result> {
+  const { row, error: bad } = readForm(formData);
+  if (bad) return { error: bad };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("expenses").delete().eq("id", id).select("id");
-  if (error || !data?.length) throw new Error(error?.message || "The expense could not be deleted.");
+  if (formData.get("confirm") !== "1") {
+    const twice = await hasRecentDuplicate(supabase, "other_income", "category", row.category, row.amount, "income_date", row.expense_date);
+    if (twice) return { warning: duplicateWarning(row.amount, row.expense_date) };
+  }
+  const actor = await currentUserEmail(supabase);
+  const { error } = await supabase.from("other_income").insert({ ...incomeRow(row), ...(actor ? { created_by: actor } : {}) });
+  if (error) return { error: isMissing(error) ? INCOME_SETUP : "Could not save the income. Please try again." };
+  revalidatePath("/admin", "layout");
+}
+
+export async function updateOtherIncome(id: string, formData: FormData): Promise<Result> {
+  const { row, error: bad } = readForm(formData);
+  if (bad) return { error: bad };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("other_income").update(incomeRow(row)).eq("id", id).select("id");
+  if (error || !data?.length) return { error: "Could not save the income. Please try again." };
+  revalidatePath("/admin", "layout");
+}
+
+export async function deleteLooseEntry(kind: EntryKind, id: string): Promise<void> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from(kind === "income" ? "other_income" : "expenses").delete().eq("id", id).select("id");
+  if (error || !data?.length) throw new Error(error?.message || "The entry could not be deleted.");
   revalidatePath("/admin", "layout");
 }

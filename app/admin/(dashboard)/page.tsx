@@ -6,13 +6,14 @@ import { getDashboardData, getDailyPerformance } from "@/lib/actions/dashboard";
 import { listPartyOptions } from "@/lib/actions/month-view";
 import { listTransactions } from "@/lib/actions/transactions";
 import { getReceivables } from "@/lib/actions/receivables";
-import { getProjectMoney, listProjects, listClientsForSelect } from "@/lib/actions/projects";
+import { listProjects, listClientsForSelect } from "@/lib/actions/projects";
 import { AddProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
-import { ProjectCard } from "@/components/admin/ProjectCard";
-import { listExpenses } from "@/lib/actions/expenses";
+import { ProjectsTable } from "@/components/admin/ProjectsTable";
+import { EntryDate } from "@/components/admin/EntryDate";
+import { listExpenses, listOtherIncome } from "@/lib/actions/expenses";
 import { BUCKETS } from "@/lib/ageing";
 import { QuickAddTransaction } from "@/components/admin/QuickAddTransaction";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatCard } from "@/components/admin/StatCard";
 import { StatCardsSkeleton, TableSkeleton } from "@/components/admin/Skeleton";
@@ -108,7 +109,7 @@ async function Stats() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
-        <StatCard icon={TrendingUp} label="Total FY Received" value={data.totalRevenue} sublabel="Payments from clients" info={GLOSSARY.totalFyReceived} />
+        <StatCard icon={TrendingUp} label="Total FY Received" value={data.totalRevenue} sublabel="Clients and other income" info={GLOSSARY.totalFyReceived} />
         <StatCard icon={Truck} label="Total Vendor Paid" value={data.totalVendorCost} sublabel="Payments to vendors" info={GLOSSARY.totalVendorPaid} />
         <StatCard icon={HardHat} label="Total Labour Paid" value={data.totalLabourCost} sublabel="Payments to workers" info={GLOSSARY.totalLabourPaid} />
         <StatCard icon={IndianRupee} label="Other Expenses" value={data.totalExpenses} sublabel="Petrol, tea, rent and more" info={GLOSSARY.otherExpenses} />
@@ -193,27 +194,15 @@ async function ReceivablesQuickAccess() {
   );
 }
 
-/** Running sites and their money at a glance; the full list lives at /admin/projects. */
+/** Running sites at a glance; the full list lives at /admin/projects. */
 async function ProjectsAtAGlance() {
-  const [projects, clients, money] = await Promise.all([dashboardProjects(), listClientsForSelect(), getProjectMoney()]);
-  const count = (status: string) => projects.filter((p) => p.status === status).length;
-  // Ongoing first, then on hold; the ones with the newest entries come first within each.
-  const newest = (p: (typeof projects)[number]) => money[p.id]?.last || p.created_at.slice(0, 10);
-  const active = projects
-    .filter((p) => p.status !== "completed")
-    .sort((a, b) => Number(a.status !== "ongoing") - Number(b.status !== "ongoing") || newest(b).localeCompare(newest(a)))
-    .slice(0, 3);
+  const [projects, clients] = await Promise.all([dashboardProjects(), listClientsForSelect()]);
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-semibold flex items-center gap-2">
-            <FolderKanban className="size-4" /> Projects
-          </h2>
-          <p className="text-xs text-[var(--text-muted)]">
-            {count("ongoing")} ongoing · {count("on_hold")} on hold · {count("completed")} completed
-          </p>
-        </div>
+        <h2 className="font-semibold flex items-center gap-2">
+          <FolderKanban className="size-4" /> Projects
+        </h2>
         <div className="flex items-center gap-3">
           <AddProjectDialog clients={clients} small />
           <Link href="/admin/projects" className="text-xs font-medium text-[var(--brand-2)] inline-flex items-center gap-1 hover:underline">
@@ -221,21 +210,13 @@ async function ProjectsAtAGlance() {
           </Link>
         </div>
       </div>
-      {active.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-          {active.map((p) => <ProjectCard key={p.id} project={p} money={money[p.id]} />)}
-        </div>
-      ) : (
-        <p className="rounded-xl border border-dashed border-[var(--border)] bg-white p-4 text-sm text-[var(--text-muted)]">
-          No running projects. Add one for each site to see what you billed, received and spent on it.
-        </p>
-      )}
+      <ProjectsTable rows={projects} clients={clients} limit={5} />
     </section>
   );
 }
 
 async function RecentTransactions() {
-  const [transactions, expenses] = await Promise.all([listTransactions(12), listExpenses(12)]);
+  const [transactions, expenses, income] = await Promise.all([listTransactions(12), listExpenses(12), listOtherIncome(12)]);
   const recent = [
     ...transactions.map((t) => ({
       id: t.id,
@@ -248,6 +229,7 @@ async function RecentTransactions() {
       mode: t.mode,
     })),
     ...expenses.map((e) => ({ id: e.id, date: e.expense_date, at: e.created_at ?? "", name: e.category, category: "Expense", what: e.project_name ?? "Other expense", amount: e.amount, mode: e.payment_mode })),
+    ...income.map((e) => ({ id: e.id, date: e.expense_date, at: e.created_at ?? "", name: e.category, category: "Income", what: "Other income", amount: e.amount, mode: e.payment_mode })),
   ]
     .sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at))
     .slice(0, 12);
@@ -271,7 +253,7 @@ async function RecentTransactions() {
           <TableBody>
             {recent.map((t) => (
               <TableRow key={t.id}>
-                <TableCell className="whitespace-nowrap">{formatDate(t.date)}</TableCell>
+                <TableCell className="whitespace-nowrap"><EntryDate date={t.date} at={t.at} /></TableCell>
                 <TableCell className="font-medium">{t.name}</TableCell>
                 <TableCell className="text-[var(--text-muted)]">{t.category}</TableCell>
                 <TableCell className="text-[var(--text-muted)]">

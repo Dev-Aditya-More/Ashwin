@@ -19,8 +19,7 @@ import { clientBillOptions } from "@/lib/pay-against";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { ClientLedgerTable } from "@/components/admin/EntityLedger";
-import { ProjectCard } from "@/components/admin/ProjectCard";
-import { getProjectMoney } from "@/lib/actions/projects";
+import { ProjectsTable } from "@/components/admin/ProjectsTable";
 import { formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 
@@ -41,12 +40,11 @@ export default async function ClientDetailPage({
   // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
   const current = clientSinceSettlement(data.work, data.payments);
   const { work, payments } = current;
-  const [clientEstimates, { rows: allBills }, { rows: allQuotes }, converted, projectMoney] = await Promise.all([
+  const [clientEstimates, { rows: allBills }, { rows: allQuotes }, converted] = await Promise.all([
     listClientEstimates(id),
     listInvoices(),
     listQuotations(),
     getQuoteConversions(true),
-    getProjectMoney(projects.map((p) => p.id)),
   ]);
   // Quotations and estimates only join the client's ledger once their Detail Sheet is made: a confirmed estimate,
   // and the quotation it came from (struck through). Pending ones stay in the Quotations / Estimates pages.
@@ -109,9 +107,7 @@ export default async function ClientDetailPage({
       {projects.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Projects</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {projects.map((p) => <ProjectCard key={p.id} project={p} money={projectMoney[p.id]} />)}
-          </div>
+          <ProjectsTable rows={projects.map((p) => ({ ...p, client_name: client.name }))} clients={[client]} limit={5} hideClient />
         </section>
       )}
 

@@ -20,6 +20,24 @@ export function formatDate(date: string | Date): string {
   }).format(new Date(date));
 }
 
+/** Clock time in India, e.g. "5:24 pm". Built by hand so server and browser give the same text. */
+export function formatTime(at: string | Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).formatToParts(new Date(at));
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("hour")}:${part("minute")} ${part("dayPeriod").toLowerCase()}`;
+}
+
+/**
+ * When an entry was saved: just the time when that was on the entry's own date, else the day too, so a payment
+ * written down two days later does not look as if it came in at that hour. Empty without a saved time.
+ */
+export function savedTime(date: string, createdAt?: string | null): string {
+  const at = createdAt ? new Date(createdAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return "";
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+  return day === date.slice(0, 10) ? formatTime(at) : `Added ${formatDate(day)}, ${formatTime(at)}`;
+}
+
 /** Good Morning / Afternoon / Evening - based on the current hour in India. */
 export function getGreeting(): string {
   const hour = Number(
