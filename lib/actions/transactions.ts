@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { must } from "@/lib/supabase-rows";
 import type { Transaction, TransactionKind } from "@/lib/types";
 
 export type TransactionRow = {
@@ -64,7 +65,7 @@ export async function listTransactions(
     query = query.gte("txn_date", from).lt("txn_date", nextMonth);
   }
 
-  const [{ data: rows }, { data: clients }, { data: labourers }, { data: vendors }] =
+  const [rowsRes, { data: clients }, { data: labourers }, { data: vendors }] =
     await Promise.all([
       query,
       supabase.from("clients").select("id, name"),
@@ -76,7 +77,7 @@ export async function listTransactions(
   const labourNames = new Map((labourers ?? []).map((l) => [l.id, l.name]));
   const vendorNames = new Map((vendors ?? []).map((v) => [v.id, v.name]));
 
-  return ((rows ?? []) as Transaction[]).map((t) => {
+  return ((must(rowsRes) ?? []) as Transaction[]).map((t) => {
     const category = CATEGORY_BY_KIND[t.kind];
     const name =
       category === "Client"

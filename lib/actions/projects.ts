@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { projectMoney, type ProjectMoney } from "@/lib/project-money";
-import { findLastAdvances, hasEnded, type AdvanceRow } from "@/lib/project-status";
+import { projectDates, type DatePayment, type DateWork } from "@/lib/project-dates";
+import { hasEnded } from "@/lib/project-status";
+import { one, readAll, removeRow } from "@/lib/supabase-rows";
 import { todayIST } from "@/lib/today";
 import type { Project } from "@/lib/types";
 
@@ -25,13 +27,11 @@ export async function listProjects(): Promise<
 
 export async function getProject(id: string) {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  return one(await supabase
     .from("projects")
     .select("*, clients(id, name)")
     .eq("id", id)
-    .single();
-  if (error) throw error;
-  return data;
+    .single());
 }
 
 export async function listClientsForSelect() {
@@ -40,59 +40,76 @@ export async function listClientsForSelect() {
   return data ?? [];
 }
 
-/** Projects with the newest money received from the client for each, for the project lists. */
+/** Projects with their client's address and the dates worked out from the ledger, for the project lists. */
 export async function listProjectRows(clientId?: string) {
   const supabase = await createClient();
-  const payments: AdvanceRow[] = [];
-  const read = async () => {
-    // In pages: Supabase returns at most 1000 rows per request.
-    for (let from = 0; ; from += 1000) {
-      let q = supabase.from("client_payments").select("project_id, client_id, amount, payment_date, created_at, is_refund").gt("amount", 0);
-      if (clientId) q = q.eq("client_id", clientId);
-      const { data, error } = await q.order("id").range(from, from + 999);
-      if (error) throw error;
-      payments.push(...(data as AdvanceRow[]));
-      if (data.length < 1000) return;
-    }
-  };
-  const [projects] = await Promise.all([listProjects(), read()]);
-  const advances = findLastAdvances(projects, payments);
-  return projects.filter((p) => !clientId || p.client_id === clientId).map((p) => ({ ...p, advance: advances[p.id] ?? null }));
+  const read = <T,>(table: string, columns: string) =>
+    readAll<T>((a, b) => {
+      const q = supabase.from(table).select(columns);
+      return (clientId ? q.eq("client_id", clientId) : q).order("id").range(a, b);
+    });
+  const [projects, work, payments, estimates, bills] = await Promise.all([
+    read<Project & { clients: { name: string; address: string | null } | null }>("projects", "*, clients(name, address)"),
+    read<DateWork>("client_work", "*"),
+    read<DatePayment>("client_payments", "*"),
+    read<{ id: string; client_work_id: string | null; confirmed_at: string | null; site_name: string | null }>("estimates", "id, client_work_id, confirmed_at, site_name"),
+    read<{ estimate_id: string | null; doc_date: string }>("gst_invoices", "id, estimate_id, doc_date"),
+  ]);
+  const dates = projectDates(projects, work, payments, estimates, bills);
+  return projects
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map(({ clients, ...p }) => ({
+      ...p,
+      client_name: clients?.name ?? null,
+      ...dates[p.id],
+      // A site is at the client's address; until that is saved, whatever was already written for the project or its estimate.
+      address: clients?.address || p.site_address || dates[p.id].site || null,
+    }));
+}
+
+/** One project with the same details, or null when it does not exist. */
+export async function getProjectRow(id: string) {
+  const project = await getProject(id);
+  if (!project) return null;
+  return (await listProjectRows(project.client_id ?? undefined)).find((p) => p.id === id) ?? null;
 }
 
 /** A date column is not there yet (migration 0025 or 0026 pending). */
 const noDateColumn = (error: { code?: string } | null) => ["42703", "PGRST204"].includes(error?.code ?? "");
 const DATES_SETUP =
   "To save project dates, open the Supabase SQL editor, run supabase/migrations/0026_paid_discounts_and_project_start.sql, then try again.";
-/** Start and end date from the form. A completed project always has an end date; a running one may have a planned one. */
-function projectDates(formData: FormData, status: string): { dates: { started_on?: string; ended_on: string | null } } | { error: string } {
-  const start = String(formData.get("started_on") ?? "");
-  const ended_on = String(formData.get("ended_on") ?? "") || (hasEnded(status) ? todayIST() : null);
-  if (start && ended_on && ended_on < start) return { error: "The end date cannot be before the start date." };
-  // Left as it was shown, the start date is not written, so a project keeps following the day it was added.
-  return { dates: { ended_on, ...(start && start !== formData.get("started_was") ? { started_on: start } : {}) } };
+/**
+ * Start and billed date from the form. A date left as it was shown is not written, so it keeps following the entries
+ * and bills. A project marked completed without a billed date gets today's.
+ */
+function projectDatesFrom(formData: FormData, status: string): { dates: { started_on?: string | null; ended_on?: string | null } } | { error: string } {
+  const get = (k: string) => String(formData.get(k) ?? "");
+  const start = get("started_on");
+  const billed = get("ended_on") || (hasEnded(status) ? todayIST() : "");
+  const dates = {
+    ...(start !== get("started_was") ? { started_on: start || null } : {}),
+    ...(billed !== get("ended_was") ? { ended_on: billed || null } : {}),
+  };
+  if (Object.keys(dates).length && start && billed && billed < start) return { error: "The billed date cannot be before the start date." };
+  return { dates };
 }
 
 export async function createProject(formData: FormData): Promise<{ error?: string } | void> {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Enter a project name." };
   const client_id = String(formData.get("client_id") ?? "") || null;
-  const site_address = String(formData.get("site_address") ?? "").trim() || null;
   const status = String(formData.get("status") ?? "ongoing");
 
   const supabase = await createClient();
   const fy = await supabase.from("financial_years").select("id").eq("is_active", true).maybeSingle();
-  const checked = projectDates(formData, status);
+  const checked = projectDatesFrom(formData, status);
   if ("error" in checked) return checked;
-  const { ended_on, started_on } = checked.dates;
   const { error } = await supabase.from("projects").insert({
     name,
     client_id,
-    site_address,
     status,
     financial_year_id: fy.data?.id ?? null,
-    ...(ended_on ? { ended_on } : {}),
-    ...(started_on ? { started_on } : {}),
+    ...checked.dates,
   });
   if (error) return { error: noDateColumn(error) ? DATES_SETUP : "Could not add the project. Please try again." };
   revalidatePath("/admin", "layout");
@@ -206,26 +223,23 @@ export async function quickAddProject(name: string, clientId?: string): Promise<
 
 export async function updateProject(id: string, formData: FormData): Promise<{ error?: string } | void> {
   const name = String(formData.get("name") ?? "").trim();
+  if (!name) return { error: "Enter a project name." };
   const client_id = String(formData.get("client_id") ?? "") || null;
-  const site_address = String(formData.get("site_address") ?? "").trim() || null;
   const status = String(formData.get("status") ?? "ongoing");
 
   const supabase = await createClient();
-  const checked = projectDates(formData, status);
+  const checked = projectDatesFrom(formData, status);
   if ("error" in checked) return checked;
-  const row = { name, client_id, site_address, status };
-  let { error } = await supabase.from("projects").update({ ...row, ...checked.dates }).eq("id", id);
-  if (error && noDateColumn(error)) {
-    if (checked.dates.ended_on || checked.dates.started_on) return { error: DATES_SETUP };
-    ({ error } = await supabase.from("projects").update(row).eq("id", id));
-  }
+  const row = { name, client_id, status };
+  const { error } = await supabase.from("projects").update({ ...row, ...checked.dates }).eq("id", id);
+  if (error && noDateColumn(error)) return { error: DATES_SETUP };
   if (error) return { error: "Could not save the project. Please try again." };
   revalidatePath("/admin", "layout");
 }
 
 export async function deleteProject(id: string) {
   const supabase = await createClient();
-  await supabase.from("projects").delete().eq("id", id);
+  await removeRow(supabase, "projects", id);
   revalidatePath("/admin", "layout");
   redirect("/admin/projects");
 }

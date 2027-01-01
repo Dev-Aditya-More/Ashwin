@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { loadAllFlows, type FlowRow } from "@/lib/revenue";
+import { must, readAll } from "@/lib/supabase-rows";
 import type {
   ClientBalance,
   LabourBalance,
@@ -46,6 +47,8 @@ export type MonthlyRow = {
   net: number;
 };
 
+type Named = { id: string; name: string };
+
 function sum(rows: { balance: number }[] | null) {
   return (rows ?? []).reduce((acc, r) => acc + Number(r.balance), 0);
 }
@@ -71,12 +74,12 @@ export async function getDashboardData(): Promise<DashboardData> {
     recentTxns,
   ] = await Promise.all([
     supabase.from("financial_years").select("*").eq("is_active", true).maybeSingle(),
-    supabase.from("client_balances").select("*"),
-    supabase.from("labour_balances").select("*"),
-    supabase.from("vendor_balances").select("*"),
-    supabase.from("clients").select("id, name"),
-    supabase.from("labourers").select("id, name"),
-    supabase.from("vendors").select("id, name"),
+    readAll<ClientBalance>((a, b) => supabase.from("client_balances").select("*").order("client_id").range(a, b)),
+    readAll<LabourBalance>((a, b) => supabase.from("labour_balances").select("*").order("labourer_id").range(a, b)),
+    readAll<VendorBalance>((a, b) => supabase.from("vendor_balances").select("*").order("vendor_id").range(a, b)),
+    readAll<Named>((a, b) => supabase.from("clients").select("id, name").order("id").range(a, b)),
+    readAll<Named>((a, b) => supabase.from("labourers").select("id, name").order("id").range(a, b)),
+    readAll<Named>((a, b) => supabase.from("vendors").select("id, name").order("id").range(a, b)),
     loadAllFlows(supabase),
     supabase
       .from("all_transactions")
@@ -96,19 +99,19 @@ export async function getDashboardData(): Promise<DashboardData> {
   const vendorBillsFy = asBills(flows.vendor.filter(inFy));
   const expensesFy = flows.expenses.filter(inFy);
 
-  const clientReceivable = sum(clientBalances.data as ClientBalance[]);
-  const labourDue = sum(labourBalances.data as LabourBalance[]);
-  const vendorPayable = sum(vendorBalances.data as VendorBalance[]);
+  const clientReceivable = sum(clientBalances);
+  const labourDue = sum(labourBalances);
+  const vendorPayable = sum(vendorBalances);
 
   const totalRevenue = clientWorkFy.reduce((a, r) => a + Number(r.amount), 0);
   const totalLabourCost = labourWorkFy.reduce((a, r) => a + Number(r.amount), 0);
   const totalVendorCost = vendorBillsFy.reduce((a, r) => a + Number(r.amount), 0);
 
-  const clientNames = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
-  const labourNames = new Map((labourers.data ?? []).map((l) => [l.id, l.name]));
-  const vendorNames = new Map((vendors.data ?? []).map((v) => [v.id, v.name]));
+  const clientNames = new Map(clients.map((c) => [c.id, c.name]));
+  const labourNames = new Map(labourers.map((l) => [l.id, l.name]));
+  const vendorNames = new Map(vendors.map((v) => [v.id, v.name]));
 
-  const allTxns = (recentTxns.data ?? []) as Transaction[];
+  const allTxns = (must(recentTxns) ?? []) as Transaction[];
   const clientTxns = allTxns.filter((t) => t.kind.startsWith("client_")).slice(0, 4);
   const labourTxns = allTxns.filter((t) => t.kind.startsWith("labour_")).slice(0, 4);
   const vendorTxns = allTxns.filter((t) => t.kind.startsWith("vendor_")).slice(0, 4);
@@ -156,7 +159,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     totalVendorCost,
     totalExpenses: expensesFy.reduce((a, r) => a + r.amount, 0),
     activeAccounts:
-      (clients.data?.length ?? 0) + (labourers.data?.length ?? 0) + (vendors.data?.length ?? 0),
+      clients.length + labourers.length + vendors.length,
     clientActivity,
     labourActivity,
     vendorActivity,

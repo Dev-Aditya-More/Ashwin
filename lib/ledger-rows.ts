@@ -92,8 +92,18 @@ const finish = (rows: Keyed[]): LedgerPrintRow[] =>
     .sort((a, b) => a.key.localeCompare(b.key))
     .map((r) => ({ date: r.date, particulars: r.particulars, debit: r.debit, credit: r.credit, discount: r.discount }));
 
-/** The Due booked by a Detail Sheet is described as "Estimate / Detail Sheet <no>" - on the ledger the Bill No. says it all. */
+/** How a Detail Sheet's entry in the ledger is described; its bill_no holds the estimate's number. */
 const AUTO_DETAIL_SHEET = /^Estimate \/ Detail Sheet\b/i;
+
+export type BillNo = { no: string; estimate_no: string | null };
+
+/** "Bill AE/2026/27-001 (Estimate 2026-27/001)" once a Detail Sheet is billed, "Estimate 2026-27/001" before that. */
+function workLabel(w: ClientWork, billOf: Map<string, string>): string {
+  if (!w.bill_no) return w.description ?? "";
+  const bill = billOf.get(w.bill_no);
+  if (!AUTO_DETAIL_SHEET.test(w.description ?? "")) return [`Bill ${w.bill_no}`, w.description].filter(Boolean).join(" - ");
+  return bill ? `Bill ${bill} (Estimate ${w.bill_no})` : `Estimate ${w.bill_no}`;
+}
 
 /** A discount added by hand: saved with the payments, but no money came in. */
 export const isOnlyDiscount = (p: ClientPayment) => !p.is_refund && !Number(p.amount) && Number(p.discount_amount) > 0;
@@ -109,14 +119,13 @@ export function clientPaymentLabel(p: ClientPayment): string {
  * Debit = work billed; credit = money really received (a refund is taken off it); discount is kept apart, so the
  * totals match the cards on the client's page.
  */
-export function clientLedgerRows(work: ClientWork[], payments: ClientPayment[], options: BillOption[] = []): LedgerPrintRow[] {
+export function clientLedgerRows(work: ClientWork[], payments: ClientPayment[], options: BillOption[] = [], bills: BillNo[] = []): LedgerPrintRow[] {
+  const billOf = new Map(bills.filter((b) => b.estimate_no).map((b) => [b.estimate_no as string, b.no]));
   return finish([
     ...work.map((w) => ({
       key: `${w.work_date}T${w.created_at}`,
       date: w.work_date,
-      particulars: w.bill_no
-        ? [`Bill ${w.bill_no}`, AUTO_DETAIL_SHEET.test(w.description ?? "") ? "" : w.description].filter(Boolean).join(" - ")
-        : w.description ?? "",
+      particulars: workLabel(w, billOf),
       debit: Number(w.amount),
       credit: 0,
     })),

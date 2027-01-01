@@ -9,6 +9,7 @@ import { getReceivables } from "@/lib/actions/receivables";
 import { listProjectRows, listProjects, listClientsForSelect } from "@/lib/actions/projects";
 import { AddProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
 import { ProjectsTable } from "@/components/admin/ProjectsTable";
+import { EntryCards } from "@/components/admin/EntryCards";
 import { EntryDate } from "@/components/admin/EntryDate";
 import { listExpenses, listOtherIncome } from "@/lib/actions/expenses";
 import { BUCKETS } from "@/lib/ageing";
@@ -238,7 +239,11 @@ async function RecentTransactions() {
       <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-2)]">
         <p className="font-semibold text-sm">Recent Transactions</p>
       </div>
-      <div className="overflow-x-auto">
+      <EntryCards
+        empty="No transactions saved yet."
+        rows={recent.map((t) => ({ id: t.id, title: t.name, date: t.date, at: t.at, what: t.what, note: [t.category, t.mode].filter(Boolean).join(" · "), amount: formatMoney(t.amount) }))}
+      />
+      <div className="hidden overflow-x-auto md:block">
         <Table>
           <TableHeader>
             <TableRow>

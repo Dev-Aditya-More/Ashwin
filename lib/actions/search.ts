@@ -22,7 +22,7 @@ export async function searchAll(rawQuery: string): Promise<SearchResult[]> {
     supabase.from("clients").select("id, name, phone").ilike("name", like).limit(5),
     supabase.from("labourers").select("id, name, phone").ilike("name", like).limit(5),
     supabase.from("vendors").select("id, name, category").ilike("name", like).limit(5),
-    supabase.from("projects").select("id, name, site_address").ilike("name", like).limit(5),
+    supabase.from("projects").select("id, name, clients(address)").ilike("name", like).limit(5),
   ]);
 
   const results: SearchResult[] = [
@@ -50,7 +50,7 @@ export async function searchAll(rawQuery: string): Promise<SearchResult[]> {
     ...(projects.data ?? []).map((p) => ({
       id: p.id,
       title: p.name,
-      subtitle: p.site_address ?? "Project / Site",
+      subtitle: (p as unknown as { clients: { address: string | null } | null }).clients?.address || "Project / Site",
       category: "Project" as const,
       href: `/admin/projects/${p.id}`,
     })),

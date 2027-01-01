@@ -52,12 +52,12 @@ const TONE: Record<MoneyRow["type"], string> = {
 const muted = "text-[var(--text-muted)]";
 
 const COLUMNS: Column<MoneyRow>[] = [
-  { id: "date", header: "Date", value: (r) => r.date, cell: (r) => <EntryDate date={r.date} at={r.at} />, filter: "date", className: `${muted} whitespace-nowrap` },
-  { id: "type", header: "Type", value: (r) => r.type, cell: (r) => <span className={`rounded-full border px-2 py-0.5 text-xs ${TONE[r.type]}`}>{r.type}</span> },
-  { id: "name", header: "Name", value: (r) => r.name, cell: (r) => (r.href ? <Link href={r.href} className="hover:underline">{r.name}</Link> : r.name), className: "font-medium" },
+  { id: "date", card: "sub", header: "Date", value: (r) => r.date, cell: (r) => <EntryDate date={r.date} at={r.at} />, filter: "date", className: `${muted} whitespace-nowrap` },
+  { id: "type", card: "sub", header: "Type", value: (r) => r.type, cell: (r) => <span className={`rounded-full border px-2 py-0.5 text-xs ${TONE[r.type]}`}>{r.type}</span> },
+  { id: "name", card: "title", header: "Name", value: (r) => r.name, cell: (r) => (r.href ? <Link href={r.href} className="hover:underline">{r.name}</Link> : r.name), className: "font-medium" },
   { id: "details", header: "Details", value: (r) => r.details, cell: (r) => r.details || "-", filter: "text", className: muted },
-  { id: "in", header: "Money In", value: (r) => r.moneyIn, cell: (r) => (r.moneyIn ? formatMoney(r.moneyIn) : ""), filter: "range", align: "right", className: "text-emerald-600" },
-  { id: "out", header: "Money Out", value: (r) => r.moneyOut, cell: (r) => (r.moneyOut ? formatMoney(r.moneyOut) : ""), filter: "range", align: "right", className: "text-rose-600" },
+  { id: "in", card: "end", header: "Money In", value: (r) => r.moneyIn, cell: (r) => (r.moneyIn ? formatMoney(r.moneyIn) : ""), filter: "range", align: "right", className: "text-emerald-600" },
+  { id: "out", card: "end", header: "Money Out", value: (r) => r.moneyOut, cell: (r) => (r.moneyOut ? formatMoney(r.moneyOut) : ""), filter: "range", align: "right", className: "text-rose-600" },
 ];
 
 /** The month on one sheet: totals, other expenses by type, and every entry day by day. */
@@ -124,6 +124,7 @@ export function MonthSheet({ month, sheet, projects }: { projects: ProjectOption
               ]
             : [{ label: "Open ledger", onSelect: () => router.push(r.href!) }]
         }
+        totals={(shown) => [["Money in", formatMoney(shown.reduce((s, r) => s + r.moneyIn, 0))], ["Money out", formatMoney(shown.reduce((s, r) => s + r.moneyOut, 0))]]}
         footer={(shown) => (
           <tr className="border-t bg-[var(--bg-2)] font-semibold">
             <td className="p-2" colSpan={4}>Total ({shown.length})</td>

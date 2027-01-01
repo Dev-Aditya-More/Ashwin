@@ -48,7 +48,7 @@ export type Project = {
   created_at: string;
   /** Own start date (migration 0026); without one the day it was added counts. */
   started_on?: string | null;
-  /** The day it was completed, or the planned end while it runs (migration 0025). */
+  /** Billed date (work completed) typed by hand; without one it comes from the bills (migration 0025). */
   ended_on?: string | null;
 };
 

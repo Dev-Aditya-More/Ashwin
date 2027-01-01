@@ -9,15 +9,18 @@ import { Button } from "@/components/ui/button";
 import { createProject, updateProject } from "@/lib/actions/projects";
 import { AddableSelect } from "@/components/admin/dialogs/shared";
 import { createDocClient } from "@/lib/actions/documents";
-import { hasEnded, startDay } from "@/lib/project-status";
+import { hasEnded } from "@/lib/project-status";
 import { todayIST } from "@/lib/today";
 import type { Project } from "@/lib/types";
 
-/** Status with the start and end date. While the project runs, the end date is the planned one. */
-function StatusAndDates({ project }: { project?: Pick<Project, "status" | "started_on" | "ended_on" | "created_at"> }) {
+/** A project with its dates as the lists show them (see lib/project-dates.ts). */
+export type EditableProject = Pick<Project, "id" | "name" | "client_id" | "status"> & { start: string; billed: string | null; fromBill: boolean; over: boolean };
+
+/** Status with the start and billed date. */
+function StatusAndDates({ project }: { project?: EditableProject }) {
   const [status, setStatus] = useState<string>(project?.status ?? "ongoing");
-  const [end, setEnd] = useState(project?.ended_on ?? "");
-  const start = project ? startDay(project) : todayIST();
+  const [billed, setBilled] = useState(project?.billed ?? "");
+  const start = project ? project.start : todayIST();
   return (
     <>
       <div className="space-y-1.5">
@@ -28,8 +31,8 @@ function StatusAndDates({ project }: { project?: Pick<Project, "status" | "start
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
-            // It ended today unless an earlier day was already there.
-            if (hasEnded(e.target.value) && (!end || end > todayIST())) setEnd(todayIST());
+            // Completed today unless a day was already there.
+            if (hasEnded(e.target.value) && !billed) setBilled(todayIST());
           }}
           className="w-full h-9 rounded-md border border-[var(--border)] bg-background px-3 text-sm"
         >
@@ -37,18 +40,28 @@ function StatusAndDates({ project }: { project?: Pick<Project, "status" | "start
           <option value="completed">Completed</option>
           <option value="on_hold">On Hold</option>
         </select>
+        {project?.over && !hasEnded(status) && (
+          <p className="text-xs text-[var(--text-muted)]">This project is billed and fully paid, so it is in the Ended list. It comes back when new work is billed.</p>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="min-w-0 space-y-1.5">
           <Label htmlFor="started_on">Start Date</Label>
           <Input id="started_on" name="started_on" type="date" className="min-w-0 max-w-full" defaultValue={start} />
+          {/* A new project only keeps a start date when another day is picked. */}
           <input type="hidden" name="started_was" value={start} />
         </div>
         <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="ended_on">{hasEnded(status) ? "End Date" : "Planned End Date"}</Label>
-          <Input id="ended_on" name="ended_on" type="date" className="min-w-0 max-w-full" required={hasEnded(status)} value={end} onChange={(e) => setEnd(e.target.value)} />
+          <Label htmlFor="ended_on">Billed Date</Label>
+          <Input id="ended_on" name="ended_on" type="date" className="min-w-0 max-w-full" value={billed} readOnly={project?.fromBill} onChange={(e) => setBilled(e.target.value)} />
+          <input type="hidden" name="ended_was" value={project?.billed ?? ""} />
         </div>
       </div>
+      <p className="text-xs text-[var(--text-muted)]">
+        {project?.fromBill
+          ? "Billed Date is the date on the bill. To change it, change the date on the bill."
+          : "Billed Date is when the work was completed. It fills in by itself once the Detail Sheet is billed."}
+      </p>
     </>
   );
 }
@@ -95,10 +108,6 @@ export function AddProjectDialog({ clients, small }: { clients: { id: string; na
         <Label htmlFor="client_id">Client</Label>
         <ClientSelect clients={clients} />
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="site_address">Site Address</Label>
-        <Input id="site_address" name="site_address" />
-      </div>
       <StatusAndDates />
     </FormDialog>
   );
@@ -110,7 +119,7 @@ export function EditProjectDialog({
   open,
   onOpenChange,
 }: {
-  project: Pick<Project, "id" | "name" | "client_id" | "site_address" | "status" | "started_on" | "ended_on" | "created_at">;
+  project: EditableProject;
   clients: { id: string; name: string }[];
   /** Open it from outside (e.g. a list's pencil) instead of its own Edit button. */
   open?: boolean;
@@ -131,10 +140,6 @@ export function EditProjectDialog({
       <div className="space-y-1.5">
         <Label htmlFor="client_id">Client</Label>
         <ClientSelect clients={clients} defaultValue={project.client_id ?? ""} />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="site_address">Site Address</Label>
-        <Input id="site_address" name="site_address" defaultValue={project.site_address ?? ""} />
       </div>
       <StatusAndDates project={project} />
     </FormDialog>

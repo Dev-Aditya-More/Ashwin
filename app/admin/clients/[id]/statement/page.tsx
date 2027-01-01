@@ -14,18 +14,13 @@ export default async function ClientStatementPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  let data;
-  try {
-    data = await getClient(id);
-  } catch {
-    notFound();
-  }
+  const data = await getClient(id);
   const { client } = data;
   // A settled account starts fresh: the statement covers the current account only.
   const { work, payments } = clientSinceSettlement(data.work, data.payments);
   if (!client) notFound();
 
-  const rows = clientLedgerRows(work, payments);
+  const rows = clientLedgerRows(work, payments, [], data.billNos);
   const withBalance: ((typeof rows)[number] & { balance: number })[] = [];
   for (const r of rows) {
     const previousBalance = withBalance.at(-1)?.balance ?? 0;
@@ -44,7 +39,7 @@ export default async function ClientStatementPage({
   const divine = false;
 
   return (
-    <div className="max-w-3xl mx-auto p-6 sm:p-10 print:p-0">
+    <div className="max-w-3xl mx-auto p-4 sm:p-10 print:p-0">
       <div className="flex items-center justify-between mb-8 print:hidden">
         <Link
           href={`/admin/clients/${id}`}
@@ -92,7 +87,8 @@ export default async function ClientStatementPage({
         {client.phone && <p className="text-sm text-[var(--text-muted)]">{client.phone}</p>}
       </div>
 
-      <table className="w-full text-sm mb-8">
+      <div className="mb-8 overflow-x-auto">
+      <table className="w-full text-sm">
         <thead>
           <tr
             className="border-b border-[var(--border)] text-left text-xs uppercase tracking-wide text-[var(--text-muted)]"
@@ -126,6 +122,7 @@ export default async function ClientStatementPage({
           )}
         </tbody>
       </table>
+      </div>
 
       <div className="flex justify-end">
         <div className="w-full sm:w-64 space-y-1.5 text-sm">
@@ -147,8 +144,8 @@ export default async function ClientStatementPage({
             className="flex justify-between border-t border-[var(--border)] pt-1.5 text-base"
             style={divine ? { background: theme.accent, color: "#fff", padding: "6px 8px", borderRadius: 6, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" } : undefined}
           >
-            <span className="font-semibold">Balance Due</span>
-            <span className="font-semibold">{formatMoney(balanceDue)}</span>
+            <span className="font-semibold">{balanceDue < 0 ? "Advance With Us" : "Balance Due"}</span>
+            <span className="font-semibold">{formatMoney(Math.abs(balanceDue))}</span>
           </div>
         </div>
       </div>

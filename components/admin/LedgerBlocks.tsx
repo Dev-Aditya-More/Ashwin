@@ -108,6 +108,13 @@ export function QuickAccess() {
   );
 }
 
+const PARTS = [
+  ["revenue", "Received"],
+  ["labour", "Labour"],
+  ["vendor", "Vendors"],
+  ["expenses", "Expenses"],
+] as const;
+
 export function MonthlyPerformance({
   rows,
   dailyRows,
@@ -132,6 +139,12 @@ export function MonthlyPerformance({
     }),
     { revenue: 0, labour: 0, vendor: 0, expenses: 0, net: 0 }
   );
+  // Phones list only the months or days that had money in or out.
+  const phoneRows = (
+    filtering
+      ? dailyRows!.map((d) => ({ ...d, from: d.key, to: d.key, label: formatDate(d.key), href: undefined }))
+      : rows.map((m) => ({ ...m, ...monthRange(m.key), label: `${m.month} ${m.year}`, href: `/admin?from=${monthRange(m.key).from}&to=${monthRange(m.key).to}` }))
+  ).filter((r) => r.revenue || r.labour || r.vendor || r.expenses);
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-white overflow-hidden">
@@ -174,7 +187,42 @@ export function MonthlyPerformance({
           )}
         </form>
       </div>
-      <div className="overflow-x-auto">
+      <div className="md:hidden">
+        {totalRows.length > 0 && (
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-b border-[var(--border)] px-4 py-3">
+            <div className="col-span-2 flex items-baseline justify-between">
+              <dt className="text-sm font-semibold">Total left</dt>
+              <dd className={`text-lg font-semibold tabular-nums ${totals.net < 0 ? "text-rose-600" : "text-emerald-600"}`}>{formatMoney(totals.net)}</dd>
+            </div>
+            {PARTS.map(([c, label]) => (
+              <div key={c} className="min-w-0">
+                <dt className="text-[11px] text-[var(--text-muted)]">{label}</dt>
+                <dd className="text-sm font-semibold tabular-nums">{formatMoney(totals[c])}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <ul className="divide-y divide-[var(--border)]">
+          {phoneRows.map((r) => (
+            <li key={r.key} className="px-4 py-3 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                {r.href ? <Link href={r.href} className="font-medium text-[var(--brand-2)]">{r.label}</Link> : <span className="font-medium">{r.label}</span>}
+                <BreakdownCell category="net" value={r.net} from={r.from} to={r.to} label={r.label} className={`font-semibold tabular-nums ${r.net < 0 ? "text-rose-600" : "text-emerald-600"}`} />
+              </div>
+              <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                {PARTS.filter(([c]) => r[c]).map(([c, label]) => (
+                  <div key={c} className="flex justify-between gap-2">
+                    <span className="text-[var(--text-muted)]">{label}</span>
+                    <BreakdownCell category={c} value={r[c]} from={r.from} to={r.to} label={r.label} className="tabular-nums" />
+                  </div>
+                ))}
+              </div>
+            </li>
+          ))}
+          {phoneRows.length === 0 && <li className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">{filtering ? "No activity in that range." : "No money in or out yet this year."}</li>}
+        </ul>
+      </div>
+      <div className="hidden overflow-x-auto md:block">
         <Table>
           <TableHeader>
             <TableRow>

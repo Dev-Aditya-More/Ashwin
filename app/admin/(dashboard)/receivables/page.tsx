@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getReceivables } from "@/lib/actions/receivables";
+import { getReceivables, type Receivable } from "@/lib/actions/receivables";
 import { BUCKETS } from "@/lib/ageing";
 import { buildReminderMessage } from "@/lib/whatsapp";
 import { ClientName } from "@/components/admin/docs/shared";
@@ -27,6 +27,9 @@ function ageBadge(days: number) {
     : "bg-emerald-50 text-emerald-700 border-emerald-200";
   return <Badge className={tone}>{formatAge(days)}</Badge>;
 }
+
+const reminder = (r: Receivable) =>
+  buildReminderMessage({ name: r.name, brand: r.brand, outstanding: r.outstanding, oldestDays: r.oldestDays, overdue30: r.buckets.b30 + r.buckets.b60 + r.buckets.b90 });
 
 export default async function ReceivablesPage({ searchParams }: { searchParams: Promise<{ age?: string }> }) {
   const { age = "all" } = await searchParams;
@@ -80,7 +83,24 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         ))}
       </div>
 
-      <div className="rounded-xl border border-[var(--border)] bg-white overflow-x-auto">
+      <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-white md:hidden">
+        {rows.map((r) => (
+          <li key={r.id} className="space-y-2 px-4 py-3 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <Link href={`/admin/clients/${r.id}`} className="min-w-0 break-words font-medium hover:underline">{r.name}</Link>
+              <span className="shrink-0 font-semibold tabular-nums text-amber-700">{formatMoney(r.outstanding)}</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+              <span>Oldest bill {ageBadge(r.oldestDays)}</span>
+              <span>Last payment: {r.lastPaymentDate ? formatDate(r.lastPaymentDate) : "None yet"}</span>
+            </div>
+            <ReminderButtons phone={r.phone} message={reminder(r)} />
+          </li>
+        ))}
+        {rows.length === 0 && <li className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">{all.length === 0 ? "Nobody owes you anything right now." : "No clients in this age group."}</li>}
+      </ul>
+
+      <div className="hidden rounded-xl border border-[var(--border)] bg-white overflow-x-auto md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -96,13 +116,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
           </TableHeader>
           <TableBody>
             {rows.map((r) => {
-              const message = buildReminderMessage({
-                name: r.name,
-                brand: r.brand,
-                outstanding: r.outstanding,
-                oldestDays: r.oldestDays,
-                overdue30: r.buckets.b30 + r.buckets.b60 + r.buckets.b90,
-              });
+              const message = reminder(r);
               return (
                 <TableRow key={r.id}>
                   <TableCell className="font-medium">

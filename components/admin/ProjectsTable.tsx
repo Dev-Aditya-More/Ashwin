@@ -5,22 +5,30 @@ import Link from "next/link";
 import { formatDate, formatMoney } from "@/lib/format";
 import { AddValue, EditableName } from "@/components/admin/EditableCell";
 import { EditProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
-import { DataTable, type Column } from "@/components/admin/DataTable";
+import { DataTable, PhoneCard, type Column } from "@/components/admin/DataTable";
 import type { ProjectStatus } from "@/lib/types";
-import { hasEnded, startDay, STATUS_LABEL, STATUS_TONE, type Advance } from "@/lib/project-status";
+import type { Advance } from "@/lib/project-dates";
+import { STATUS_LABEL, STATUS_TONE } from "@/lib/project-status";
+import { EditClientButton } from "@/components/admin/docs/shared";
 
 export type ProjectRow = {
   id: string;
   name: string;
   client_id: string | null;
   client_name: string | null;
-  site_address: string | null;
+  /** The client's address: every site of theirs is there. */
+  address: string | null;
   status: ProjectStatus;
-  created_at: string;
-  started_on?: string | null;
-  ended_on?: string | null;
+  start: string;
+  /** Work completed. */
+  billed: string | null;
+  /** That date comes from the bill, so it is not typed. */
+  fromBill: boolean;
+  /** Nothing left to receive since this day. */
+  settled: string | null;
   /** Newest money received from the client for it. */
-  advance?: Advance | null;
+  advance: Advance | null;
+  over: boolean;
 };
 
 /** Each project with its site, dates and last advance. The rest of the money is in the client's ledger, one tap away. */
@@ -38,14 +46,15 @@ export function ProjectsTable({
   hideClient?: boolean;
 }) {
   const [ended, setEnded] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [row, setRow] = useState<ProjectRow | null>(null);
   const [open, setOpen] = useState(false);
   const edit = (p: ProjectRow) => {
     setRow(p);
     setOpen(true);
   };
-  const list = rows.filter((p) => hasEnded(p.status) === ended);
-  const count = (e: boolean) => rows.filter((p) => hasEnded(p.status) === e).length;
+  const list = rows.filter((p) => p.over === ended);
+  const count = (e: boolean) => rows.filter((p) => p.over === e).length;
 
   const name = (p: ProjectRow) => <EditableName href={`/admin/projects/${p.id}`} name={p.name} onEdit={() => edit(p)} />;
   const client = (p: ProjectRow) =>
@@ -56,9 +65,11 @@ export function ProjectsTable({
     ) : (
       <AddValue what="client" onClick={() => edit(p)} />
     );
-  const status = (p: ProjectRow) => <span className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_TONE[p.status] ?? ""}`}>{STATUS_LABEL[p.status] ?? p.status}</span>;
-  const site = (p: ProjectRow) => p.site_address || <AddValue what="site address" onClick={() => edit(p)} />;
-  const started = (p: ProjectRow) => formatDate(startDay(p));
+  const state = (p: ProjectRow) => (p.over ? "completed" : p.status);
+  const status = (p: ProjectRow) => <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ${STATUS_TONE[state(p)] ?? ""}`}>{STATUS_LABEL[state(p)] ?? state(p)}</span>;
+  const address = (p: ProjectRow) =>
+    p.address || (p.client_id && p.client_name ? <EditClientButton id={p.client_id} name={p.client_name} add="address" /> : <AddValue what="client" onClick={() => edit(p)} />);
+  const started = (p: ProjectRow) => formatDate(p.start);
   const advance = (p: ProjectRow) =>
     p.advance ? (
       <>
@@ -68,7 +79,8 @@ export function ProjectsTable({
     ) : (
       "None yet"
     );
-  const endDay = (p: ProjectRow) => (p.ended_on ? formatDate(p.ended_on) : <AddValue what="end date" onClick={() => edit(p)} />);
+  const billed = (p: ProjectRow) => (p.billed ? formatDate(p.billed) : "Not billed yet");
+  const settled = (p: ProjectRow) => (p.settled ? <span className="text-emerald-600">{formatDate(p.settled)}</span> : "Not settled yet");
 
   const tabs = (
     <div role="group" aria-label="Show projects" className="inline-flex gap-1 rounded-lg bg-[var(--bg-2)] p-1">
@@ -89,13 +101,14 @@ export function ProjectsTable({
   const muted = "text-[var(--text-muted)]";
 
   const columns: Column<ProjectRow>[] = [
-    { id: "name", header: "Project", value: (p) => p.name, filter: "text", cell: name },
-    { id: "client", header: "Client", value: (p) => p.client_name ?? "", cell: client },
-    { id: "site", header: "Site Address", value: (p) => p.site_address ?? "", cell: site, filter: "text", className: muted },
-    { id: "status", header: "Status", value: (p) => STATUS_LABEL[p.status] ?? p.status, cell: status },
-    { id: "started", header: "Start", value: startDay, cell: started, filter: "date", className: muted },
-    { id: "ended", header: ended ? "End" : "Planned End", value: (p) => p.ended_on ?? "", cell: endDay, filter: "date", className: muted },
-    { id: "advance", header: "Last Advance", value: (p) => p.advance?.amount ?? 0, cell: advance, filter: "range", align: "right", className: muted },
+    { id: "name", header: "Project", value: (p) => p.name, filter: "text", cell: name, card: "title" },
+    ...(hideClient ? [] : [{ id: "client", header: "Client", value: (p: ProjectRow) => p.client_name ?? "", cell: client, card: "sub" as const, showEmpty: true }]),
+    { id: "status", header: "Status", value: (p) => STATUS_LABEL[state(p)] ?? state(p), cell: status, card: "end" },
+    { id: "address", header: "Site Address", value: (p) => p.address ?? "", cell: address, filter: "text", className: muted, showEmpty: true },
+    { id: "start", header: "Start", value: (p) => p.start, cell: started, filter: "date", className: muted },
+    { id: "billed", header: "Billed Date", value: (p) => p.billed ?? "", cell: billed, filter: "date", className: muted, showEmpty: true },
+    { id: "settled", header: "Payment Settled", value: (p) => p.settled ?? "", cell: settled, filter: "date", className: muted, showEmpty: true },
+    { id: "advance", header: "Last Advance", value: (p) => p.advance?.amount ?? 0, cell: advance, filter: "range", align: "right", className: muted, showEmpty: true },
   ];
 
   return (
@@ -105,24 +118,30 @@ export function ProjectsTable({
       ) : (
         <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-white">
           <div className="border-b border-[var(--border)] px-4 py-2.5">{tabs}</div>
-          <ul className="divide-y divide-[var(--border)]">
+          <ul className="divide-y divide-[var(--border)] md:hidden">
             {list.slice(0, limit).map((p) => (
-              <li key={p.id} className="space-y-2 px-4 py-3 text-sm lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-6 lg:space-y-0">
+              <PhoneCard key={p.id} row={p} columns={columns} open={openId === p.id} onToggle={() => setOpenId(openId === p.id ? null : p.id)} />
+            ))}
+          </ul>
+          <ul className="hidden divide-y divide-[var(--border)] md:block">
+            {list.slice(0, limit).map((p) => (
+              <li key={p.id} className="grid gap-2 px-4 py-3 text-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center lg:gap-6">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     {name(p)}
                     {!hideClient && <div className="truncate">{client(p)}</div>}
                   </div>
-                  <span className="shrink-0">{status(p)}</span>
+                  <span className="shrink-0 pt-1">{status(p)}</span>
                 </div>
-                <dl className="grid grid-cols-3 gap-x-3 gap-y-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+                <dl className="grid grid-cols-[2fr_1fr_1fr_1fr_1fr] gap-x-4">
                   {([
-                    ["Site address", site(p), "col-span-3 lg:col-span-1"],
-                    ["Start", started(p), ""],
-                    [ended ? "End" : "Planned end", endDay(p), ""],
-                    ["Last advance", advance(p), ""],
-                  ] as const).map(([label, value, cls]) => (
-                    <div key={label} className={`min-w-0 ${cls}`}>
+                    ["Site address", address(p)],
+                    ["Start", started(p)],
+                    ["Billed date", billed(p)],
+                    ["Payment settled", settled(p)],
+                    ["Last advance", advance(p)],
+                  ] as const).map(([label, value]) => (
+                    <div key={label} className="min-w-0">
                       <dt className={`text-[11px] ${muted}`}>{label}</dt>
                       <dd className="break-words text-xs">{value}</dd>
                     </div>
@@ -130,8 +149,8 @@ export function ProjectsTable({
                 </dl>
               </li>
             ))}
-            {list.length === 0 && <li className={`px-4 py-6 text-center text-sm ${muted}`}>{empty}</li>}
           </ul>
+          {list.length === 0 && <p className={`px-4 py-6 text-center text-sm ${muted}`}>{empty}</p>}
           {list.length > limit && (
             <Link href="/admin/projects" className="block border-t border-[var(--border)] px-4 py-2 text-center text-xs font-medium text-[var(--brand-2)] hover:underline">
               View all {list.length}

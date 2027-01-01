@@ -6,6 +6,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { currentUserEmail, insertWithActor } from "@/lib/actions/audit-helper";
 import { syncMeasurementLinks } from "@/lib/measure-links";
+import { allocatePayments, type AllocPayment, type AllocWork } from "@/lib/pay-allocation";
+import { readAll } from "@/lib/supabase-rows";
 import { deleteSheetLabour } from "@/lib/sheet-labour";
 import {
   calcEstimate,
@@ -241,114 +243,73 @@ function flat<T extends { clients?: DocClient | null }>(r: T) {
   return { ...rest, client: clients ?? null };
 }
 
+/** Every row of a documents table; `missing` while its setup is pending. Any other failure is thrown, not shown as an empty list. */
+async function readDocs(page: Parameters<typeof readAll>[0]): Promise<{ data: unknown[]; missing: boolean }> {
+  const first = await page(0, 999);
+  if (first.error && isMissing(first.error)) return { data: [], missing: true };
+  return { data: await readAll((a, b) => (a === 0 ? Promise.resolve(first) : page(a, b))), missing: false };
+}
+
 export async function listQuotations(): Promise<{ rows: Quotation[]; setup: boolean }> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("quotations")
-    .select(`*, clients(${CLIENT_COLS})`)
-    .order("created_at", { ascending: false });
-  if (error) return { rows: [], setup: isMissing(error) };
+  const { data, missing } = await readDocs((a, b) =>
+    supabase.from("quotations").select(`*, clients(${CLIENT_COLS})`).order("created_at", { ascending: false }).order("id").range(a, b)
+  );
+  if (missing) return { rows: [], setup: true };
   return {
     rows: ((data ?? []) as Joined<Omit<Quotation, "client">>[]).map(flat) as unknown as Quotation[],
     setup: false,
   };
 }
 
-/**
- * Adds the advance each estimate can show: only the client's money still left over with us - net payments
- * minus all their OTHER work (a Detail Sheet's own ledger entry is not counted against itself). E.g. a client
- * with ₹37,000 unused credit gets an ₹8,30,000 estimate showing Advance ₹37,000, not everything they ever paid.
- */
-async function withPaid(supabase: Awaited<ReturnType<typeof createClient>>, rows: Estimate[]): Promise<Estimate[]> {
-  const ids = [...new Set(rows.map((r) => r.client_id))];
-  const [net, linked, { data: work }] = await Promise.all([
-    netPaidByClient(supabase, ids),
-    linkedPaid(supabase, ids),
+/** What each client's money has paid for, from their ledger (see lib/pay-allocation.ts). */
+async function loadPaid(supabase: SupabaseClient, clientIds: string[]) {
+  const ids = [...new Set(clientIds)];
+  type W = AllocWork & { client_id: string };
+  type P = AllocPayment & { client_id: string };
+  // A long list of ids does not fit in one request; everything is read then.
+  const read = <T,>(table: string, columns: string) =>
     ids.length
-      ? supabase.from("client_work").select("id, client_id, amount").in("client_id", ids)
-      : Promise.resolve({ data: [] as { id: string; client_id: string; amount: number }[] }),
+      ? readAll<T>((a, b) => {
+          const q = supabase.from(table).select(columns);
+          return (ids.length > 100 ? q : q.in("client_id", ids)).order("id").range(a, b);
+        })
+      : Promise.resolve([] as T[]);
+  const [work, payments, estimates] = await Promise.all([
+    read<W>("client_work", "id, client_id, amount, work_date, created_at"),
+    read<P>("client_payments", "*"),
+    read<{ id: string; client_work_id: string | null }>("estimates", "id, client_work_id"),
   ]);
-  const workByClient = new Map<string, number>();
-  const workById = new Map<string, number>();
-  for (const w of (work ?? []) as { id: string; client_id: string; amount: number }[]) {
-    workByClient.set(w.client_id, (workByClient.get(w.client_id) ?? 0) + Number(w.amount));
-    workById.set(w.id, Number(w.amount));
-  }
-  return rows.map((r) => {
-    // Payments recorded against this estimate, or the bill made from it, are exactly what was paid for it.
-    const against = linked.paidFor(r.id, r.client_work_id);
-    if (against !== undefined) return { ...r, paid: Math.min(Math.max(0, Math.round(against * 100) / 100), Number(r.total) || Infinity) };
-    const own = r.client_work_id ? workById.get(r.client_work_id) ?? 0 : 0;
-    const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own) - (linked.held.get(r.client_id) ?? 0);
-    return { ...r, paid: Math.min(Math.max(0, Math.round(credit * 100) / 100), Number(r.total) || Infinity) };
-  });
-}
-
-type LinkedPaid = {
-  /** Net money recorded against an estimate or the bill made from it; undefined when nothing is linked to it. */
-  paidFor: (estimateId: string | null, workId: string | null | undefined) => number | undefined;
-  /** Money held against estimates that are not in the ledger yet, per client: it is not free for other documents. */
-  held: Map<string, number>;
-};
-
-/**
- * Payments recorded against an estimate or bill. Each payment counts once, though a payment against a bill also
- * names its estimate. Works without migration 0017 (bill links only) and 0015 (no links: documents then fall back
- * to the client's unused credit).
- */
-async function linkedPaid(supabase: Awaited<ReturnType<typeof createClient>>, clientIds: string[]): Promise<LinkedPaid> {
-  type P = { client_id: string; client_work_id: string | null; estimate_id?: string | null; amount: number; is_refund?: boolean | null };
-  const byEstimate = new Map<string, number>();
-  const byWork = new Map<string, number>();
-  const held = new Map<string, number>();
-  const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
-  const signed = (p: P) => (p.is_refund ? -1 : 1) * Number(p.amount);
-
-  if (clientIds.length) {
-    const full = await supabase
-      .from("client_payments")
-      .select("client_id, client_work_id, estimate_id, amount, is_refund")
-      .gt("amount", 0) // amount 0 = only a discount
-      .in("client_id", clientIds)
-      .or("client_work_id.not.is.null,estimate_id.not.is.null");
-    const res = full.error
-      ? await supabase
-          .from("client_payments")
-          .select("client_id, client_work_id, amount, is_refund")
-          .gt("amount", 0)
-          .in("client_id", clientIds)
-          .not("client_work_id", "is", null)
-      : full;
-    const rows = (res.data ?? []) as P[];
-    for (const p of rows) {
-      if (p.estimate_id) add(byEstimate, p.estimate_id, signed(p));
-      else if (p.client_work_id) add(byWork, p.client_work_id, signed(p));
-    }
-    if (byEstimate.size) {
-      const { data: open } = await supabase.from("estimates").select("id").in("id", [...byEstimate.keys()]).is("client_work_id", null);
-      const pending = new Set(((open ?? []) as { id: string }[]).map((e) => e.id));
-      for (const p of rows) if (p.estimate_id && pending.has(p.estimate_id)) add(held, p.client_id, signed(p));
-    }
-  }
+  const workOf = new Map(estimates.map((e) => [e.id, e.client_work_id]));
+  const byClient = new Map<string, { work: W[]; payments: P[] }>(ids.map((id) => [id, { work: [], payments: [] }]));
+  for (const w of work) byClient.get(w.client_id)?.work.push(w);
+  for (const p of payments) byClient.get(p.client_id)?.payments.push(p);
+  const done = new Map([...byClient].map(([id, c]) => [id, allocatePayments(c.work, c.payments, workOf)]));
+  const amount = new Map(work.map((w) => [w.id, Number(w.amount) || 0]));
   return {
-    held,
-    paidFor: (estimateId, workId) => {
-      const a = estimateId ? byEstimate.get(estimateId) : undefined;
-      const b = workId ? byWork.get(workId) : undefined;
-      return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+    workOf,
+    /** Money and discount on one document; without a ledger entry yet, the client's money that is still free. */
+    paidFor(clientId: string, estimateId: string | null, total: number): { cash: number; discount: number } {
+      const a = done.get(clientId);
+      if (!a) return { cash: 0, discount: 0 };
+      const workId = estimateId ? workOf.get(estimateId) : null;
+      const own = workId ? a.byWork.get(workId) : undefined;
+      // A bill can be more than its ledger entry (GST added on the bill): money paid beyond the entry counts on it too.
+      const extra = workId && own ? (total > (amount.get(workId) ?? 0) ? a.credit : 0) : 0;
+      const got = own ?? (estimateId ? a.byOpenEstimate.get(estimateId) : undefined) ?? { cash: a.credit, discount: 0 };
+      const cash = Math.min(Math.max(0, got.cash + extra), total || Infinity);
+      return { cash: Math.round(cash * 100) / 100, discount: Math.round(Math.min(got.discount, Math.max(0, (total || Infinity) - cash)) * 100) / 100 };
     },
   };
 }
 
-/** Net payments per client (refunds subtracted), the source of every document's "Advance Received". */
-async function netPaidByClient(supabase: Awaited<ReturnType<typeof createClient>>, clientIds: string[]) {
-  const net = new Map<string, number>();
-  if (!clientIds.length) return net;
-  const { data } = await supabase.from("client_payments").select("client_id, amount, is_refund").in("client_id", clientIds);
-  for (const p of (data ?? []) as { client_id: string; amount: number; is_refund?: boolean | null }[]) {
-    net.set(p.client_id, (net.get(p.client_id) ?? 0) + (p.is_refund ? -1 : 1) * Number(p.amount));
-  }
-  return net;
+/** Adds what each estimate was paid: the money recorded against it, else the client's money, oldest work first. */
+async function withPaid(supabase: SupabaseClient, rows: Estimate[]): Promise<Estimate[]> {
+  const paid = await loadPaid(supabase, rows.map((r) => r.client_id));
+  return rows.map((r) => {
+    const p = paid.paidFor(r.client_id, r.id, Number(r.total) || 0);
+    return { ...r, paid: p.cash, paid_discount: p.discount };
+  });
 }
 
 /** Unconfirmed estimates (the Estimate page) or confirmed ones (Detail Sheets). */
@@ -357,14 +318,13 @@ export async function listEstimates(
   clientId?: string
 ): Promise<{ rows: Estimate[]; setup: boolean }> {
   const supabase = await createClient();
-  let q = supabase
-    .from("estimates")
-    .select(`*, clients(${CLIENT_COLS})`)
-    .order("created_at", { ascending: false });
-  q = confirmed ? q.not("confirmed_at", "is", null) : q.is("confirmed_at", null);
-  if (clientId) q = q.eq("client_id", clientId);
-  const { data, error } = await q;
-  if (error) return { rows: [], setup: isMissing(error) };
+  const { data, missing } = await readDocs((a, b) => {
+    let q = supabase.from("estimates").select(`*, clients(${CLIENT_COLS})`).order("created_at", { ascending: false }).order("id");
+    q = confirmed ? q.not("confirmed_at", "is", null) : q.is("confirmed_at", null);
+    if (clientId) q = q.eq("client_id", clientId);
+    return q.range(a, b);
+  });
+  if (missing) return { rows: [], setup: true };
   return {
     rows: await withPaid(supabase, ((data ?? []) as Joined<Omit<Estimate, "client">>[]).map(flat) as unknown as Estimate[]),
     setup: false,
@@ -386,46 +346,20 @@ export async function listEstimateOptions(): Promise<EstimateOption[]> {
 
 export async function listInvoices(): Promise<{ rows: GstInvoice[]; setup: boolean }> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("gst_invoices")
-    .select(`*, clients(${CLIENT_COLS})`)
-    .order("created_at", { ascending: false });
-  if (error) return { rows: [], setup: isMissing(error) };
-  // Advance on a bill = only money meant for THIS bill. Payments linked to it or a figure typed on it come first; otherwise it is the
-  // client's unused credit (net payments minus all their OTHER billed work), the same rule as estimates - so a
-  // payment that already settled an older bill is never shown again as advance on a newer one.
+  const { data, missing } = await readDocs((a, b) =>
+    supabase.from("gst_invoices").select(`*, clients(${CLIENT_COLS})`).order("created_at", { ascending: false }).order("id").range(a, b)
+  );
+  if (missing) return { rows: [], setup: true };
+  // Advance on a bill: what the client's money has paid of it, or the figure typed on the bill when that is more.
   const invoices = ((data ?? []) as Joined<Omit<GstInvoice, "client">>[]).map(flat) as unknown as GstInvoice[];
-  const ids = [...new Set(invoices.map((r) => r.client_id))];
-  const estIds = [...new Set(invoices.map((r) => r.estimate_id).filter(Boolean))] as string[];
-  const [net, linked, { data: work }, { data: ests }] = await Promise.all([
-    netPaidByClient(supabase, ids),
-    linkedPaid(supabase, ids),
-    ids.length
-      ? supabase.from("client_work").select("id, client_id, amount").in("client_id", ids)
-      : Promise.resolve({ data: [] as { id: string; client_id: string; amount: number }[] }),
-    estIds.length
-      ? supabase.from("estimates").select("id, client_work_id").in("id", estIds)
-      : Promise.resolve({ data: [] as { id: string; client_work_id: string | null }[] }),
-  ]);
-  const workByClient = new Map<string, number>();
-  const workById = new Map<string, number>();
-  for (const w of (work ?? []) as { id: string; client_id: string; amount: number }[]) {
-    workByClient.set(w.client_id, (workByClient.get(w.client_id) ?? 0) + Number(w.amount));
-    workById.set(w.id, Number(w.amount));
-  }
-  const ownWork = new Map<string, string | null>();
-  for (const e of (ests ?? []) as { id: string; client_work_id: string | null }[]) ownWork.set(e.id, e.client_work_id);
+  const paid = await loadPaid(supabase, invoices.map((r) => r.client_id));
   return {
     rows: invoices.map((r) => {
       const typed = Number(r.received) || 0;
-      const wid = r.estimate_id ? ownWork.get(r.estimate_id) : null;
-      const own = wid ? workById.get(wid) ?? 0 : 0;
-      const credit = (net.get(r.client_id) ?? 0) - ((workByClient.get(r.client_id) ?? 0) - own) - (linked.held.get(r.client_id) ?? 0);
-      // Payments recorded against this bill or its estimate, or the figure typed on the bill when that is more (so
-      // later payments keep lowering the balance); with neither, the client's unused credit.
-      const against = linked.paidFor(r.estimate_id, wid);
-      const advance = against !== undefined ? Math.max(typed, against, 0) : typed > 0 ? typed : Math.max(0, credit);
-      return { ...r, received: Math.min(Math.round(advance * 100) / 100, Number(r.total) || advance) };
+      const total = Number(r.total) || 0;
+      const p = paid.paidFor(r.client_id, r.estimate_id, total);
+      const received = Math.min(Math.max(typed, p.cash), total || Infinity);
+      return { ...r, typed_received: typed, received, paid_discount: Math.min(p.discount, Math.max(0, Math.round((total - received) * 100) / 100)) };
     }),
     setup: false,
   };
@@ -604,7 +538,7 @@ export async function updateEstimate(
   lines: EstimateLineInput[]
 ): Promise<ActionResult> {
   const supabase = await createClient();
-  const { data: est } = await supabase.from("estimates").select("id, client_id, client_work_id").eq("id", id).maybeSingle();
+  const { data: est } = await supabase.from("estimates").select("id, client_id, client_work_id, total, taxable").eq("id", id).maybeSingle();
   if (!est) return { ok: false, error: "Estimate not found." };
   const bad = await checkClient(supabase, h.clientId);
   if (bad) return { ok: false, error: bad };
@@ -614,6 +548,8 @@ export async function updateEstimate(
   if (!t.lines.length || t.subtotal <= 0) {
     return { ok: false, error: "Rate and amount are required for an Estimate." };
   }
+  // A change of site, date or note only leaves the amount in the ledger as it is.
+  const sameAmount = Number(est.total) === t.total && Number(est.taxable) === t.taxable;
   try {
     const { error } = await supabase
       .from("estimates")
@@ -650,7 +586,7 @@ export async function updateEstimate(
           ...(est.client_id !== h.clientId
             ? { project_id: await sheetProject(supabase, h.clientId, h.siteName, (await activeFy(supabase))?.id ?? null) }
             : {}),
-          amount: t.total,
+          ...(sameAmount ? {} : { amount: t.total }),
           work_date: h.date || undefined,
           description: `Estimate / Detail Sheet ${no}`,
           bill_no: no,
@@ -660,15 +596,16 @@ export async function updateEstimate(
     }
 
     // Bills made from this estimate.
-    const { data: bills } = await supabase
+    const { data: bills, error: billsErr } = await supabase
       .from("gst_invoices")
       .select("id, invoice_type, gst_rate")
       .eq("estimate_id", id);
+    if (billsErr && !isMissing(billsErr)) throw billsErr;
     for (const b of (bills ?? []) as { id: string; invoice_type: string; gst_rate: number }[]) {
       const rate = b.invoice_type === "GST" ? Number(b.gst_rate) || 0 : 0;
       const tax = Math.round(t.taxable * rate) / 100;
       const total = b.invoice_type === "GST" ? Math.round(t.taxable + tax) : Math.round(t.taxable * 100) / 100;
-      await supabase
+      const { error: bErr } = await supabase
         .from("gst_invoices")
         .update({
           client_id: h.clientId,
@@ -685,6 +622,8 @@ export async function updateEstimate(
           total,
         })
         .eq("id", b.id);
+      if (bErr) throw bErr;
+      if (!sameAmount) await setLedgerDue(supabase, id, total);
     }
   } catch (e) {
     return fail(e);
@@ -794,6 +733,20 @@ export async function convertToDetailSheet(id: string): Promise<ActionResult> {
   if (est.confirmed_at) return { ok: false, error: "A Detail Sheet already exists for this Estimate." };
   const [fy, actor] = await Promise.all([activeFy(supabase), currentUserEmail(supabase)]);
   const projectId = await sheetProject(supabase, est.client_id, est.site_name, fy?.id ?? null);
+  // Already billed (its ledger entry was deleted and is now made again): the bill's amount is what is owed.
+  const { data: billed, error: billErr } = await supabase.from("gst_invoices").select("total").eq("estimate_id", id).limit(1);
+  if (billErr && !isMissing(billErr)) return fail(billErr);
+  const due = Number(billed?.[0]?.total ?? est.total) || 0;
+  // Marked first, and only if nobody else just did: a double tap cannot book the amount twice.
+  const { data: marked, error: markError } = await supabase
+    .from("estimates")
+    .update({ confirmed_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("confirmed_at", null)
+    .select("id");
+  if (markError) return fail(markError);
+  if (!marked?.length) return { ok: false, error: "A Detail Sheet already exists for this Estimate." };
+  let workId: string | undefined;
   try {
     const { data } = await insertWithActor(
       supabase,
@@ -803,18 +756,19 @@ export async function convertToDetailSheet(id: string): Promise<ActionResult> {
         project_id: projectId,
         financial_year_id: fy?.id ?? null,
         description: `Estimate / Detail Sheet ${est.no}`,
-        amount: Number(est.total) || 0,
+        amount: due,
         work_date: est.doc_date,
       },
       actor,
       { bill_no: est.no }
     );
-    const { error: upErr } = await supabase
-      .from("estimates")
-      .update({ confirmed_at: new Date().toISOString(), client_work_id: data?.[0]?.id ?? null })
-      .eq("id", id);
+    workId = data?.[0]?.id;
+    if (!workId) throw new Error("The ledger entry could not be saved. Please try again.");
+    const { error: upErr } = await supabase.from("estimates").update({ client_work_id: workId }).eq("id", id);
     if (upErr) throw upErr;
   } catch (e) {
+    if (workId) await supabase.from("client_work").delete().eq("id", workId);
+    await supabase.from("estimates").update({ confirmed_at: null, client_work_id: null }).eq("id", id);
     return fail(e);
   }
   revalidatePath("/admin/estimates");
@@ -828,6 +782,15 @@ export async function convertToDetailSheet(id: string): Promise<ActionResult> {
       ? "Detail Sheet created. It is in the client's ledger and in their project."
       : "Detail Sheet created and saved in the client's ledger, but it could not be put in a project. You can add it from the project's page.",
   };
+}
+
+/** The ledger entry of a billed Detail Sheet is what the client owes: the bill's own total, GST included. */
+async function setLedgerDue(supabase: SupabaseClient, estimateId: string, amount: number) {
+  const { data: est, error } = await supabase.from("estimates").select("client_work_id").eq("id", estimateId).maybeSingle();
+  if (error) throw error;
+  if (!est?.client_work_id) return;
+  const { error: upErr } = await supabase.from("client_work").update({ amount }).eq("id", est.client_work_id);
+  if (upErr) throw upErr;
 }
 
 export async function saveInvoice(input: {
@@ -904,8 +867,14 @@ export async function saveInvoice(input: {
       },
       actor
     );
-    revalidatePath("/admin/invoices");
-    revalidatePath("/admin");
+    try {
+      await setLedgerDue(supabase, est.id, total);
+    } catch (e) {
+      // No bill without its amount in the ledger: the two would disagree.
+      if (data?.[0]?.id) await supabase.from("gst_invoices").delete().eq("id", data[0].id);
+      return fail(e);
+    }
+    revalidatePath("/admin", "layout");
     return { ok: true, id: data?.[0]?.id };
   } catch (e) {
     return fail(e);
@@ -918,8 +887,9 @@ export async function updateInvoice(
   input: { no: string; date: string; type: "GST" | "Non-GST"; brand?: "ashwin" | "enterprises" | "arnav"; gstRate: number; received: number }
 ): Promise<ActionResult> {
   const supabase = await createClient();
-  const { data: inv } = await supabase.from("gst_invoices").select("taxable, subtotal").eq("id", id).maybeSingle();
+  const { data: inv } = await supabase.from("gst_invoices").select("taxable, subtotal, total, estimate_id").eq("id", id).maybeSingle();
   if (!inv) return { ok: false, error: "Invoice not found." };
+  const oldTotal = Number(inv.total);
   const base = input.no.trim().replace(/^(AE|AGS)\//i, "");
   if (!base) return { ok: false, error: "Invoice number missing." };
   const plain = input.type === "Non-GST" && input.brand === "ashwin";
@@ -941,8 +911,16 @@ export async function updateInvoice(
     })
     .eq("id", id);
   if (error) return fail(error);
-  revalidatePath("/admin/invoices");
-  revalidatePath("/admin");
+  // Only when the amount changed: correcting a date or number on an old bill must not change what the client owes.
+  if (inv.estimate_id && oldTotal !== total) {
+    try {
+      await setLedgerDue(supabase, inv.estimate_id, total);
+    } catch {
+      await supabase.from("gst_invoices").update({ total: oldTotal }).eq("id", id);
+      return { ok: false, error: "The bill amount could not be changed in the client's ledger. Please save again." };
+    }
+  }
+  revalidatePath("/admin", "layout");
   return { ok: true, id, message: "Invoice updated." };
 }
 
@@ -955,8 +933,20 @@ export async function deleteDocument(kind: DocKind, id: string): Promise<ActionR
       return fail(e);
     }
   }
+  const { data: bill, error: readErr } =
+    kind === "invoice" ? await supabase.from("gst_invoices").select("estimate_id, total").eq("id", id).maybeSingle() : { data: null, error: null };
+  if (readErr) return fail(readErr);
   const { error } = await supabase.from(TABLE[kind]).delete().eq("id", id);
   if (error) return { ok: false, error: error.message };
+  if (bill?.estimate_id) {
+    // Without its bill the client owes the Detail Sheet's amount again, unless the entry was changed by hand.
+    const { data: est, error: estErr } = await supabase.from("estimates").select("total, client_work_id").eq("id", bill.estimate_id).maybeSingle();
+    const { error: dueErr } = est?.client_work_id
+      ? await supabase.from("client_work").update({ amount: Number(est.total) || 0 }).eq("id", est.client_work_id).eq("amount", bill.total)
+      : { error: null };
+    if (estErr || dueErr) return { ok: false, error: "The bill was deleted, but the amount in the client's ledger was not changed back. Please check it there." };
+    revalidatePath("/admin", "layout");
+  }
   if (kind === "estimate") revalidatePath("/admin", "layout");
   revalidatePath(`/admin/${kind === "invoice" ? "invoices" : `${kind}s`}`);
   revalidatePath("/admin");

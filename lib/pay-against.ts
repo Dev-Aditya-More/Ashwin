@@ -61,6 +61,8 @@ export function clientBillOptions(
   }
 
   const shown = new Set(work.map((w) => w.id));
+  // What is owed for a document is its ledger entry; only an estimate without one goes by its own total.
+  const owed = new Map(work.map((w) => [w.id, Number(w.amount) || 0]));
   const out: (BillOption & { sort: string })[] = [];
   const push = (sort: string, id: string, name: string, date: string, total: number, paid: number, discount: number, workId?: string) =>
     out.push({ sort, id, label: `${name} (${dmy(date)})`, paid: round2(paid), discount: round2(discount), due: round2((Number(total) || 0) - paid - discount), workId });
@@ -69,12 +71,13 @@ export function clientBillOptions(
     // Entries of an account that was already settled are not offered again.
     if (e.client_work_id && !shown.has(e.client_work_id)) continue;
     const workId = e.client_work_id ?? undefined;
+    const total = (workId ? owed.get(workId) : undefined) ?? e.total;
     const discount = discountByEstimate.get(e.id) ?? 0;
     const paid = (byEstimate.get(e.id) ?? 0) - discount;
     const bill = invoices.find((b) => (b.estimate_id ? b.estimate_id === e.id : b.estimate_no === e.no));
-    if (bill && workId) push(`${e.doc_date}${e.no}2`, `w:${workId}`, `Bill ${bill.no}`, bill.doc_date, bill.total, paid, discount, workId);
-    if (estimatesReady) push(`${e.doc_date}${e.no}1`, `e:${e.id}`, `Estimate ${e.no}`, e.doc_date, e.total, paid, discount, workId);
-    else if (workId && !bill) push(`${e.doc_date}${e.no}1`, `w:${workId}`, `Estimate ${e.no}`, e.doc_date, e.total, paid, discount, workId);
+    if (bill && workId) push(`${e.doc_date}${e.no}2`, `w:${workId}`, `Bill ${bill.no}`, bill.doc_date, total, paid, discount, workId);
+    if (estimatesReady) push(`${e.doc_date}${e.no}1`, `e:${e.id}`, `Estimate ${e.no}`, e.doc_date, total, paid, discount, workId);
+    else if (workId && !bill) push(`${e.doc_date}${e.no}1`, `w:${workId}`, `Estimate ${e.no}`, e.doc_date, total, paid, discount, workId);
   }
   for (const w of work) {
     if (estOfWork.has(w.id)) continue;

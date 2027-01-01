@@ -46,6 +46,8 @@ export type Estimate = {
   client_work_id: string | null;
   /** Net payments the client has made so far (advance received) - printed in the totals box. */
   paid?: number;
+  /** Discount given with those payments. */
+  paid_discount?: number;
   client: DocClient | null;
 };
 
@@ -72,6 +74,10 @@ export type GstInvoice = {
   tax: number;
   total: number;
   received: number;
+  /** The advance typed on the bill itself; `received` also counts the client's payments. */
+  typed_received?: number;
+  /** Discount given with the client's payments. */
+  paid_discount?: number;
   client: DocClient | null;
 };
 

@@ -7,13 +7,14 @@ export async function currentUserEmail(supabase: SupabaseClient): Promise<string
   return typeof email === "string" ? email : null;
 }
 
+/** A newer optional column is not in the database yet (its migration was not run). */
+const columnMissing = (error: { code?: string }) => ["42703", "PGRST204"].includes(error.code ?? "");
+
 /**
- * Inserts row(s), tagging them with who added them and merging any
- * newer optional columns (payment_mode, bill_no, entry_type, …).
- * Falls back to a plain insert of just the base row if any of that
- * fails - e.g. the relevant migration (0002/0003) hasn't been run on
- * this project yet - so core functionality never breaks while a
- * migration is pending.
+ * Inserts row(s), tagging them with who added them and merging any newer optional columns (payment_mode, bill_no,
+ * entry_type ...). Only when one of those columns does not exist yet is the plain row saved instead. Any other
+ * failure is reported: trying again could save an entry twice or without its details. A refund is never saved
+ * without its refund mark, as it would then count as a payment.
  */
 export async function insertWithActor(
   supabase: SupabaseClient,
@@ -31,21 +32,14 @@ export async function insertWithActor(
   const tagged = Array.isArray(rows) ? rows.map(withExtra) : withExtra(rows);
   const { data, error } = await supabase.from(table).insert(tagged).select("id");
   if (!error) return { data };
+  if (!columnMissing(error) || extra?.is_refund) throw error;
 
-  const { data: fallbackData, error: fallbackError } = await supabase
-    .from(table)
-    .insert(rows)
-    .select("id");
+  const { data: fallbackData, error: fallbackError } = await supabase.from(table).insert(rows).select("id");
   if (fallbackError) throw fallbackError;
   return { data: fallbackData };
 }
 
-/**
- * Same defensive fallback as insertWithActor, but for editing an
- * existing row: tries the update with the newer optional columns
- * merged in, and falls back to just the base fields if that fails
- * (migration pending).
- */
+/** Same rule for editing a row: the newer optional columns are left out only when they do not exist yet. */
 export async function updateSafely(
   supabase: SupabaseClient,
   table: string,
@@ -53,11 +47,9 @@ export async function updateSafely(
   row: Record<string, unknown>,
   extra?: Record<string, unknown>
 ) {
-  if (extra) {
-    const { error } = await supabase.from(table).update({ ...row, ...extra }).eq("id", id);
-    if (!error) return;
-  }
-
-  const { error: fallbackError } = await supabase.from(table).update(row).eq("id", id);
-  if (fallbackError) throw fallbackError;
+  const first = await supabase.from(table).update({ ...row, ...extra }).eq("id", id).select("id");
+  let { data, error } = first;
+  if (error && extra && columnMissing(error)) ({ data, error } = await supabase.from(table).update(row).eq("id", id).select("id"));
+  if (error) throw error;
+  if (!data?.length) throw new Error("The entry could not be saved.");
 }

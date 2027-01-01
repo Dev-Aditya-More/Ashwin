@@ -528,9 +528,8 @@ export function QuickAddTransaction(props: FormProps) {
         </div>
       </section>
 
-      {/* Keeps the end of the page clear of the fixed buttons. */}
-      <style>{`@media (max-width:639px){.admin-main{padding-bottom:calc(6rem + env(safe-area-inset-bottom))}}`}</style>
-      <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-2 border-t border-[var(--border)] bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
+      {/* globals.css keeps the end of the page clear of these fixed buttons. */}
+      <div data-quick-bar className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-2 border-t border-[var(--border)] bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
         <Button type="button" className="h-12 bg-emerald-600 text-base text-white hover:bg-emerald-700" onClick={() => setSheet({ open: true, flow: "income" })}>
           <ArrowDownLeft className="size-5" /> Income
         </Button>

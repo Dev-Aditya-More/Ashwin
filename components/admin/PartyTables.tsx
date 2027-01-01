@@ -57,19 +57,21 @@ function PartyTable<P extends Party>({
     {
       id: "name",
       header: "Name",
+      card: "title",
       value: (r) => r.name,
       filter: "text",
       cell: (r) => <EditableName href={`${href}/${r.id}`} name={r.name} onEdit={() => onEdit(r)} />,
     },
-    { id: "phone", header: "Phone", value: (r) => r.phone ?? "", cell: (r) => r.phone || <AddValue what="phone" onClick={() => onEdit(r)} />, filter: "text", className: "text-[var(--text-muted)]" },
+    { id: "phone", header: "Phone", card: "sub", showEmpty: true, value: (r) => r.phone ?? "", cell: (r) => r.phone || <AddValue what="phone" onClick={() => onEdit(r)} />, filter: "text", className: "text-[var(--text-muted)]" },
     ...extra,
     { id: "billed", header: labels.billed, value: (r) => r.billed, cell: (r) => amt(r.billed), filter: "range", align: "right", className: "text-[var(--text-muted)]" },
     { id: "paid", header: labels.paid, value: (r) => r.paid, cell: (r) => amt(r.paid), filter: "range", align: "right", className: "text-[var(--text-muted)]" },
     { id: "status", header: "Status", value: (r) => statusOf(r.balance), cell: (r) => statusOf(r.balance), className: "text-[var(--text-muted)]" },
-    { id: "balance", header: "Balance", value: (r) => r.balance, cell: (r) => <BalanceBadge value={r.balance} />, filter: "range", align: "right" },
+    { id: "balance", card: "end", showEmpty: true, header: "Balance", value: (r) => r.balance, cell: (r) => <BalanceBadge value={r.balance} />, filter: "range", align: "right" },
     {
       id: "contact",
       header: "Contact",
+      showEmpty: true,
       value: () => "",
       filter: "none",
       cell: (r) => (
@@ -94,6 +96,14 @@ function PartyTable<P extends Party>({
       initialSearch={initialSearch}
       empty={empty}
       searchPlaceholder="Search name, phone…"
+      totals={(shown) => {
+        const bal = sum(shown, "balance");
+        return [
+          [labels.billed, formatMoney(sum(shown, "billed"))],
+          [labels.paid, formatMoney(sum(shown, "paid"))],
+          [`Balance (${shown.length})`, `${formatMoney(Math.abs(bal))}${bal < 0 ? " advance" : ""}`],
+        ];
+      }}
       footer={(shown) => {
         const bal = sum(shown, "balance");
         return (
@@ -132,9 +142,9 @@ export function ClientsTable({ rows, ctx, initialSearch }: { rows: ClientRow[]; 
       labels={{ billed: "Total Billed", paid: "Total Received" }}
       empty="No clients yet. A client appears here once their Estimate is converted to a Detail Sheet."
       extra={[
-        { id: "gstin", header: "GSTIN", value: (r) => r.gstin ?? "", cell: (r) => r.gstin || <AddValue what="GSTIN" onClick={() => edit(r)} />, filter: "text", className: `${muted} font-mono text-xs` },
-        { id: "address", header: "Address", value: (r) => r.address ?? "", cell: (r) => r.address || <AddValue what="address" onClick={() => edit(r)} />, filter: "text", className: muted },
-        { id: "work", header: "Work", value: (r) => r.workStatus ?? "", cell: (r) => r.workStatus || <AddValue what="work status" onClick={() => edit(r)} />, className: muted },
+        { id: "gstin", showEmpty: true, header: "GSTIN", value: (r) => r.gstin ?? "", cell: (r) => r.gstin || <AddValue what="GSTIN" onClick={() => edit(r)} />, filter: "text", className: `${muted} font-mono text-xs` },
+        { id: "address", showEmpty: true, header: "Address", value: (r) => r.address ?? "", cell: (r) => r.address || <AddValue what="address" onClick={() => edit(r)} />, filter: "text", className: muted },
+        { id: "work", showEmpty: true, header: "Work", value: (r) => r.workStatus ?? "", cell: (r) => r.workStatus || <AddValue what="work status" onClick={() => edit(r)} />, className: muted },
         { id: "discount", header: "Discount", value: (r) => r.discount, cell: (r) => amt(r.discount), filter: "range", align: "right", className: "text-[var(--text-muted)]" },
       ]}
     />
@@ -148,10 +158,10 @@ type SettledRow = Omit<ClientRow, "balance">;
 export function SettledClientsTable({ rows }: { rows: SettledRow[] }) {
   const { row, open, setOpen, edit } = useEditing<SettledRow>();
   const columns: Column<SettledRow>[] = [
-    { id: "name", header: "Client", value: (r) => r.name, filter: "text", cell: (r) => <EditableName href={`/admin/clients/${r.id}`} name={r.name} onEdit={() => edit(r)} /> },
-    { id: "phone", header: "Phone", value: (r) => r.phone ?? "", filter: "text", cell: (r) => r.phone || <AddValue what="phone" onClick={() => edit(r)} /> },
+    { id: "name", card: "title", header: "Client", value: (r) => r.name, filter: "text", cell: (r) => <EditableName href={`/admin/clients/${r.id}`} name={r.name} onEdit={() => edit(r)} /> },
+    { id: "phone", card: "sub", showEmpty: true, header: "Phone", value: (r) => r.phone ?? "", filter: "text", cell: (r) => r.phone || <AddValue what="phone" onClick={() => edit(r)} /> },
     { id: "billed", header: "Total billed", value: (r) => r.billed, filter: "range", align: "right", cell: (r) => formatMoney(r.billed) },
-    { id: "received", header: "Total received", value: (r) => r.paid, filter: "range", align: "right", cell: (r) => formatMoney(r.paid) },
+    { id: "received", card: "end", header: "Total received", value: (r) => r.paid, filter: "range", align: "right", cell: (r) => formatMoney(r.paid) },
     { id: "discount", header: "Discount", value: (r) => r.discount, filter: "range", align: "right", cell: (r) => formatMoney(r.discount) },
   ];
   return (
@@ -183,7 +193,7 @@ export function VendorsTable({ rows, ctx, initialSearch }: { rows: VendorRow[]; 
       initialSearch={initialSearch}
       labels={{ billed: "Total Billed", paid: "Total Paid" }}
       empty="No vendors yet."
-      extra={[{ id: "category", header: "Category", value: (r) => r.category ?? "", cell: (r) => r.category || <AddValue what="category" onClick={() => edit(r)} />, className: "text-[var(--text-muted)]" }]}
+      extra={[{ id: "category", showEmpty: true, header: "Category", value: (r) => r.category ?? "", cell: (r) => r.category || <AddValue what="category" onClick={() => edit(r)} />, className: "text-[var(--text-muted)]" }]}
     />
     {row && <EditVendorDialog vendor={row} open={open} onOpenChange={setOpen} />}
     </>
@@ -205,7 +215,7 @@ export function LabourTable({ rows, ctx, initialSearch }: { rows: LabourRow[]; c
       labels={{ billed: "Total Work", paid: "Total Paid" }}
       empty="No workers yet."
       extra={[
-        { id: "rate", header: "Default Rate", value: (r) => r.rate ?? 0, cell: (r) => (r.rate ? formatMoney(r.rate) : <AddValue what="rate" onClick={() => edit(r)} />), filter: "range", className: "text-[var(--text-muted)]" },
+        { id: "rate", showEmpty: true, header: "Default Rate", value: (r) => r.rate ?? 0, cell: (r) => (r.rate ? formatMoney(r.rate) : <AddValue what="rate" onClick={() => edit(r)} />), filter: "range", className: "text-[var(--text-muted)]" },
       ]}
     />
     {row && <EditLabourerDialog labourer={{ ...row, default_rate: row.rate }} open={open} onOpenChange={setOpen} />}

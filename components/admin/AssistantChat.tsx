@@ -103,6 +103,10 @@ export function AssistantChat() {
         setWarning(result.warning);
         return;
       }
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
       if ("success" in result) {
         lastCommitted.current = { summary: result.summary, undo: result.undo };
         pushTurn("assistant", `✅ ${result.summary}`, result.undo);

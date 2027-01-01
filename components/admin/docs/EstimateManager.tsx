@@ -109,6 +109,7 @@ export function estimatePrintDoc(e: Estimate): PrintDoc {
     tax: Number(e.tax),
     total: Number(e.total),
     received: Number(e.paid) || 0,
+    paidDiscount: Number(e.paid_discount) || 0,
   };
 }
 
@@ -147,6 +148,8 @@ function formFrom(e: Estimate) {
     fees: isFees ? Object.fromEntries(inputs.map((l) => [l.productType, (Number(l.rate) || 0) * (Number(l.qty) || 1)])) : {},
   };
 }
+
+const balanceOf = (e: Estimate) => Number(e.total || 0) - Number(e.paid || 0) - Number(e.paid_discount || 0);
 
 export function EstimateManager({
   initialClients,
@@ -820,17 +823,18 @@ export function EstimateManager({
         empty="No open Estimates. Converted Estimates become Detail Sheets on the client's page."
         searchPlaceholder="Search estimates…"
         columns={[
-          { id: "date", header: "Date", value: (e) => e.doc_date, cell: (e) => formatDate(e.doc_date), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
-          { id: "no", header: "No.", value: (e) => e.no, filter: "text", className: "font-medium" },
-          { id: "client", header: "Client", value: (e) => e.client?.name ?? "", cell: (e) => <ClientName id={e.client_id} name={e.client?.name ?? ""} /> },
+          { id: "date", card: "sub", header: "Date", value: (e) => e.doc_date, cell: (e) => formatDate(e.doc_date), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
+          { id: "no", card: "sub", header: "No.", value: (e) => e.no, filter: "text", className: "font-medium" },
+          { id: "client", card: "title", header: "Client", value: (e) => e.client?.name ?? "", cell: (e) => <ClientName id={e.client_id} name={e.client?.name ?? ""} /> },
           { id: "site", header: "Site", value: (e) => e.site_name ?? "", cell: (e) => e.site_name || "-", filter: "text", className: "text-[var(--text-muted)]" },
           { id: "work", header: "Work Type", value: (e) => e.work_type ?? "", className: "text-[var(--text-muted)]" },
-          { id: "total", header: "Total", value: (e) => Number(e.total), cell: (e) => money(e.total), filter: "range", align: "right" },
+          { id: "total", card: "end", header: "Total", value: (e) => Number(e.total), cell: (e) => money(e.total), filter: "range", align: "right" },
           { id: "paid", header: "Advance", value: (e) => Number(e.paid || 0), cell: (e) => money(e.paid || 0), filter: "range", align: "right" },
-          { id: "balance", header: "Balance", value: (e) => Number(e.total) - Number(e.paid || 0), cell: (e) => money(Number(e.total) - Number(e.paid || 0)), filter: "range", align: "right" },
+          { id: "balance", header: "Balance", value: (e) => balanceOf(e), cell: (e) => money(balanceOf(e)), filter: "range", align: "right" },
           {
             id: "convert",
             header: "",
+            showEmpty: true,
             value: () => "",
             filter: "none",
             align: "right",
@@ -854,12 +858,13 @@ export function EstimateManager({
           { label: "Edit", icon: Pencil, onSelect: () => loadForEdit(e) },
           { label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleting(e) },
         ]}
+        totals={(shown) => [["Total", money(shown.reduce((s, e) => s + Number(e.total || 0), 0))], ["Advance", money(shown.reduce((s, e) => s + Number(e.paid || 0), 0))], ["Balance", money(shown.reduce((s, e) => s + balanceOf(e), 0))]]}
         footer={(shown) => (
           <tr className="border-t bg-[var(--bg-2)] font-semibold">
             <td className="p-2" colSpan={5}>Total ({shown.length})</td>
             <td className="p-2 text-right">{money(shown.reduce((s, e) => s + Number(e.total || 0), 0))}</td>
             <td className="p-2 text-right">{money(shown.reduce((s, e) => s + Number(e.paid || 0), 0))}</td>
-            <td className="p-2 text-right">{money(shown.reduce((s, e) => s + Number(e.total || 0) - Number(e.paid || 0), 0))}</td>
+            <td className="p-2 text-right">{money(shown.reduce((s, e) => s + balanceOf(e), 0))}</td>
             <td colSpan={2} />
           </tr>
         )}

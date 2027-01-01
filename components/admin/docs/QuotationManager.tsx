@@ -44,13 +44,14 @@ export function printQuotation(q: Quotation) {
 function quoteColumns(converted: Record<string, string>): Column<Quotation>[] {
   const strike = (q: Quotation, v: React.ReactNode) => (converted[q.id] ? <span className="line-through">{v}</span> : v);
   return [
-    { id: "date", header: "Date", value: (q) => q.doc_date, cell: (q) => strike(q, formatDate(q.doc_date)), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
-    { id: "no", header: "No.", value: (q) => q.no, cell: (q) => strike(q, q.no), filter: "text", className: "font-medium" },
-    { id: "client", header: "Client", value: (q) => q.client?.name ?? "", cell: (q) => <ClientName id={q.client_id} name={q.client?.name ?? ""}>{strike(q, q.client?.name)}</ClientName> },
+    { id: "date", card: "sub", header: "Date", value: (q) => q.doc_date, cell: (q) => strike(q, formatDate(q.doc_date)), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
+    { id: "no", card: "sub", header: "No.", value: (q) => q.no, cell: (q) => strike(q, q.no), filter: "text", className: "font-medium" },
+    { id: "client", card: "title", header: "Client", value: (q) => q.client?.name ?? "", cell: (q) => <ClientName id={q.client_id} name={q.client?.name ?? ""}>{strike(q, q.client?.name)}</ClientName> },
     { id: "site", header: "Site", value: (q) => q.site_name ?? "", cell: (q) => strike(q, q.site_name || "-"), filter: "text", className: "text-[var(--text-muted)]" },
     { id: "work", header: "Work Type", value: (q) => q.work_type ?? "", className: "text-[var(--text-muted)]" },
     {
       id: "status",
+      card: "end",
       header: "Status",
       value: (q) => (converted[q.id] ? "Converted" : "Open"),
       cell: (q) =>

@@ -161,13 +161,60 @@ section {
   background: linear-gradient(90deg, transparent, var(--gold), transparent);
 }
 
-/* Desktop sidebar hidden with the topbar toggle (SidebarToggle): the page takes the full width. */
+/* Desktop menu. Pinned (html[data-sidebar="open"], SidebarToggle): beside the page. Otherwise the page takes the
+   full width and the menu slides in over it while the pointer is at the left edge or on the menu. */
 @media (min-width: 768px) {
-  html[data-sidebar="collapsed"] .admin-sidebar {
+  html[data-sidebar="open"] .admin-sidebar {
+    position: sticky;
+    top: 0;
+  }
+  html[data-sidebar="open"] .admin-sidebar-handle {
     display: none;
   }
-  html[data-sidebar="collapsed"] .admin-main {
+  html:not([data-sidebar="open"]) .admin-main {
     max-width: none;
+  }
+  html:not([data-sidebar="open"]) .admin-sidebar-wrap {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    width: 14px;
+  }
+  html:not([data-sidebar="open"]) .admin-sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    transform: translateX(-100%);
+    /* A short wait before hiding, so slipping off the edge does not close it. */
+    transition: transform 0.18s ease 0.2s;
+  }
+  html:not([data-sidebar="open"]) .admin-sidebar-wrap:hover .admin-sidebar,
+  html:not([data-sidebar="open"]) .admin-sidebar-wrap:has(:focus-visible) .admin-sidebar {
+    transform: none;
+    box-shadow: 0 0 40px rgba(17, 17, 17, 0.18);
+    transition-delay: 0s;
+  }
+  .admin-sidebar-handle {
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    width: 4px;
+    height: 56px;
+    margin-top: -28px;
+    border-radius: 4px;
+    background: var(--text-muted);
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-sidebar {
+    transition: none !important;
+  }
+}
+
+/* Room under the page for the fixed Income / Expense buttons on phones. */
+@media (max-width: 639px) {
+  .admin-main:has([data-quick-bar]) {
+    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
   }
 }
 

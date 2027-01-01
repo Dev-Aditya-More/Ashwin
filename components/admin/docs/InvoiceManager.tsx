@@ -66,26 +66,27 @@ export function printInvoice(inv: GstInvoice) {
       tax: Number(inv.tax),
       total: Number(inv.total),
       received: Number(inv.received),
+      paidDiscount: Number(inv.paid_discount) || 0,
     },
     inv.lines,
     { name: inv.client?.name ?? "", phone: inv.client?.phone, address: inv.client?.address, gstin: inv.client?.gstin }
   );
 }
 
-const balanceOf = (inv: GstInvoice) => Math.max(0, Math.round((Number(inv.total) - Number(inv.received || 0)) * 100) / 100);
+const balanceOf = (inv: GstInvoice) => Math.max(0, Math.round((Number(inv.total) - Number(inv.received || 0) - Number(inv.paid_discount || 0)) * 100) / 100);
 const statusOf = (inv: GstInvoice) => (balanceOf(inv) <= 0 ? "Paid" : Number(inv.received) > 0 ? "Partly paid" : "Unpaid");
 const STATUS_CLS: Record<string, string> = { Paid: "text-emerald-600", "Partly paid": "text-amber-600", Unpaid: "text-rose-600" };
 
 const INVOICE_COLUMNS: Column<GstInvoice>[] = [
-  { id: "date", header: "Date", value: (r) => r.doc_date, cell: (r) => formatDate(r.doc_date), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
-  { id: "no", header: "No.", value: (r) => r.no, filter: "text", className: "font-medium whitespace-nowrap" },
-  { id: "client", header: "Client", value: (r) => r.client?.name ?? "", cell: (r) => <ClientName id={r.client_id} name={r.client?.name ?? ""} /> },
+  { id: "date", card: "sub", header: "Date", value: (r) => r.doc_date, cell: (r) => formatDate(r.doc_date), filter: "date", className: "whitespace-nowrap text-[var(--text-muted)]" },
+  { id: "no", card: "sub", header: "No.", value: (r) => r.no, filter: "text", className: "font-medium whitespace-nowrap" },
+  { id: "client", card: "title", header: "Client", value: (r) => r.client?.name ?? "", cell: (r) => <ClientName id={r.client_id} name={r.client?.name ?? ""} /> },
   { id: "issuer", header: "Issued By", value: (r) => invoiceIssuer(r), className: "text-[var(--text-muted)]" },
   { id: "site", header: "Site", value: (r) => r.site_name ?? "", cell: (r) => r.site_name || "-", className: "text-[var(--text-muted)]" },
-  { id: "total", header: "Total", value: (r) => Number(r.total), cell: (r) => money(r.total), filter: "range", align: "right" },
+  { id: "total", card: "end", header: "Total", value: (r) => Number(r.total), cell: (r) => money(r.total), filter: "range", align: "right" },
   { id: "received", header: "Received", value: (r) => Number(r.received || 0), cell: (r) => money(r.received), filter: "range", align: "right" },
   { id: "balance", header: "Balance", value: (r) => balanceOf(r), cell: (r) => money(balanceOf(r)), filter: "range", align: "right", className: "font-medium" },
-  { id: "status", header: "Status", value: (r) => statusOf(r), cell: (r) => <span className={STATUS_CLS[statusOf(r)]}>{statusOf(r)}</span> },
+  { id: "status", card: "end", header: "Status", value: (r) => statusOf(r), cell: (r) => <span className={STATUS_CLS[statusOf(r)]}>{statusOf(r)}</span> },
 ];
 
 export function InvoiceManager({
@@ -123,7 +124,7 @@ export function InvoiceManager({
     setNo(inv.no);
     setDate(inv.doc_date);
     setGst(Number(inv.gst_rate) || 18);
-    setReceived(Number(inv.received) || 0);
+    setReceived(Number(inv.typed_received) || 0);
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -309,6 +310,7 @@ export function InvoiceManager({
           { label: "Edit", icon: Pencil, onSelect: () => startEdit(inv) },
           { label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleting(inv) },
         ]}
+        totals={(shown) => [["Total", money(shown.reduce((s, r) => s + Number(r.total || 0), 0))], ["Received", money(shown.reduce((s, r) => s + Number(r.received || 0), 0))], ["Balance", money(shown.reduce((s, r) => s + balanceOf(r), 0))]]}
         footer={(shown) => (
           <tr className="border-t bg-[var(--bg-2)] font-semibold">
             <td className="p-2" colSpan={5}>Total ({shown.length})</td>

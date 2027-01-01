@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
-import { getProject, getProjectMoney, deleteProject, listClientsForSelect } from "@/lib/actions/projects";
+import { getProjectRow, getProjectMoney, deleteProject, listClientsForSelect } from "@/lib/actions/projects";
 import { listExpenses } from "@/lib/actions/expenses";
 import { listPartyOptions } from "@/lib/actions/month-view";
 import { AddPastEntries } from "@/components/admin/AddPastEntries";
 import { QuickAddTransaction } from "@/components/admin/QuickAddTransaction";
-import { hasEnded, startDay } from "@/lib/project-status";
+import { STATUS_LABEL } from "@/lib/project-status";
 import { NO_MONEY } from "@/lib/project-money";
 import { listTransactions } from "@/lib/actions/transactions";
 import { EditProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
@@ -14,6 +14,7 @@ import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { EditClientButton } from "@/components/admin/docs/shared";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
+import { EntryCards } from "@/components/admin/EntryCards";
 import { EntryDate } from "@/components/admin/EntryDate";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -27,24 +28,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-const STATUS_LABEL: Record<string, string> = {
-  ongoing: "Ongoing",
-  completed: "Completed",
-  on_hold: "On Hold",
-};
-
 export default async function ProjectDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  let project;
-  try {
-    project = await getProject(id);
-  } catch {
-    notFound();
-  }
+  const project = await getProjectRow(id);
   if (!project) notFound();
 
   const [clients, transactions, expenses, allMoney, parties] = await Promise.all([
@@ -74,14 +64,16 @@ export default async function ProjectDetailPage({
     })),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at));
 
-  const clientName = (project as unknown as { clients: { name: string } | null }).clients?.name;
+  const clientName = project.client_name;
 
   return (
     <div className="space-y-6">
       <TrackVisit id={id} name={project.name} category="Project" href={`/admin/projects/${id}`} />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-0">
         <BackButton fallbackHref="/admin/projects" />
-        <h1 className="text-xl font-semibold flex-1 min-w-0 truncate">{project.name}</h1>
+        <h1 className="text-xl font-semibold min-w-0 break-words sm:truncate">{project.name}</h1>
+        </div>
         <EditProjectDialog project={project} clients={clients} />
         <DeleteRowButton
           what="project"
@@ -101,10 +93,12 @@ export default async function ProjectDetailPage({
             Client: <Link href={`/admin/clients/${project.client_id}`} className="font-medium text-[var(--brand-2)] hover:underline">{clientName}</Link> <EditClientButton id={project.client_id} name={clientName} />
           </span>
         )}
-        {project.site_address && <span>📍 {project.site_address}</span>}
-        <Badge>{STATUS_LABEL[project.status]}</Badge>
-        <span>Start: {formatDate(startDay(project))}</span>
-        {project.ended_on && <span>{hasEnded(project.status) ? "End" : "Planned end"}: {formatDate(project.ended_on)}</span>}
+        {project.address && <span>📍 {project.address}</span>}
+        <Badge>{project.over ? STATUS_LABEL.completed : STATUS_LABEL[project.status]}</Badge>
+        <span>Start: {formatDate(project.start)}</span>
+        <span>Billed date: {project.billed ? formatDate(project.billed) : "Not billed yet"}</span>
+        <span>Payment settled: {project.settled ? formatDate(project.settled) : "Not settled yet"}</span>
+        {project.advance && <span>Last advance: {formatMoney(project.advance.amount)} on {formatDate(project.advance.date)}</span>}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
@@ -125,6 +119,12 @@ export default async function ProjectDetailPage({
         />
       </div>
 
+      {project.settled && money.left > 0 && (
+        <p className="text-xs text-[var(--text-muted)]">
+          {clientName} owes nothing in their ledger, but some of their payments are not in this project yet. Use Add Past Entries below to bring them in.
+        </p>
+      )}
+
       <QuickAddTransaction
         clients={project.client_id ? parties.clients.filter((c) => c.id === project.client_id) : parties.clients}
         labourers={parties.labourers}
@@ -138,6 +138,15 @@ export default async function ProjectDetailPage({
           <p className="font-semibold text-sm">Entries In This Project</p>
           <AddPastEntries projectId={id} projectName={project.name} />
         </div>
+        <EntryCards
+          empty="Nothing here yet. Add an entry above, or use Add Past Entries to bring in old ones."
+          rows={entries.map((t) => ({
+            id: t.id, title: t.name, href: t.href, date: t.date, at: t.at, what: t.type, note: t.description,
+            amount: `${t.side === "in" ? "+ " : t.side === "out" ? "- " : ""}${formatMoney(t.amount)}`,
+            tone: t.side === "in" ? "text-emerald-600" : t.side === "out" ? "text-rose-600" : "",
+          }))}
+        />
+        <div className="hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -179,6 +188,7 @@ export default async function ProjectDetailPage({
             )}
           </TableBody>
         </Table>
+        </div>
       </div>
     </div>
   );

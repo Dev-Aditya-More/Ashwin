@@ -81,9 +81,10 @@ export function DetailSheets({
       empty="No Detail Sheets yet. A quotation and estimate appear here once the Estimate is converted to a Detail Sheet."
       searchPlaceholder="Search documents…"
       columns={[
-        { id: "date", header: "Date", value: (d) => d.date, cell: (d) => formatDate(d.date), filter: "date", className: "whitespace-nowrap" },
+        { id: "date", card: "sub", header: "Date", value: (d) => d.date, cell: (d) => formatDate(d.date), filter: "date", className: "whitespace-nowrap" },
         {
           id: "no",
+          card: "title",
           header: "Document No.",
           value: (d) => d.no,
           filter: "text",
@@ -93,6 +94,7 @@ export function DetailSheets({
         { id: "site", header: "Site", value: (d) => d.site, cell: (d) => d.site || "-", filter: "text", className: "text-[var(--text-muted)]" },
         {
           id: "status",
+          card: "sub",
           header: "Type",
           value: (d) => d.status,
           cell: (d) => (
@@ -101,7 +103,7 @@ export function DetailSheets({
             </span>
           ),
         },
-        { id: "amount", header: "Amount", value: (d) => d.amount ?? 0, cell: (d) => (d.amount == null ? "-" : formatMoney(d.amount)), filter: "range", align: "right" },
+        { id: "amount", card: "end", header: "Amount", value: (d) => d.amount ?? 0, cell: (d) => (d.amount == null ? "-" : formatMoney(d.amount)), filter: "range", align: "right" },
       ]}
       actions={actions}
     />

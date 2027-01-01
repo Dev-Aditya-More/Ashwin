@@ -139,7 +139,10 @@ export default function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="admin-sidebar hidden md:flex md:flex-col w-64 shrink-0 border-r border-[var(--border)] bg-white h-screen sticky top-0">
+    // Hidden off the left edge until the pointer reaches it; stays put while pinned (see globals.css, SidebarToggle).
+    <div className="admin-sidebar-wrap hidden shrink-0 print:hidden md:block">
+    <span aria-hidden className="admin-sidebar-handle" />
+    <aside className="admin-sidebar flex h-screen w-64 flex-col border-r border-[var(--border)] bg-white">
       <div className="h-16 flex items-center px-5 border-b border-[var(--border)]">
         <Link href="/admin" className="flex items-center">
           <Logo className="h-12 w-auto" />
@@ -157,5 +160,6 @@ export default function Sidebar() {
         </Link>
       </div>
     </aside>
+    </div>
   );
 }

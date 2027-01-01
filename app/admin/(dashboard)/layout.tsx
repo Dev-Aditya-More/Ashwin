@@ -26,10 +26,10 @@ export default async function DashboardLayout({
 
   return (
     <div className="flex min-h-screen">
-      {/* Before paint: restore the hidden sidebar so the page does not jump (see SidebarToggle). */}
+      {/* Before paint: keep the menu pinned if it was, so the page does not jump (see SidebarToggle). */}
       <script
         dangerouslySetInnerHTML={{
-          __html: `try{if(localStorage.getItem("admin-sidebar")==="collapsed")document.documentElement.dataset.sidebar="collapsed"}catch(e){}`,
+          __html: `try{if(localStorage.getItem("admin-sidebar-pinned")==="1")document.documentElement.dataset.sidebar="open"}catch(e){}`,
         }}
       />
       <PrintThemeProvider theme={printTheme} />

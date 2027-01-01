@@ -23,26 +23,24 @@ export default async function LabourDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  let data;
-  try {
-    data = await getLabourer(id);
-  } catch {
-    notFound();
-  }
+  const data = await getLabourer(id);
+  // Checked before anything else: a failed read throws and shows "Try again", it is not a missing labourer.
+  if (!data.labourer) notFound();
   const { labourer, balance } = data;
   // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
   const current = labourSinceSettlement(data.work, data.payments);
   const { work, payments } = current;
-  if (!labourer) notFound();
   const projects = await listProjects();
   const discount = Number(current.cutoff ? current.totalDiscount : balance.total_discount) || 0;
 
   return (
     <div className="space-y-6">
       <TrackVisit id={id} name={labourer.name} category="Labour" href={`/admin/labour/${id}`} />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-0">
         <BackButton fallbackHref="/admin/labour" />
-        <h1 className="text-xl font-semibold flex-1 min-w-0 truncate">{labourer.name}</h1>
+        <h1 className="text-xl font-semibold min-w-0 break-words sm:truncate">{labourer.name}</h1>
+        </div>
         <PrintLedgerButton party={{ name: labourer.name, phone: labourer.phone }} rows={labourLedgerRows(work, payments)} />
         <EditLabourerDialog labourer={labourer} />
         <DeleteRowButton

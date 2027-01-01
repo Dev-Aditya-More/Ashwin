@@ -12,6 +12,7 @@ import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
 import { formatMoney } from "@/lib/format";
 import { KEEP_LINK } from "@/lib/pay-against";
 import { DISCOUNT_LIMIT, chosenDiscount, paymentDiscount } from "@/lib/payment-discount";
+import { must, one, readAll, removeRow } from "@/lib/supabase-rows";
 import { deleteSheetLabour } from "@/lib/sheet-labour";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Client, ClientBalance, ClientWork, ClientPayment } from "@/lib/types";
@@ -22,6 +23,8 @@ function normaliseGstin(raw: FormDataEntryValue | null): string | null | false {
   if (!v) return null;
   return /^[0-9A-Z]{15}$/.test(v) ? v : false;
 }
+
+const NO_AMOUNT = "Enter the details and an amount greater than zero.";
 
 /** Whether payments can be linked to estimates yet (migration 0017). */
 async function estimateLinksReady(supabase: SupabaseClient) {
@@ -55,16 +58,16 @@ export type ClientWithTotals = Client & { balance: number; totalWork: number; to
 
 export async function listClients(): Promise<ClientWithTotals[]> {
   const supabase = await createClient();
-  const [{ data: clients }, { data: balances }] = await Promise.all([
-    supabase.from("clients").select("*").order("name"),
-    supabase.from("client_balances").select("*"),
+  const [clients, balances] = await Promise.all([
+    readAll<Client>((a, b) => supabase.from("clients").select("*").order("name").order("id").range(a, b)),
+    readAll<ClientBalance>((a, b) => supabase.from("client_balances").select("*").order("client_id").range(a, b)),
   ]);
 
   const balanceMap = new Map<string, ClientBalance>(
-    (balances ?? []).map((b: ClientBalance) => [b.client_id, b])
+    balances.map((b) => [b.client_id, b])
   );
 
-  return (clients ?? []).map((c) => {
+  return clients.map((c) => {
     const b = balanceMap.get(c.id);
     return { ...c, balance: b?.balance ?? 0, totalWork: b?.total_work ?? 0, totalPaid: b?.total_paid ?? 0, totalDiscount: b?.total_discount ?? 0 };
   });
@@ -72,7 +75,7 @@ export async function listClients(): Promise<ClientWithTotals[]> {
 
 export async function getClient(id: string) {
   const supabase = await createClient();
-  const [{ data: client }, { data: balance }, { data: work }, { data: payments }, { data: projects }, linksReady] =
+  const [clientRes, balanceRes, workRes, paymentsRes, projectsRes, billsRes, linksReady] =
     await Promise.all([
       supabase.from("clients").select("*").eq("id", id).single(),
       supabase.from("client_balances").select("*").eq("client_id", id).maybeSingle(),
@@ -87,8 +90,14 @@ export async function getClient(id: string) {
         .eq("client_id", id)
         .order("payment_date", { ascending: false }),
       supabase.from("projects").select("*").eq("client_id", id).order("created_at", { ascending: false }),
+      supabase.from("gst_invoices").select("no, estimate_no").eq("client_id", id),
       estimateLinksReady(supabase),
     ]);
+  const client = one(clientRes);
+  const balance = one(balanceRes);
+  const work = client ? must(workRes) : [];
+  const payments = client ? must(paymentsRes) : [];
+  const projects = client ? must(projectsRes) : [];
 
   return {
     client: client as Client,
@@ -103,6 +112,8 @@ export async function getClient(id: string) {
     work: (work ?? []) as ClientWork[],
     payments: (payments ?? []) as ClientPayment[],
     projects: projects ?? [],
+    /** The bill made from each estimate. Only names entries on the ledger, so a failure here changes no amount. */
+    billNos: (billsRes.data ?? []) as { no: string; estimate_no: string | null }[],
     linksReady,
   };
 }
@@ -172,14 +183,14 @@ export async function deleteClientRecord(id: string) {
 export async function addClientWork(
   clientId: string,
   formData: FormData
-): Promise<{ warning?: string; id?: string } | void> {
+): Promise<{ warning?: string; error?: string; id?: string } | void> {
   const description = String(formData.get("description") ?? "").trim();
   const amount = Number(formData.get("amount") ?? 0);
   const work_date = String(formData.get("work_date") ?? "") || todayIST();
   const project_id = String(formData.get("project_id") ?? "") || null;
   const bill_no = String(formData.get("bill_no") ?? "").trim() || null;
   const confirmed = formData.get("confirm") === "1";
-  if (!description || !amount) return;
+  if (!description || !(amount > 0)) return { error: NO_AMOUNT };
   if (isAfterCurrentMonth(work_date)) return { warning: FUTURE_MONTH_WARNING };
 
   const supabase = await createClient();
@@ -226,7 +237,7 @@ export async function updateClientWork(id: string, clientId: string, formData: F
   const work_date = String(formData.get("work_date") ?? "") || todayIST();
   const project_id = String(formData.get("project_id") ?? "") || null;
   const bill_no = String(formData.get("bill_no") ?? "").trim() || null;
-  if (!description || !amount) return;
+  if (!description || !(amount > 0)) return { error: NO_AMOUNT };
 
   const supabase = await createClient();
   await updateSafely(
@@ -247,7 +258,7 @@ export async function updateClientPayment(id: string, clientId: string, formData
   const note = String(formData.get("note") ?? "").trim() || null;
   const payment_mode = String(formData.get("payment_mode") ?? "").trim() || null;
   const project_id = String(formData.get("project_id") ?? "") || null;
-  if (!amount) return;
+  if (!(amount > 0)) return { error: NO_AMOUNT };
 
   const supabase = await createClient();
   const [{ data: previous, error: previousError }, { data: balance, error: balanceError }] = await Promise.all([
@@ -299,7 +310,7 @@ export async function addClientPayment(
   const project_id = String(formData.get("project_id") ?? "") || null;
   const is_refund = formData.get("is_refund") === "1";
   const confirmed = formData.get("confirm") === "1";
-  if (!amount) return;
+  if (!(amount > 0)) return { error: NO_AMOUNT };
   if (isAfterCurrentMonth(payment_date)) return { warning: FUTURE_MONTH_WARNING };
 
   const supabase = await createClient();
@@ -423,7 +434,7 @@ export async function deleteClientWork(id: string) {
 
 export async function deleteClientPayment(id: string, clientId: string) {
   const supabase = await createClient();
-  await supabase.from("client_payments").delete().eq("id", id);
+  await removeRow(supabase, "client_payments", id);
   revalidatePath("/admin/estimates");
   revalidatePath("/admin/invoices");
   revalidatePath(`/admin/clients/${clientId}`);

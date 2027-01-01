@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readAll } from "@/lib/supabase-rows";
 
 export type FlowRow = {
   date: string;
@@ -29,23 +30,25 @@ export async function loadCashFlows(
   range?: { from: string; to: string }
 ): Promise<CashFlows> {
   const sel = "amount, payment_date, created_at, note, payment_mode, is_refund";
-  let c = supabase.from("client_payments").select(`client_id, ${sel}, clients(name)`).gt("amount", 0); // amount 0 = only a discount
-  let l = supabase.from("labour_payments").select(`labourer_id, ${sel}, labourers(name)`);
-  let v = supabase.from("vendor_payments").select(`vendor_id, ${sel}, vendors(name)`);
-  if (range) {
-    c = c.gte("payment_date", range.from).lte("payment_date", range.to);
-    l = l.gte("payment_date", range.from).lte("payment_date", range.to);
-    v = v.gte("payment_date", range.from).lte("payment_date", range.to);
-  }
-  const [cr, lr, vr] = await Promise.all([c, l, v]);
+  const read = (table: string, columns: string) =>
+    readAll((a, b) => {
+      let q = supabase.from(table).select(columns).gt("amount", 0); // amount 0 = only a discount
+      if (range) q = q.gte("payment_date", range.from).lte("payment_date", range.to);
+      return q.order("id").range(a, b);
+    });
+  const [cr, lr, vr] = await Promise.all([
+    read("client_payments", `client_id, ${sel}, clients(name)`),
+    read("labour_payments", `labourer_id, ${sel}, labourers(name)`),
+    read("vendor_payments", `vendor_id, ${sel}, vendors(name)`),
+  ]);
 
   type P = {
     amount: number; payment_date: string; created_at?: string; note: string | null; payment_mode: string | null; is_refund?: boolean;
     client_id?: string; labourer_id?: string; vendor_id?: string;
     clients?: { name: string } | null; labourers?: { name: string } | null; vendors?: { name: string } | null;
   };
-  const map = (rows: unknown, entityKey: "client_id" | "labourer_id" | "vendor_id", rel: "clients" | "labourers" | "vendors", word: string) =>
-    ((rows ?? []) as P[]).map((r) => ({
+  const map = (rows: unknown[], entityKey: "client_id" | "labourer_id" | "vendor_id", rel: "clients" | "labourers" | "vendors", word: string) =>
+    (rows as P[]).map((r) => ({
       date: r.payment_date,
       at: r.created_at,
       amount: r.is_refund ? -Number(r.amount) : Number(r.amount),
@@ -56,9 +59,9 @@ export async function loadCashFlows(
     }));
 
   return {
-    revenue: map(cr.data, "client_id", "clients", "Payment received"),
-    labour: map(lr.data, "labourer_id", "labourers", "Payment made"),
-    vendor: map(vr.data, "vendor_id", "vendors", "Payment made"),
+    revenue: map(cr, "client_id", "clients", "Payment received"),
+    labour: map(lr, "labourer_id", "labourers", "Payment made"),
+    vendor: map(vr, "vendor_id", "vendors", "Payment made"),
   };
 }
 

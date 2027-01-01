@@ -22,10 +22,10 @@ export function ClientBills({ bills }: { bills: GstInvoice[] }) {
       empty="No bills for this client yet."
       searchPlaceholder="Search bills…"
       columns={[
-        { id: "date", header: "Date", value: (b) => b.doc_date, cell: (b) => formatDate(b.doc_date), filter: "date", className: "whitespace-nowrap" },
-        { id: "no", header: "Bill No.", value: (b) => b.no, filter: "text", className: "font-medium" },
+        { id: "date", card: "sub", header: "Date", value: (b) => b.doc_date, cell: (b) => formatDate(b.doc_date), filter: "date", className: "whitespace-nowrap" },
+        { id: "no", card: "title", header: "Bill No.", value: (b) => b.no, filter: "text", className: "font-medium" },
         { id: "issuer", header: "Issued By", value: (b) => invoiceIssuer(b), className: "text-[var(--text-muted)]" },
-        { id: "total", header: "Amount", value: (b) => Number(b.total), cell: (b) => formatMoney(Number(b.total)), filter: "range", align: "right" },
+        { id: "total", card: "end", header: "Amount", value: (b) => Number(b.total), cell: (b) => formatMoney(Number(b.total)), filter: "range", align: "right" },
       ]}
       actions={(b) => [
         { label: "View / Print", icon: Printer, onSelect: () => printInvoice(b) },

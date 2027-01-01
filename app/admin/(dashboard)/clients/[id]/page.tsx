@@ -29,14 +29,10 @@ export default async function ClientDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  let data;
-  try {
-    data = await getClient(id);
-  } catch {
-    notFound();
-  }
+  const data = await getClient(id);
+  // Checked before anything else: a failed read throws and shows "Try again", it is not a missing client.
+  if (!data.client) notFound();
   const { client, balance, projects } = data;
-  if (!client) notFound();
   // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
   const current = clientSinceSettlement(data.work, data.payments);
   const { work, payments } = current;
@@ -52,22 +48,23 @@ export default async function ClientDetailPage({
   const sheets = clientEstimates.filter((e) => e.confirmed_at);
   const quotes = allQuotes.filter((q) => q.client_id === id && converted[q.id]);
   const bills = allBills.filter((b) => b.client_id === id);
-  const ledgerBills = current.cutoff ? bills.filter((b) => String(b.doc_date) > current.cutoff!.slice(0, 10)) : bills;
   // Estimates and bills a payment can be recorded against (all payments count toward what is still due on each).
   const billOptions = clientBillOptions(work, data.payments, clientEstimates, bills, data.linksReady);
 
   return (
     <div className="space-y-6">
       <TrackVisit id={id} name={client.name} category="Client" href={`/admin/clients/${id}`} />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-0">
         <BackButton fallbackHref="/admin/clients" />
-        <h1 className="text-xl font-semibold flex-1 min-w-0 truncate">{client.name}</h1>
+        <h1 className="text-xl font-semibold min-w-0 break-words sm:truncate">{client.name}</h1>
+        </div>
         <Button asChild variant="outline" size="sm">
           <Link href={`/admin/clients/${id}/statement`}>Statement</Link>
         </Button>
         <PrintLedgerButton
           party={{ name: client.name, phone: client.phone, address: client.address }}
-          rows={clientLedgerRows(work, payments, billOptions)}
+          rows={clientLedgerRows(work, payments, billOptions, data.billNos)}
         />
         <EditClientDialog client={client} />
         <DeleteRowButton
@@ -120,7 +117,7 @@ export default async function ClientDetailPage({
       </div>
 
       <div className="space-y-4">
-        <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={ledgerBills} billOptions={billOptions} />
+        <ClientLedgerTable work={work} payments={payments} clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={bills} billOptions={billOptions} />
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
           <DetailSheets estimates={sheets} quotations={quotes} converted={converted} />
           <ClientBills bills={bills} />

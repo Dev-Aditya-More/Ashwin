@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ArrowDown, ArrowUp, Filter, MoreVertical, Search, WrapText, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Filter, MoreVertical, Search, WrapText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -34,6 +34,10 @@ export type Column<T> = {
   filter?: FilterKind;
   align?: "right" | "center";
   className?: string;
+  /** Place on a phone card: the heading, the small line under it, or the right side. Other columns open with the arrow. */
+  card?: "title" | "sub" | "end";
+  /** On a phone card, list this detail even when it is empty (it can be added there). */
+  showEmpty?: boolean;
 };
 
 export type RowAction = { label: string; icon?: LucideIcon; onSelect: () => void; destructive?: boolean; disabled?: boolean };
@@ -87,7 +91,10 @@ function ColumnFilter<T>({
   rows,
   value,
   onChange,
+  labelled,
 }: {
+  /** Show the column's name on the button (phones, which have no column headers). */
+  labelled?: boolean;
   col: Column<T>;
   rows: T[];
   value?: FilterValue;
@@ -111,9 +118,10 @@ function ColumnFilter<T>({
         <button
           type="button"
           title={`Filter ${col.header}`}
-          className={`inline-flex size-6 items-center justify-center rounded hover:bg-[var(--bg-2)] ${active ? "text-[var(--brand)]" : "text-[var(--text-muted)]"}`}
+          className={`inline-flex items-center justify-center hover:bg-[var(--bg-2)] ${labelled ? "h-9 gap-1.5 rounded-full border border-[var(--border)] px-3 text-xs" : "size-6 rounded"} ${active ? "text-[var(--brand)]" : "text-[var(--text-muted)]"}`}
         >
           <Filter className={`size-3.5 ${active ? "fill-current" : ""}`} />
+          {labelled && col.header}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60 p-2" onKeyDown={(e) => e.stopPropagation()}>
@@ -187,6 +195,67 @@ function ColumnFilter<T>({
   );
 }
 
+/** One row on a phone: what matters most, and every other detail under the arrow. */
+export function PhoneCard<T>({
+  row,
+  columns,
+  end,
+  actions,
+  className = "",
+  open,
+  onToggle,
+}: {
+  row: T;
+  columns: Column<T>[];
+  end?: React.ReactNode;
+  actions?: RowAction[];
+  className?: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const show = (c: Column<T>) => (c.cell ? c.cell(row) : str(c.value(row)));
+  const filled = (c: Column<T>) => c.showEmpty || !["", "0"].includes(str(c.value(row)));
+  const at = (place: Column<T>["card"]) => columns.filter((c) => c.card === place);
+  const details = columns.filter((c) => c.card !== "title" && c.card !== "sub" && (c.card !== "end" || end !== undefined) && filled(c));
+  return (
+    <li className={`text-sm ${className}`}>
+      <div
+        className="flex items-start gap-2 py-3 pl-4 pr-2"
+        onClick={(e) => {
+          // The whole card opens it, except its own links and buttons.
+          if (details.length && e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest("a,button,input,select,label")) onToggle();
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          {at("title").map((c) => <div key={c.id} className="break-words font-medium">{show(c)}</div>)}
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
+            {at("sub").filter(filled).map((c) => <div key={c.id} className="min-w-0 break-words">{show(c)}</div>)}
+          </div>
+        </div>
+        <div className="shrink-0 text-right tabular-nums">{end ?? at("end").filter(filled).map((c) => <div key={c.id} className={c.className}>{show(c)}</div>)}</div>
+        <div className="-my-1 flex shrink-0 items-center">
+          {details.length > 0 && (
+            <Button type="button" variant="ghost" size="icon-sm" aria-expanded={open} aria-label={open ? "Hide details" : "Show details"} onClick={onToggle}>
+              <ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+            </Button>
+          )}
+          {actions && <RowMenu actions={actions} />}
+        </div>
+      </div>
+      {open && (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-dashed border-[var(--border)] bg-[var(--bg-2)]/50 px-4 py-3">
+          {details.map((c) => (
+            <div key={c.id} className="min-w-0">
+              <dt className="text-[11px] text-[var(--text-muted)]">{c.header}</dt>
+              <dd className="break-words text-[13px]">{show(c)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </li>
+  );
+}
+
 /**
  * One table for every list in the admin: a search box, a filter on each column header (funnel), click a
  * header to sort, and the row's actions tucked into a ⋮ menu instead of a row of buttons.
@@ -200,6 +269,8 @@ export function DataTable<T>({
   rowClassName,
   toolbar,
   footer,
+  cardEnd,
+  totals,
   empty = "Nothing here yet.",
   searchPlaceholder = "Search…",
   initialSearch = "",
@@ -214,6 +285,10 @@ export function DataTable<T>({
   toolbar?: React.ReactNode;
   /** A totals row for the rows currently shown. */
   footer?: (shown: T[]) => React.ReactNode;
+  /** What the right side of a phone card shows, when one column is not enough. */
+  cardEnd?: (row: T) => React.ReactNode;
+  /** The totals under the phone cards. */
+  totals?: (shown: T[]) => [string, React.ReactNode][];
   empty?: string;
   searchPlaceholder?: string;
   /** Pre-filled search (e.g. ?q= from the top search bar). */
@@ -253,6 +328,11 @@ export function DataTable<T>({
     return out;
   }, [rows, columns, q, filters, sort]);
 
+  // Phones get a list of cards instead of a wide table, for tables that say what goes on a card.
+  const cards = columns.some((c) => c.card === "title");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [openRows, setOpenRows] = useState<string[]>([]);
+
   const activeCount = Object.values(filters).filter(isActive).length + (q.trim() ? 1 : 0);
   const span = columns.length + (actions ? 1 : 0);
 
@@ -276,12 +356,70 @@ export function DataTable<T>({
           aria-pressed={wrap}
           title={wrap ? "Show long text on one line" : "Wrap long text onto more lines"}
           onClick={toggleWrap}
+          className={cards ? "hidden md:inline-flex" : ""}
         >
           <WrapText className="size-4" /> <span className="hidden sm:inline">Wrap</span>
         </Button>
+        {cards && (
+          <Button type="button" size="sm" variant={filtersOpen ? "secondary" : "ghost"} className="md:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
+            <Filter className="size-4" /> Filter
+          </Button>
+        )}
         {toolbar}
       </div>
-      <div className={`overflow-x-auto [&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4 ${wrap ? "" : "[&_td]:whitespace-nowrap [&_td]:max-w-72 [&_td]:truncate"}`}>
+      {cards && filtersOpen && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-4 py-3 md:hidden">
+          <select
+            aria-label="Sort by"
+            className="h-9 rounded-full border border-[var(--border)] bg-white px-3 text-xs"
+            value={sort ? `${sort.id}|${sort.dir}` : ""}
+            onChange={(e) => {
+              const [id, dir] = e.target.value.split("|");
+              setSort(id ? { id, dir: dir === "1" ? 1 : -1 } : null);
+            }}
+          >
+            <option value="">Sort by</option>
+            {columns.filter((c) => c.header && c.filter !== "none").flatMap((c) => {
+              const [up, down] = c.filter === "date" ? ["oldest first", "newest first"] : c.filter === "range" ? ["low to high", "high to low"] : ["A to Z", "Z to A"];
+              return [<option key={`${c.id}1`} value={`${c.id}|1`}>{c.header}: {up}</option>, <option key={`${c.id}2`} value={`${c.id}|-1`}>{c.header}: {down}</option>];
+            })}
+          </select>
+          {columns.filter((c) => c.header).map((c) => (
+            <ColumnFilter key={c.id} labelled col={c} rows={rows} value={filters[c.id]} onChange={(f) => setFilters((all) => ({ ...all, [c.id]: f }))} />
+          ))}
+        </div>
+      )}
+      {cards && (
+        <ul className="divide-y divide-[var(--border)] md:hidden">
+          {shown.map((r, i) => {
+            const key = rowKey(r, i);
+            return (
+              <PhoneCard
+                key={key}
+                row={r}
+                columns={columns}
+                end={cardEnd?.(r)}
+                actions={actions?.(r)}
+                className={rowClassName?.(r)}
+                open={openRows.includes(key)}
+                onToggle={() => setOpenRows((all) => (all.includes(key) ? all.filter((k) => k !== key) : [...all, key]))}
+              />
+            );
+          })}
+          {shown.length === 0 && <li className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">{rows.length ? "No entries match these filters." : empty}</li>}
+          {shown.length > 0 && totals && (
+            <li className="space-y-1 bg-[var(--bg-2)] px-4 py-3 text-sm font-semibold">
+              {totals(shown).map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-3">
+                  <span>{label}</span>
+                  <span className="tabular-nums">{value}</span>
+                </div>
+              ))}
+            </li>
+          )}
+        </ul>
+      )}
+      <div className={`${cards ? "hidden md:block" : ""} overflow-x-auto [&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4 ${wrap ? "" : "[&_td]:whitespace-nowrap [&_td]:max-w-72 [&_td]:truncate"}`}>
         <Table>
           <TableHeader>
             <TableRow>

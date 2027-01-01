@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { readAll } from "@/lib/supabase-rows";
 import type { Transaction, TransactionKind } from "@/lib/types";
 
 export type PartyType = "Client" | "Labour" | "Vendor";
@@ -48,11 +49,13 @@ export async function getMonthSummary(month: string): Promise<MonthSummary> {
   if (!range) return empty;
   const supabase = await createClient();
   const [txns, invoices] = await Promise.all([
-    supabase.from("all_transactions").select("*").or("amount.gt.0,kind.neq.client_payment").gte("txn_date", range.from).lt("txn_date", range.to),
+    readAll<Transaction>((a, b) =>
+      supabase.from("all_transactions").select("*").or("amount.gt.0,kind.neq.client_payment").gte("txn_date", range.from).lt("txn_date", range.to).order("id").range(a, b)
+    ),
     supabase.from("gst_invoices").select("total").gte("doc_date", range.from).lt("doc_date", range.to),
   ]);
 
-  const payments = ((txns.data ?? []) as Transaction[]).filter((t) => t.kind.endsWith("_payment"));
+  const payments = txns.filter((t) => t.kind.endsWith("_payment"));
   const invoiceTotal = (invoices.data ?? []).reduce((a, r: { total: number }) => a + Number(r.total || 0), 0);
   const invoiceCount = invoices.data?.length ?? 0;
 
@@ -93,14 +96,18 @@ export async function getDaywiseTransactions(month: string): Promise<DaywiseRow[
   if (!range) return [];
   const supabase = await createClient();
   const [txns, clients, labourers, vendors] = await Promise.all([
-    supabase
-      .from("all_transactions")
-      .select("*")
-      .or("amount.gt.0,kind.neq.client_payment")
-      .gte("txn_date", range.from)
-      .lt("txn_date", range.to)
-      .order("txn_date")
-      .order("created_at"),
+    readAll<Transaction>((a, b) =>
+      supabase
+        .from("all_transactions")
+        .select("*")
+        .or("amount.gt.0,kind.neq.client_payment")
+        .gte("txn_date", range.from)
+        .lt("txn_date", range.to)
+        .order("txn_date")
+        .order("created_at")
+        .order("id")
+        .range(a, b)
+    ),
     supabase.from("clients").select("id, name"),
     supabase.from("labourers").select("id, name"),
     supabase.from("vendors").select("id, name"),
@@ -109,7 +116,7 @@ export async function getDaywiseTransactions(month: string): Promise<DaywiseRow[
   [clients.data, labourers.data, vendors.data].forEach((list) =>
     ((list ?? []) as { id: string; name: string }[]).forEach((r) => names.set(r.id, r.name))
   );
-  return ((txns.data ?? []) as Transaction[]).map((t) => ({
+  return txns.map((t) => ({
     date: t.txn_date,
     party: names.get(t.entity_id) ?? "Unknown",
     partyType: TYPE_OF[t.kind],
@@ -129,11 +136,14 @@ export async function listPartyOptions(): Promise<{
   vendors: PartyOption[];
 }> {
   const supabase = await createClient();
-  const [c, l, v] = await Promise.all([
-    supabase.from("client_balances").select("id:client_id, name, balance").order("name"),
-    supabase.from("labour_balances").select("id:labourer_id, name, balance").order("name"),
-    supabase.from("vendor_balances").select("id:vendor_id, name, balance").order("name"),
+  const read = (view: string, id: string) =>
+    readAll<PartyOption>((a, b) => supabase.from(view).select(`id:${id}, name, balance`).order("name").order(id).range(a, b)).then((rows) =>
+      rows.map((p) => ({ ...p, balance: Number(p.balance) || 0 }))
+    );
+  const [clients, labourers, vendors] = await Promise.all([
+    read("client_balances", "client_id"),
+    read("labour_balances", "labourer_id"),
+    read("vendor_balances", "vendor_id"),
   ]);
-  const options = (data: unknown) => ((data ?? []) as PartyOption[]).map((p) => ({ ...p, balance: Number(p.balance) || 0 }));
-  return { clients: options(c.data), labourers: options(l.data), vendors: options(v.data) };
+  return { clients, labourers, vendors };
 }

@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { hasRecentDuplicate, duplicateWarning } from "@/lib/actions/duplicate-check";
 import { currentUserEmail, insertWithActor, updateSafely } from "@/lib/actions/audit-helper";
 import { paidDiscount } from "@/lib/actions/paid-discount";
+import { must, one, readAll, removeRow } from "@/lib/supabase-rows";
 import { applyOpeningBalance } from "@/lib/actions/import";
 import { GSTIN_RE } from "@/lib/doc-calc";
 import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
@@ -32,20 +33,22 @@ async function againstFields(supabase: SupabaseClient, vendorId: string, formDat
   return { vendor_bill_id: id };
 }
 
+const NO_AMOUNT = "Enter the details and an amount greater than zero.";
+
 export type VendorWithTotals = Vendor & { balance: number; totalBilled: number; totalPaid: number };
 
 export async function listVendors(): Promise<VendorWithTotals[]> {
   const supabase = await createClient();
-  const [{ data: vendors }, { data: balances }] = await Promise.all([
-    supabase.from("vendors").select("*").order("name"),
-    supabase.from("vendor_balances").select("*"),
+  const [vendors, balances] = await Promise.all([
+    readAll<Vendor>((a, b) => supabase.from("vendors").select("*").order("name").order("id").range(a, b)),
+    readAll<VendorBalance>((a, b) => supabase.from("vendor_balances").select("*").order("vendor_id").range(a, b)),
   ]);
 
   const balanceMap = new Map<string, VendorBalance>(
-    (balances ?? []).map((b: VendorBalance) => [b.vendor_id, b])
+    balances.map((b) => [b.vendor_id, b])
   );
 
-  return (vendors ?? []).map((v) => {
+  return vendors.map((v) => {
     const b = balanceMap.get(v.id);
     return { ...v, balance: b?.balance ?? 0, totalBilled: b?.total_billed ?? 0, totalPaid: b?.total_paid ?? 0 };
   });
@@ -53,7 +56,7 @@ export async function listVendors(): Promise<VendorWithTotals[]> {
 
 export async function getVendor(id: string) {
   const supabase = await createClient();
-  const [{ data: vendor }, { data: balance }, { data: bills }, { data: payments }, linksReady] = await Promise.all([
+  const [vendorRes, balanceRes, billsRes, paymentsRes, linksReady] = await Promise.all([
     supabase.from("vendors").select("*").eq("id", id).single(),
     supabase.from("vendor_balances").select("*").eq("vendor_id", id).maybeSingle(),
     supabase.from("vendor_bills").select("*").eq("vendor_id", id).order("bill_date", { ascending: false }),
@@ -64,6 +67,10 @@ export async function getVendor(id: string) {
       .order("payment_date", { ascending: false }),
     billLinksReady(supabase),
   ]);
+  const vendor = one(vendorRes);
+  const balance = one(balanceRes);
+  const bills = vendor ? must(billsRes) : [];
+  const payments = vendor ? must(paymentsRes) : [];
 
   return {
     vendor: vendor as Vendor,
@@ -81,9 +88,9 @@ export async function getVendor(id: string) {
   };
 }
 
-export async function createVendorRecord(formData: FormData): Promise<{ id?: string }> {
+export async function createVendorRecord(formData: FormData): Promise<{ id?: string; error?: string }> {
   const name = String(formData.get("name") ?? "").trim();
-  if (!name) return {};
+  if (!name) return { error: "Name is required." };
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const category = String(formData.get("category") ?? "").trim() || null;
   const opening_balance = Number(formData.get("opening_balance") ?? 0) || 0;
@@ -94,7 +101,7 @@ export async function createVendorRecord(formData: FormData): Promise<{ id?: str
     .insert({ name, phone, category })
     .select("id")
     .single();
-  if (error || !data) return {};
+  if (error || !data) return { error: "Could not save. Please try again." };
 
   if (opening_balance) {
     const [fy, actorEmail] = await Promise.all([
@@ -124,7 +131,7 @@ export async function updateVendorRecord(id: string, formData: FormData): Promis
 
 export async function deleteVendorRecord(id: string) {
   const supabase = await createClient();
-  await supabase.from("vendors").delete().eq("id", id);
+  await removeRow(supabase, "vendors", id);
   revalidatePath("/admin/vendors");
   redirect("/admin/vendors");
 }
@@ -147,12 +154,13 @@ function gstFields(formData: FormData) {
 export async function addVendorBill(
   vendorId: string,
   formData: FormData
-): Promise<{ warning?: string; id?: string } | void> {
+): Promise<{ warning?: string; error?: string; id?: string } | void> {
   const description = String(formData.get("description") ?? "").trim() || "Bill";
   const amount = Number(formData.get("amount") ?? 0);
   const bill_date = String(formData.get("bill_date") ?? "") || todayIST();
   const bill_no = String(formData.get("bill_no") ?? "").trim() || null;
   const project_id = String(formData.get("project_id") ?? "") || null;
+  if (!(amount > 0)) return { error: NO_AMOUNT };
   const confirmed = formData.get("confirm") === "1";
   if (isAfterCurrentMonth(bill_date)) return { warning: FUTURE_MONTH_WARNING };
 
@@ -200,6 +208,7 @@ export async function updateVendorBill(id: string, vendorId: string, formData: F
   const bill_date = String(formData.get("bill_date") ?? "") || todayIST();
   const bill_no = String(formData.get("bill_no") ?? "").trim() || null;
   const project_id = String(formData.get("project_id") ?? "") || null;
+  if (!(amount > 0)) return { error: NO_AMOUNT };
 
   const supabase = await createClient();
   await updateSafely(
@@ -219,7 +228,7 @@ export async function updateVendorPayment(id: string, vendorId: string, formData
     String(formData.get("payment_date") ?? "") || todayIST();
   const note = String(formData.get("note") ?? "").trim() || null;
   const payment_mode = String(formData.get("payment_mode") ?? "").trim() || null;
-  if (!amount) return;
+  if (!(amount > 0)) return { error: NO_AMOUNT };
 
   const supabase = await createClient();
   const discount = await paidDiscount(supabase, "vendor", vendorId, formData, amount, id);
@@ -247,7 +256,7 @@ export async function addVendorPayment(
   const payment_mode = String(formData.get("payment_mode") ?? "").trim() || null;
   const is_refund = formData.get("is_refund") === "1";
   const confirmed = formData.get("confirm") === "1";
-  if (!amount) return;
+  if (!(amount > 0)) return { error: NO_AMOUNT };
   if (isAfterCurrentMonth(payment_date)) return { warning: FUTURE_MONTH_WARNING };
 
   const supabase = await createClient();
@@ -293,14 +302,14 @@ export async function addVendorPayment(
 
 export async function deleteVendorBill(id: string, vendorId: string) {
   const supabase = await createClient();
-  await supabase.from("vendor_bills").delete().eq("id", id);
+  await removeRow(supabase, "vendor_bills", id);
   revalidatePath(`/admin/vendors/${vendorId}`);
   revalidatePath("/admin");
 }
 
 export async function deleteVendorPayment(id: string, vendorId: string) {
   const supabase = await createClient();
-  await supabase.from("vendor_payments").delete().eq("id", id);
+  await removeRow(supabase, "vendor_payments", id);
   revalidatePath(`/admin/vendors/${vendorId}`);
   revalidatePath("/admin");
 }

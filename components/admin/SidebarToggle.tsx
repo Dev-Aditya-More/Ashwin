@@ -4,39 +4,40 @@ import { useEffect, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 /** localStorage key; the layout's inline script reads it before paint so the page never jumps. */
-export const SIDEBAR_KEY = "admin-sidebar";
+const PINNED_KEY = "admin-sidebar-pinned";
 
 /**
- * Hides / shows the desktop sidebar so the page gets the whole screen width (Ctrl+B / ⌘B too).
- * The state lives on <html data-sidebar="collapsed"> and is remembered on this device.
+ * Keeps the desktop menu open beside the page, or lets it hide so the page gets the whole width (Ctrl+B / ⌘B too).
+ * Hidden is the normal state: the menu then slides in when the pointer reaches the left edge. Screens without a
+ * pointer use this button. The state lives on <html data-sidebar="open"> and is remembered on this device.
  */
 export function SidebarToggle() {
-  const [collapsed, setCollapsed] = useState(false);
+  const [pinned, setPinned] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after mount so server and client HTML match
-    setCollapsed(document.documentElement.dataset.sidebar === "collapsed");
+    setPinned(document.documentElement.dataset.sidebar === "open");
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
         e.preventDefault();
-        setCollapsed((c) => apply(!c));
+        setPinned((p) => apply(!p));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const Icon = pinned ? PanelLeftClose : PanelLeftOpen;
   return (
     <button
       type="button"
-      onClick={() => setCollapsed((c) => apply(!c))}
-      title={collapsed ? "Show sidebar (Ctrl+B)" : "Hide sidebar (Ctrl+B)"}
-      aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
-      aria-pressed={collapsed}
+      onClick={() => setPinned((p) => apply(!p))}
+      title={pinned ? "Hide menu (Ctrl+B)" : "Keep menu open (Ctrl+B)"}
+      aria-label={pinned ? "Hide menu" : "Keep menu open"}
+      aria-pressed={pinned}
       className="hidden md:inline-flex items-center justify-center size-9 shrink-0 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-2)] hover:text-[var(--text-primary)]"
     >
       <Icon className="size-5" />
@@ -44,11 +45,11 @@ export function SidebarToggle() {
   );
 }
 
-function apply(collapsed: boolean) {
-  if (collapsed) document.documentElement.dataset.sidebar = "collapsed";
+function apply(pinned: boolean) {
+  if (pinned) document.documentElement.dataset.sidebar = "open";
   else delete document.documentElement.dataset.sidebar;
   try {
-    localStorage.setItem(SIDEBAR_KEY, collapsed ? "collapsed" : "open");
+    localStorage.setItem(PINNED_KEY, pinned ? "1" : "0");
   } catch {}
-  return collapsed;
+  return pinned;
 }

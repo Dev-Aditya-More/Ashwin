@@ -1,5 +1,6 @@
 "use client";
 
+import { AddValue } from "@/components/admin/EditableCell";
 import { useMemo, useState, useTransition } from "react";
 import { Pencil, Plus, TriangleAlert, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -200,7 +201,7 @@ export function EditDocClientButton({ client }: { client: DocClient }) {
 }
 
 /** Small pencil for any place that shows a client's name: loads the client's latest details, then opens the edit form. */
-export function EditClientButton({ id, name }: { id: string; name: string }) {
+export function EditClientButton({ id, name, add }: { id: string; name: string; /** Show "+ Add" for this missing detail instead of the pencil. */ add?: string }) {
   const [client, setClient] = useState<DocClient | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, startLoading] = useTransition();
@@ -218,9 +219,13 @@ export function EditClientButton({ id, name }: { id: string; name: string }) {
   }
   return (
     <>
+      {add ? (
+        <AddValue what={`${add} for ${name}`} onClick={edit} />
+      ) : (
       <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 text-[var(--text-muted)] print:hidden" disabled={loading} title={`Edit client "${name}"`} aria-label={`Edit client "${name}"`} onClick={edit}>
         {loading ? <Loader2 className="size-3.5 animate-spin" /> : <Pencil className="size-3.5" />}
       </Button>
+      )}
       {client && <DocClientDialog open={open} onOpenChange={setOpen} client={client} />}
     </>
   );

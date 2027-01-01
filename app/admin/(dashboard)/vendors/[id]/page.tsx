@@ -24,17 +24,13 @@ export default async function VendorDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  let data;
-  try {
-    data = await getVendor(id);
-  } catch {
-    notFound();
-  }
+  const data = await getVendor(id);
+  // Checked before anything else: a failed read throws and shows "Try again", it is not a missing vendor.
+  if (!data.vendor) notFound();
   const { vendor, balance } = data;
   // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
   const current = vendorSinceSettlement(data.bills, data.payments);
   const { work: bills, payments } = current;
-  if (!vendor) notFound();
   // Bills a payment can be recorded against, with what is still to be paid on each.
   const billOptions = data.linksReady ? vendorBillOptions(bills, data.payments) : [];
   const projects = await listProjects();
@@ -43,9 +39,11 @@ export default async function VendorDetailPage({
   return (
     <div className="space-y-6">
       <TrackVisit id={id} name={vendor.name} category="Vendor" href={`/admin/vendors/${id}`} />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-0">
         <BackButton fallbackHref="/admin/vendors" />
-        <h1 className="text-xl font-semibold flex-1 min-w-0 truncate">{vendor.name}</h1>
+        <h1 className="text-xl font-semibold min-w-0 break-words sm:truncate">{vendor.name}</h1>
+        </div>
         <PrintLedgerButton party={{ name: vendor.name, phone: vendor.phone }} rows={vendorLedgerRows(bills, payments, billOptions)} />
         <EditVendorDialog vendor={vendor} />
         <DeleteRowButton

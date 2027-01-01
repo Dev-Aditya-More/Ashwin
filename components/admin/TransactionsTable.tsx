@@ -26,20 +26,22 @@ const typeOf = (t: TransactionRow) => (t.isRefund ? "Refund" : KIND_LABEL[t.kind
 const muted = "text-[var(--text-muted)]";
 
 const COLUMNS: Column<TransactionRow>[] = [
-  { id: "date", header: "Date", value: (t) => t.date, cell: (t) => <EntryDate date={t.date} at={t.createdAt} />, filter: "date", className: `${muted} whitespace-nowrap` },
+  { id: "date", card: "sub", header: "Date", value: (t) => t.date, cell: (t) => <EntryDate date={t.date} at={t.createdAt} />, filter: "date", className: `${muted} whitespace-nowrap` },
   {
     id: "category",
+    card: "sub",
     header: "Category",
     value: (t) => t.category,
     cell: (t) => <span className={`rounded-full border px-2 py-0.5 text-xs ${CATEGORY_TONE[t.category]}`}>{t.category}</span>,
   },
-  { id: "name", header: "Name", value: (t) => t.name, cell: (t) => (t.category === "Client" ? <ClientName id={t.entityId} name={t.name} /> : t.name), className: "font-medium" },
-  { id: "type", header: "Type", value: typeOf, className: muted },
+  { id: "name", card: "title", header: "Name", value: (t) => t.name, cell: (t) => (t.category === "Client" ? <ClientName id={t.entityId} name={t.name} /> : t.name), className: "font-medium" },
+  { id: "type", card: "sub", header: "Type", value: typeOf, className: muted },
   { id: "mode", header: "Mode", value: (t) => t.mode ?? "", cell: (t) => t.mode || "-", className: muted },
   { id: "description", header: "Description", value: (t) => t.description, filter: "text", className: muted },
   { id: "by", header: "Added By", value: (t) => (t.addedBy ? shortName(t.addedBy) : ""), cell: (t) => (t.addedBy ? shortName(t.addedBy) : "-"), className: muted },
   {
     id: "amount",
+    card: "end",
     header: "Amount",
     value: (t) => t.amount,
     filter: "range",
@@ -61,6 +63,10 @@ export function TransactionsTable({ rows, capped }: { rows: TransactionRow[]; ca
       rowKey={(t) => t.id}
       empty="No transactions yet."
       searchPlaceholder="Search name, description…"
+      totals={(shown) => {
+        const net = shown.reduce((s, t) => s + signed(t), 0);
+        return [[`Net cash flow (${shown.length})`, `${net > 0 ? "+ " : net < 0 ? "- " : ""}${formatMoney(Math.abs(net))}`]];
+      }}
       footer={(shown) => {
         const net = shown.reduce((s, t) => s + signed(t), 0);
         return (

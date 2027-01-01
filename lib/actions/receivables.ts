@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { computeAgeing, type Ageing } from "@/lib/ageing";
 import { getContactContext } from "@/lib/actions/whatsapp";
 import { todayIST } from "@/lib/today";
+import { readAll } from "@/lib/supabase-rows";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Receivable = Ageing & {
@@ -15,17 +16,8 @@ export type Receivable = Ageing & {
   lastPaymentDate: string | null;
 };
 
-/** Every row of a table, in pages (Supabase returns at most 1000 rows per request). */
-async function fetchAll<T>(supabase: SupabaseClient, table: string, columns: string): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from(table).select(columns).order("id").range(from, from + 999);
-    if (error || !data) break;
-    out.push(...(data as unknown as T[]));
-    if (data.length < 1000) break;
-  }
-  return out;
-}
+const fetchAll = <T>(supabase: SupabaseClient, table: string, columns: string) =>
+  readAll<T>((from, to) => supabase.from(table).select(columns).order("id").range(from, to));
 
 /** Clients who owe money, with their ageing, oldest and largest first. */
 export async function getReceivables(): Promise<Receivable[]> {

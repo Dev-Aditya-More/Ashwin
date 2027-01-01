@@ -175,7 +175,7 @@ export async function chatWithAssistant(
 export async function confirmAssistantAction(
   action: ProposedAction,
   confirmed = false
-): Promise<{ warning?: string } | { success: true; summary: string; undo?: UndoInfo }> {
+): Promise<{ warning?: string } | { error: string } | { success: true; summary: string; undo?: UndoInfo }> {
   const { tool, input } = action;
   const fd = new FormData();
   const set = (key: string, value: string | number | undefined) => {
@@ -187,7 +187,8 @@ export async function confirmAssistantAction(
       set("name", input.name);
       set("phone", input.phone);
       set("address", input.address);
-      const { id } = await createClientRecord(fd);
+      const { id, error } = await createClientRecord(fd);
+      if (!id) return { error: error ?? "Could not save. Please try again." };
       return { success: true, summary: action.summary, undo: id ? { table: "clients", id } : undefined };
     }
 
@@ -195,7 +196,8 @@ export async function confirmAssistantAction(
       set("name", input.name);
       set("phone", input.phone);
       set("category", input.category);
-      const { id } = await createVendorRecord(fd);
+      const { id, error } = await createVendorRecord(fd);
+      if (!id) return { error: error ?? "Could not save. Please try again." };
       return { success: true, summary: action.summary, undo: id ? { table: "vendors", id } : undefined };
     }
 
@@ -203,7 +205,8 @@ export async function confirmAssistantAction(
       set("name", input.name);
       set("phone", input.phone);
       set("default_rate", input.default_rate);
-      const { id } = await createLabourerRecord(fd);
+      const { id, error } = await createLabourerRecord(fd);
+      if (!id) return { error: error ?? "Could not save. Please try again." };
       return { success: true, summary: action.summary, undo: id ? { table: "labourers", id } : undefined };
     }
 
@@ -215,6 +218,7 @@ export async function confirmAssistantAction(
       const clientId = String(input.client_id);
       const result = await addClientWork(clientId, fd);
       if (result?.warning) return { warning: result.warning };
+      if (result?.error) return { error: result.error };
       return {
         success: true,
         summary: action.summary,
@@ -231,6 +235,7 @@ export async function confirmAssistantAction(
       const clientId = String(input.client_id);
       const result = await addClientPayment(clientId, fd);
       if (result?.warning) return { warning: result.warning };
+      if (result?.error) return { error: result.error };
       const discount = result?.discountAmount ?? 0;
       return {
         success: true,
@@ -248,6 +253,7 @@ export async function confirmAssistantAction(
       const vendorId = String(input.vendor_id);
       const result = await addVendorBill(vendorId, fd);
       if (result?.warning) return { warning: result.warning };
+      if (result?.error) return { error: result.error };
       return {
         success: true,
         summary: action.summary,
@@ -264,6 +270,7 @@ export async function confirmAssistantAction(
       const vendorId = String(input.vendor_id);
       const result = await addVendorPayment(vendorId, fd);
       if (result?.warning) return { warning: result.warning };
+      if (result?.error) return { error: result.error };
       return {
         success: true,
         summary: action.summary,
@@ -280,6 +287,7 @@ export async function confirmAssistantAction(
       const labourerId = String(input.labourer_id);
       const result = await addLabourWork(labourerId, fd);
       if (result?.warning) return { warning: result.warning };
+      if (result?.error) return { error: result.error };
       return {
         success: true,
         summary: action.summary,
@@ -296,6 +304,7 @@ export async function confirmAssistantAction(
       const labourerId = String(input.labourer_id);
       const result = await addLabourPayment(labourerId, fd);
       if (result?.warning) return { warning: result.warning };
+      if (result?.error) return { error: result.error };
       return {
         success: true,
         summary: action.summary,
