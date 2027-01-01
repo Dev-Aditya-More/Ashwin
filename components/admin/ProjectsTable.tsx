@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { AddValue, EditableName } from "@/components/admin/EditableCell";
 import { EditProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import type { ProjectStatus } from "@/lib/types";
-import { hasEnded, STATUS_LABEL, STATUS_TONE } from "@/lib/project-status";
-import { todayIST } from "@/lib/today";
+import { hasEnded, startDay, STATUS_LABEL, STATUS_TONE, type Advance } from "@/lib/project-status";
 
 export type ProjectRow = {
   id: string;
@@ -18,10 +17,13 @@ export type ProjectRow = {
   site_address: string | null;
   status: ProjectStatus;
   created_at: string;
+  started_on?: string | null;
   ended_on?: string | null;
+  /** Newest money received from the client for it. */
+  advance?: Advance | null;
 };
 
-/** Projects without any money: that is in the client's ledger, one tap away on the client's name. */
+/** Each project with its site, dates and last advance. The rest of the money is in the client's ledger, one tap away. */
 export function ProjectsTable({
   rows,
   clients,
@@ -55,7 +57,17 @@ export function ProjectsTable({
       <AddValue what="client" onClick={() => edit(p)} />
     );
   const status = (p: ProjectRow) => <span className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_TONE[p.status] ?? ""}`}>{STATUS_LABEL[p.status] ?? p.status}</span>;
-  const started = (p: ProjectRow) => formatDate(todayIST(new Date(p.created_at)));
+  const site = (p: ProjectRow) => p.site_address || <AddValue what="site address" onClick={() => edit(p)} />;
+  const started = (p: ProjectRow) => formatDate(startDay(p));
+  const advance = (p: ProjectRow) =>
+    p.advance ? (
+      <>
+        <span className="font-medium text-emerald-600">{formatMoney(p.advance.amount)}</span>
+        <span className="block text-[11px] text-[var(--text-muted)]">{formatDate(p.advance.date)}</span>
+      </>
+    ) : (
+      "None yet"
+    );
   const endDay = (p: ProjectRow) => (p.ended_on ? formatDate(p.ended_on) : <AddValue what="end date" onClick={() => edit(p)} />);
 
   const tabs = (
@@ -79,10 +91,11 @@ export function ProjectsTable({
   const columns: Column<ProjectRow>[] = [
     { id: "name", header: "Project", value: (p) => p.name, filter: "text", cell: name },
     { id: "client", header: "Client", value: (p) => p.client_name ?? "", cell: client },
-    { id: "site", header: "Site Address", value: (p) => p.site_address ?? "", cell: (p) => p.site_address || <AddValue what="site address" onClick={() => edit(p)} />, filter: "text", className: muted },
+    { id: "site", header: "Site Address", value: (p) => p.site_address ?? "", cell: site, filter: "text", className: muted },
     { id: "status", header: "Status", value: (p) => STATUS_LABEL[p.status] ?? p.status, cell: status },
-    { id: "started", header: "Started", value: (p) => todayIST(new Date(p.created_at)), cell: started, filter: "date", align: "right", className: muted },
-    ...(ended ? [{ id: "ended", header: "Ended", value: (p: ProjectRow) => p.ended_on ?? "", cell: endDay, filter: "date" as const, align: "right" as const, className: muted }] : []),
+    { id: "started", header: "Start", value: startDay, cell: started, filter: "date", className: muted },
+    { id: "ended", header: ended ? "End" : "Planned End", value: (p) => p.ended_on ?? "", cell: endDay, filter: "date", className: muted },
+    { id: "advance", header: "Last Advance", value: (p) => p.advance?.amount ?? 0, cell: advance, filter: "range", align: "right", className: muted },
   ];
 
   return (
@@ -94,14 +107,27 @@ export function ProjectsTable({
           <div className="border-b border-[var(--border)] px-4 py-2.5">{tabs}</div>
           <ul className="divide-y divide-[var(--border)]">
             {list.slice(0, limit).map((p) => (
-              <li key={p.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                <div className="min-w-0 flex-1 sm:grid sm:grid-cols-2 sm:items-center sm:gap-3">
-                  {name(p)}
-                  {!hideClient && <div className="truncate">{client(p)}</div>}
+              <li key={p.id} className="space-y-2 px-4 py-3 text-sm lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-6 lg:space-y-0">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    {name(p)}
+                    {!hideClient && <div className="truncate">{client(p)}</div>}
+                  </div>
+                  <span className="shrink-0">{status(p)}</span>
                 </div>
-                <div className={`shrink-0 text-right text-xs ${muted}`}>
-                  {ended ? <>Ended {endDay(p)}</> : <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">{status(p)} <span>{started(p)}</span></span>}
-                </div>
+                <dl className="grid grid-cols-3 gap-x-3 gap-y-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+                  {([
+                    ["Site address", site(p), "col-span-3 lg:col-span-1"],
+                    ["Start", started(p), ""],
+                    [ended ? "End" : "Planned end", endDay(p), ""],
+                    ["Last advance", advance(p), ""],
+                  ] as const).map(([label, value, cls]) => (
+                    <div key={label} className={`min-w-0 ${cls}`}>
+                      <dt className={`text-[11px] ${muted}`}>{label}</dt>
+                      <dd className="break-words text-xs">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
               </li>
             ))}
             {list.length === 0 && <li className={`px-4 py-6 text-center text-sm ${muted}`}>{empty}</li>}

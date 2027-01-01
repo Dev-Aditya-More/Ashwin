@@ -6,6 +6,7 @@ import { listExpenses } from "@/lib/actions/expenses";
 import { listPartyOptions } from "@/lib/actions/month-view";
 import { AddPastEntries } from "@/components/admin/AddPastEntries";
 import { QuickAddTransaction } from "@/components/admin/QuickAddTransaction";
+import { hasEnded, startDay } from "@/lib/project-status";
 import { NO_MONEY } from "@/lib/project-money";
 import { listTransactions } from "@/lib/actions/transactions";
 import { EditProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
@@ -102,7 +103,8 @@ export default async function ProjectDetailPage({
         )}
         {project.site_address && <span>📍 {project.site_address}</span>}
         <Badge>{STATUS_LABEL[project.status]}</Badge>
-        {project.ended_on && <span>Ended {formatDate(project.ended_on)}</span>}
+        <span>Start: {formatDate(startDay(project))}</span>
+        {project.ended_on && <span>{hasEnded(project.status) ? "End" : "Planned end"}: {formatDate(project.ended_on)}</span>}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">

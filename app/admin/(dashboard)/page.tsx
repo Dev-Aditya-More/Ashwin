@@ -6,7 +6,7 @@ import { getDashboardData, getDailyPerformance } from "@/lib/actions/dashboard";
 import { listPartyOptions } from "@/lib/actions/month-view";
 import { listTransactions } from "@/lib/actions/transactions";
 import { getReceivables } from "@/lib/actions/receivables";
-import { listProjects, listClientsForSelect } from "@/lib/actions/projects";
+import { listProjectRows, listProjects, listClientsForSelect } from "@/lib/actions/projects";
 import { AddProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
 import { ProjectsTable } from "@/components/admin/ProjectsTable";
 import { EntryDate } from "@/components/admin/EntryDate";
@@ -196,7 +196,7 @@ async function ReceivablesQuickAccess() {
 
 /** Running sites at a glance; the full list lives at /admin/projects. */
 async function ProjectsAtAGlance() {
-  const [projects, clients] = await Promise.all([dashboardProjects(), listClientsForSelect()]);
+  const [projects, clients] = await Promise.all([listProjectRows(), listClientsForSelect()]);
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">

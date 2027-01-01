@@ -12,13 +12,13 @@ import { addClientPayment, addClientWork, createClientRecord } from "@/lib/actio
 import { addLabourPayment, addLabourWork, createLabourerRecord } from "@/lib/actions/labour";
 import { addVendorBill, addVendorPayment, createVendorRecord } from "@/lib/actions/vendors";
 import { getPayAgainstOptions } from "@/lib/actions/pay-against";
-import { AddableSelect, BillOptions } from "@/components/admin/dialogs/shared";
+import { AddableSelect, BillOptions, DiscountInput } from "@/components/admin/dialogs/shared";
 import { addExpense, addOtherIncome } from "@/lib/actions/expenses";
 import { quickAddProject } from "@/lib/actions/projects";
 import { EXPENSE_TYPES, INCOME_TYPES } from "@/lib/money-sheet";
 import { soleProject } from "@/lib/project-status";
 import type { BillOption } from "@/lib/pay-against";
-import { paymentDiscount } from "@/lib/payment-discount";
+import { chosenDiscount } from "@/lib/payment-discount";
 import { ScanBillButton } from "@/components/admin/ScanBillButton";
 import type { ScannedBill } from "@/lib/scan-bill";
 import { GSTIN_RE } from "@/lib/doc-calc";
@@ -161,6 +161,7 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
   const [who, setWho] = useState<Who>(start === "income" ? "Client" : "Vendor");
   const [name, setName] = useState(start === "income" ? homeClient : "");
   const [amount, setAmount] = useState("");
+  const [typedDiscount, setTypedDiscount] = useState("");
   const [later, setLater] = useState(false);
   const [category, setCategory] = useState("");
   const [date, setDate] = useState(todayIST);
@@ -210,11 +211,14 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
 
   const amt = Number(amount) || 0;
   const balance = party?.balance ?? 0;
-  const left = !due && amt > 0 ? Math.round((balance - amt) * 100) / 100 : 0;
-  const discount = who === "Client" && left > 0 ? paymentDiscount(balance, amt) : 0;
+  const discount = due || isOther ? 0 : chosenDiscount(typedDiscount, balance, amt, who === "Client");
+  const left = !due && amt > 0 ? Math.round((balance - amt - discount) * 100) / 100 : 0;
+  /** With several running sites the client's money needs one picked, so the picker is not hidden under "More". */
+  const askProject = !project && who === "Client" && !autoProject && projects.filter((p) => p.client_id === partyId && p.status === "ongoing").length > 1;
 
   function changeWho(next: Who) {
     if (next === who) return;
+    setTypedDiscount("");
     setWho(next);
     setName(next === "Client" ? homeClient : "");
     setCategory("");
@@ -223,6 +227,7 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
   }
   function changeFlow(next: Flow) {
     if (next === flow) return;
+    setTypedDiscount("");
     setFlow(next);
     setLater(false);
     setWho(next === "income" ? "Client" : "Vendor");
@@ -295,6 +300,7 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
       return flow === "income" ? addOtherIncome(fd) : addExpense(fd);
     }
     if (chosen) fd.set("against", chosen);
+    fd.set("discount", typedDiscount);
     return who === "Client" ? addClientPayment(id, fd) : who === "Labour" ? addLabourPayment(id, fd) : addVendorPayment(id, fd);
   }
 
@@ -321,6 +327,7 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
         const given = res && "discountAmount" in res ? Number(res.discountAmount) || 0 : 0;
         toast.success(`${formatMoney(amt)} saved.${given > 0 ? ` The last ${formatMoney(given)} was saved as discount.` : ""}`);
         setAmount("");
+        setTypedDiscount("");
         setNote("");
         setCategory("");
         setName(who === "Client" ? homeClient : "");
@@ -338,6 +345,21 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
   }
 
   const income = flow === "income";
+  const projectPicker = (
+    <div className="space-y-1.5">
+      <Label>Project</Label>
+      <AddableSelect
+        key={scope}
+        name="quick_project"
+        options={projects.filter((p) => who !== "Client" || !p.client_id || p.client_id === partyId)}
+        defaultValue={projectId}
+        none="No project"
+        what="project"
+        onAdd={(n) => quickAddProject(n, who === "Client" ? partyId : undefined)}
+        onValueChange={(id) => setPicked({ scope, id })}
+      />
+    </div>
+  );
   const whoOptions: { value: Who; label: string }[] = income
     ? [{ value: "Client", label: "Client" }, ...(project ? [] : [{ value: "Other" as const, label: "Other" }])]
     : [{ value: "Vendor", label: "Vendor" }, { value: "Labour", label: "Labour" }, { value: "Other", label: "Other" }];
@@ -391,7 +413,7 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
             {party && balance !== 0 && (
               <p className="text-xs text-[var(--text-muted)]">
                 {balance > 0 ? `${formatMoney(balance)} ${who === "Client" ? "to receive" : "to pay"}` : `${formatMoney(-balance)} advance`}
-                {left > 0 && (discount > 0 ? `. The last ${formatMoney(discount)} will be saved as discount.` : `, ${formatMoney(left)} left after this`)}
+                {balance > 0 && amt > 0 && !due && left >= 0 && (left > 0 ? `, ${formatMoney(left)} left after this` : ", settled after this")}
               </p>
             )}
             {!party && name.trim() && <p className="text-xs text-emerald-700">New {who.toLowerCase()}, added when you save.</p>}
@@ -399,6 +421,13 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
         )}
         <Input aria-label="Date" type="date" required className="h-10 min-w-0 max-w-full sm:h-9" value={date} max={endOfCurrentMonth()} onChange={(e) => setDate(e.target.value)} />
       </div>
+
+      {((!due && !isOther) || askProject) && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {!due && <DiscountInput value={typedDiscount} onChange={setTypedDiscount} due={balance} amount={amt} receiving={who === "Client"} className="h-10 sm:h-9" />}
+          {askProject && projectPicker}
+        </div>
+      )}
 
       {scanNotes.length > 0 && (
         <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
@@ -425,21 +454,7 @@ function EntryForm({ clients, labourers, vendors, projects, project, start = "in
             <Label>Note</Label>
             <Input aria-label="Note" className="h-10 sm:h-9" placeholder="Optional" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
-          {!project && hasProject && (
-            <div className="space-y-1.5">
-              <Label>Project</Label>
-              <AddableSelect
-                key={scope}
-                name="quick_project"
-                options={projects.filter((p) => who !== "Client" || !p.client_id || p.client_id === partyId)}
-                defaultValue={projectId}
-                none="No project"
-                what="project"
-                onAdd={(n) => quickAddProject(n, who === "Client" ? partyId : undefined)}
-                onValueChange={(id) => setPicked({ scope, id })}
-              />
-            </div>
-          )}
+          {!project && hasProject && !askProject && projectPicker}
           {linkable.length > 0 && (
             <div className="space-y-1.5">
               <Label>For which bill</Label>

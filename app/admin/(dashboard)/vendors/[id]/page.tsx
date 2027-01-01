@@ -38,6 +38,7 @@ export default async function VendorDetailPage({
   // Bills a payment can be recorded against, with what is still to be paid on each.
   const billOptions = data.linksReady ? vendorBillOptions(bills, data.payments) : [];
   const projects = await listProjects();
+  const discount = Number(current.cutoff ? current.totalDiscount : balance.total_discount) || 0;
 
   return (
     <div className="space-y-6">
@@ -58,9 +59,10 @@ export default async function VendorDetailPage({
         />
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+      <div className={`grid grid-cols-2 gap-2 sm:gap-3 ${discount > 0 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
         <SummaryCard label="Total Billed" value={current.cutoff ? current.totalBilled : balance.total_billed} />
         <SummaryCard label="Total Payment Made" value={current.cutoff ? current.totalPaid : balance.total_paid} />
+        {discount > 0 && <SummaryCard label="Discount Received" value={discount} />}
         <SummaryCard label="Remaining to Pay" value={balance.balance} tone="rose" />
       </div>
 

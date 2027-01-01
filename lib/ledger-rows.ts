@@ -34,6 +34,9 @@ export function sinceLastSettlement<W, P>(
   return { work: kw, payments: kp, cutoff: cutoff as string | null, hidden: work.length + payments.length - kw.length - kp.length };
 }
 
+/** Discount saved with a payment; a refund never has one. */
+export const discountOf = (p: { discount_amount?: number | null; is_refund?: boolean | null }) => (p.is_refund ? 0 : Number(p.discount_amount) || 0);
+
 const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
 
 export function clientSinceSettlement(work: ClientWork[], payments: ClientPayment[]) {
@@ -60,12 +63,13 @@ export function vendorSinceSettlement(bills: VendorBill[], payments: VendorPayme
     bills,
     payments,
     (x) => ({ key: `${x.bill_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
-    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : Number(x.amount) || 0 })
+    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : (Number(x.amount) || 0) + discountOf(x) })
   );
   return {
     ...r,
     totalBilled: sum(r.work.map((x) => Number(x.amount) || 0)),
     totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+    totalDiscount: sum(r.payments.map(discountOf)),
   };
 }
 
@@ -74,12 +78,13 @@ export function labourSinceSettlement(work: LabourWorkWithSite[], payments: Labo
     work,
     payments,
     (x) => ({ key: `${x.work_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
-    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : Number(x.amount) || 0 })
+    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : (Number(x.amount) || 0) + discountOf(x) })
   );
   return {
     ...r,
     totalWork: sum(r.work.map((x) => Number(x.amount) || 0)),
     totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+    totalDiscount: sum(r.payments.map(discountOf)),
   };
 }
 const finish = (rows: Keyed[]): LedgerPrintRow[] =>
@@ -145,6 +150,7 @@ export function vendorLedgerRows(bills: VendorBill[], payments: VendorPayment[],
       particulars: [p.note ?? (p.is_refund ? "Refund" : "Payment made"), options.length ? againstText(p, options) : ""].filter(Boolean).join(" - against "),
       debit: p.is_refund ? Number(p.amount) : 0,
       credit: p.is_refund ? 0 : Number(p.amount),
+      discount: discountOf(p),
     })),
   ]);
 }
@@ -164,6 +170,7 @@ export function labourLedgerRows(work: LabourWorkWithSite[], payments: LabourPay
       particulars: p.note ?? (p.is_refund ? "Refund" : p.entry_type === "Advance" ? "Advance" : "Payment made"),
       debit: p.is_refund ? Number(p.amount) : 0,
       credit: p.is_refund ? 0 : Number(p.amount),
+      discount: discountOf(p),
     })),
   ]);
 }

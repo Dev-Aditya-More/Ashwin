@@ -46,7 +46,9 @@ export type Project = {
   site_address: string | null;
   status: ProjectStatus;
   created_at: string;
-  /** The day it was completed (migration 0025). */
+  /** Own start date (migration 0026); without one the day it was added counts. */
+  started_on?: string | null;
+  /** The day it was completed, or the planned end while it runs (migration 0025). */
   ended_on?: string | null;
 };
 
@@ -113,6 +115,8 @@ export type LabourPayment = {
   labourer_id: string;
   financial_year_id: string | null;
   amount: number;
+  /** Taken off by them, not paid (migration 0026). */
+  discount_amount?: number;
   payment_date: string;
   note: string | null;
   payment_mode?: PaymentMode | null;
@@ -144,6 +148,8 @@ export type VendorPayment = {
   vendor_id: string;
   financial_year_id: string | null;
   amount: number;
+  /** Taken off by them, not paid (migration 0026). */
+  discount_amount?: number;
   payment_date: string;
   note: string | null;
   payment_mode?: PaymentMode | null;
@@ -165,6 +171,7 @@ export type LabourBalance = {
   name: string;
   total_work: number;
   total_paid: number;
+  total_discount?: number;
   balance: number;
 };
 
@@ -173,6 +180,7 @@ export type VendorBalance = {
   name: string;
   total_billed: number;
   total_paid: number;
+  total_discount?: number;
   balance: number;
 };
 

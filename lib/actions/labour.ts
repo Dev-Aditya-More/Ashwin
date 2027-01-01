@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { hasRecentDuplicate, duplicateWarning } from "@/lib/actions/duplicate-check";
 import { currentUserEmail, insertWithActor, updateSafely } from "@/lib/actions/audit-helper";
+import { paidDiscount } from "@/lib/actions/paid-discount";
 import { applyOpeningBalance } from "@/lib/actions/import";
 import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
 import type { Labourer, LabourBalance, LabourWork, LabourPayment } from "@/lib/types";
@@ -71,6 +72,7 @@ export async function getLabourer(id: string) {
       name: labourer?.name ?? "",
       total_work: 0,
       total_paid: 0,
+      total_discount: 0,
       balance: 0,
     },
     work: workWithSite,
@@ -211,7 +213,7 @@ export async function updateLabourWork(id: string, labourerId: string, formData:
   revalidatePath("/admin");
 }
 
-export async function updateLabourPayment(id: string, labourerId: string, formData: FormData) {
+export async function updateLabourPayment(id: string, labourerId: string, formData: FormData): Promise<{ error?: string } | void> {
   const amount = Number(formData.get("amount") ?? 0);
   const payment_date =
     String(formData.get("payment_date") ?? "") || todayIST();
@@ -221,11 +223,13 @@ export async function updateLabourPayment(id: string, labourerId: string, formDa
   if (!amount) return;
 
   const supabase = await createClient();
+  const discount = await paidDiscount(supabase, "labour", labourerId, formData, amount, id);
+  if ("error" in discount) return discount;
   await updateSafely(
     supabase,
     "labour_payments",
     id,
-    { amount, payment_date, note },
+    { amount, payment_date, note, ...discount.fields },
     { payment_mode, entry_type }
   );
   revalidatePath(`/admin/labour/${labourerId}`);
@@ -284,7 +288,7 @@ export async function addBulkLabourPayments(
 export async function addLabourPayment(
   labourerId: string,
   formData: FormData
-): Promise<{ warning?: string; id?: string } | void> {
+): Promise<{ warning?: string; error?: string; id?: string } | void> {
   const amount = Number(formData.get("amount") ?? 0);
   const payment_date =
     String(formData.get("payment_date") ?? "") || todayIST();
@@ -297,6 +301,8 @@ export async function addLabourPayment(
   if (isAfterCurrentMonth(payment_date)) return { warning: FUTURE_MONTH_WARNING };
 
   const supabase = await createClient();
+  const discount = await paidDiscount(supabase, "labour", labourerId, formData, amount);
+  if ("error" in discount) return discount;
 
   if (!confirmed) {
     const isDuplicate = await hasRecentDuplicate(
@@ -323,6 +329,7 @@ export async function addLabourPayment(
       amount,
       payment_date,
       note,
+      ...discount.fields,
       financial_year_id: fy.data?.id ?? null,
     },
     actorEmail,

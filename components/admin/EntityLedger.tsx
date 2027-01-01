@@ -13,7 +13,7 @@ import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { EditClientWorkDialog, EditClientPaymentDialog, EditClientDiscountDialog } from "@/components/admin/dialogs/ClientDialogs";
 import { EditVendorBillDialog, EditVendorPaymentDialog } from "@/components/admin/dialogs/VendorDialogs";
 import { EditLabourWorkDialog, EditLabourPaymentDialog } from "@/components/admin/dialogs/LabourDialogs";
-import { clientPaymentLabel, isOnlyDiscount } from "@/lib/ledger-rows";
+import { clientPaymentLabel, discountOf, isOnlyDiscount } from "@/lib/ledger-rows";
 import { againstText, type BillOption } from "@/lib/pay-against";
 import { DataTable, type Column, type RowAction } from "@/components/admin/DataTable";
 
@@ -75,6 +75,12 @@ const balanceCol = <R extends Base>(): Column<R> => ({
   filter: "none",
   align: "right",
 });
+
+/** Only there once a discount was given, so the ledger has no empty column. */
+const discountCol = <R extends Base & { discount: number }>(rows: R[]): Column<R>[] =>
+  rows.some((r) => r.discount)
+    ? [{ id: "discount", header: "Discount", value: (r) => r.discount, cell: (r) => money(r.discount), filter: "range", align: "right", className: "text-blue-700" }]
+    : [];
 
 /** Running balance over the whole ledger first, so a filtered row still shows its true balance. */
 function withRunning<R extends Omit<Base, "balance">>(rows: R[], delta: (r: R) => number): (R & { balance: number })[] {
@@ -282,7 +288,7 @@ export function VendorLedgerTable({
   /** The vendor's bills with what is still to be paid on each. */
   billOptions?: BillOption[];
 }) {
-  type Row = Base & { billNo: string; item: string; mode: string; billAmount: number; payment: number; note?: string };
+  type Row = Base & { billNo: string; item: string; mode: string; billAmount: number; payment: number; discount: number; note?: string };
   const rows = withRunning<Omit<Row, "balance">>(
     [
       ...bills.map((b) => ({
@@ -295,12 +301,13 @@ export function VendorLedgerTable({
         item: b.description,
         note: notes(projectNote(b.project_id, projects), (() => {
           const o = billOptions.find((x) => x.id === `v:${b.id}`);
-          if (!o || !o.paid) return undefined;
-          return o.due > 0 ? `Paid ${formatMoney(o.paid)} · Due ${formatMoney(o.due)}` : "✓ Fully paid";
+          if (!o || (!o.paid && !o.discount)) return undefined;
+          return o.due > 0 ? [`Paid ${formatMoney(o.paid)}`, o.discount ? `Discount ${formatMoney(o.discount)}` : "", `Due ${formatMoney(o.due)}`].filter(Boolean).join(" · ") : "✓ Fully paid";
         })()),
         mode: "",
         billAmount: Number(b.amount),
         payment: 0,
+        discount: 0,
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditVendorBillDialog bill={b} vendorId={vendorId} vendorName={vendorName} projects={projects} open={open} onOpenChange={onOpenChange} />
         ),
@@ -318,13 +325,14 @@ export function VendorLedgerTable({
         mode: p.payment_mode ?? "",
         billAmount: p.is_refund ? Number(p.amount) : 0,
         payment: p.is_refund ? 0 : Number(p.amount),
+        discount: discountOf(p),
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditVendorPaymentDialog payment={p} vendorId={vendorId} bills={billOptions} open={open} onOpenChange={onOpenChange} />
         ),
         del: { what: "payment", action: deleteVendorPayment.bind(null, p.id, vendorId) },
       })),
     ],
-    (r) => r.billAmount - r.payment
+    (r) => r.billAmount - r.payment - r.discount
   );
   const columns: Column<Row>[] = [
     dateCol<Row>(),
@@ -344,6 +352,7 @@ export function VendorLedgerTable({
     typeCol<Row>(),
     { id: "bill", header: "Bill Amount", value: (r) => r.billAmount, cell: (r) => money(r.billAmount), filter: "range", align: "right" },
     { id: "payment", header: "Payment", value: (r) => r.payment, cell: (r) => money(r.payment), filter: "range", align: "right", className: "text-emerald-600" },
+    ...discountCol(rows as Row[]),
     { id: "mode", header: "Payment Mode", value: (r) => r.mode, cell: (r) => r.mode || "-", className: "text-[var(--text-muted)]" },
     balanceCol<Row>(),
   ];
@@ -369,6 +378,7 @@ export function LabourLedgerTable({
     rate: number | null;
     workAmount: number;
     paid: number;
+    discount: number;
     mode: string;
   };
   const rows = withRunning<Omit<Row, "balance">>(
@@ -386,6 +396,7 @@ export function LabourLedgerTable({
         rate: Number(w.rate),
         workAmount: Number(w.amount),
         paid: 0,
+        discount: 0,
         mode: "",
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditLabourWorkDialog work={w} labourerId={labourerId} projects={projects} open={open} onOpenChange={onOpenChange} />
@@ -405,6 +416,7 @@ export function LabourLedgerTable({
         rate: null,
         workAmount: p.is_refund ? Number(p.amount) : 0,
         paid: p.is_refund ? 0 : Number(p.amount),
+        discount: discountOf(p),
         mode: p.payment_mode ?? "",
         edit: (open: boolean, onOpenChange: (o: boolean) => void) => (
           <EditLabourPaymentDialog payment={p} labourerId={labourerId} open={open} onOpenChange={onOpenChange} />
@@ -412,7 +424,7 @@ export function LabourLedgerTable({
         del: { what: "payment", action: deleteLabourPayment.bind(null, p.id, labourerId) },
       })),
     ],
-    (r) => r.workAmount - r.paid
+    (r) => r.workAmount - r.paid - r.discount
   );
   const muted = "text-[var(--text-muted)]";
   const columns: Column<Row>[] = [
@@ -424,6 +436,7 @@ export function LabourLedgerTable({
     { id: "rate", header: "Rate", value: (r) => r.rate, cell: (r) => (r.rate ? formatMoney(r.rate) : ""), filter: "none", align: "right" },
     { id: "work", header: "Work Amount", value: (r) => r.workAmount, cell: (r) => money(r.workAmount), filter: "range", align: "right" },
     { id: "paid", header: "Amount Paid", value: (r) => r.paid, cell: (r) => money(r.paid), filter: "range", align: "right", className: "text-emerald-600" },
+    ...discountCol(rows as Row[]),
     { ...typeCol<Row>(), header: "Entry Type" },
     { id: "mode", header: "Payment Mode", value: (r) => r.mode, cell: (r) => r.mode || "-", className: muted },
     balanceCol<Row>(),

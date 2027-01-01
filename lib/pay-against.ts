@@ -86,16 +86,23 @@ export function clientBillOptions(
 
 /** The vendor's bills, newest first, with what is still to be paid on each. */
 export function vendorBillOptions(bills: VendorBill[], payments: VendorPayment[]): BillOption[] {
-  const paid = new Map<string, number>();
-  for (const p of payments) if (p.vendor_bill_id) add(paid, p.vendor_bill_id, signed(p));
+  const settled = new Map<string, number>();
+  const discounts = new Map<string, number>();
+  for (const p of payments) {
+    if (!p.vendor_bill_id) continue;
+    add(settled, p.vendor_bill_id, signed(p));
+    if (!p.is_refund) add(discounts, p.vendor_bill_id, Number(p.discount_amount) || 0);
+  }
   return [...bills]
     .sort((a, b) => `${b.bill_date}${b.created_at}`.localeCompare(`${a.bill_date}${a.created_at}`))
     .map((b) => {
-      const got = round2(paid.get(b.id) ?? 0);
+      const got = round2(settled.get(b.id) ?? 0);
+      const discount = round2(discounts.get(b.id) ?? 0);
       return {
         id: `v:${b.id}`,
         label: `${b.bill_no ? `Bill ${b.bill_no}` : b.description || "Bill"} (${dmy(b.bill_date)})`,
-        paid: got,
+        paid: round2(got - discount),
+        discount,
         due: round2(Number(b.amount) - got),
       };
     });

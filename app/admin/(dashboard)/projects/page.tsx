@@ -1,9 +1,9 @@
-import { listProjects, listClientsForSelect } from "@/lib/actions/projects";
+import { listProjectRows, listClientsForSelect } from "@/lib/actions/projects";
 import { AddProjectDialog } from "@/components/admin/dialogs/ProjectDialogs";
 import { ProjectsTable } from "@/components/admin/ProjectsTable";
 
 export default async function ProjectsPage() {
-  const [projects, clients] = await Promise.all([listProjects(), listClientsForSelect()]);
+  const [projects, clients] = await Promise.all([listProjectRows(), listClientsForSelect()]);
 
   return (
     <div className="space-y-4">

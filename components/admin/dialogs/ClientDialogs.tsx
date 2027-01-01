@@ -2,7 +2,7 @@
 
 import { todayIST } from "@/lib/today";
 
-import { Plus, Pencil, Tag } from "lucide-react";
+import { Plus, Pencil } from "lucide-react";
 import { FormDialog } from "@/components/admin/FormDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +14,6 @@ import {
   createClientRecord,
   updateClientRecord,
   addClientWork,
-  addClientDiscount,
   addClientPayment,
   updateClientWork,
   updateClientDiscount,
@@ -332,45 +331,27 @@ export function EditClientPaymentDialog({
 }
 
 /** The fields of a discount given on its own, without a payment. */
-function DiscountFields({ clientId, projects, bills, payment, left }: { clientId: string; projects: ProjectOption[]; bills: BillOption[]; payment?: ClientPayment; left: number }) {
+function DiscountFields({ clientId, projects, bills, payment, left }: { clientId: string; projects: ProjectOption[]; bills: BillOption[]; payment: ClientPayment; left: number }) {
   return (
     <>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="discount">Discount (₹)</Label>
-          <Input id="discount" name="discount" type="number" min="0.01" step="0.01" required defaultValue={payment?.discount_amount} />
+          <Input id="discount" name="discount" type="number" min="0.01" step="0.01" required defaultValue={payment.discount_amount} />
           <p className="text-xs text-[var(--text-muted)]">{left > 0 ? `Up to ${formatMoney(left)} can be given.` : "Nothing is left to receive."}</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="payment_date">Date</Label>
-          <Input id="payment_date" name="payment_date" type="date" defaultValue={payment?.payment_date ?? today()} max={endOfCurrentMonth()} />
+          <Input id="payment_date" name="payment_date" type="date" defaultValue={payment.payment_date} max={endOfCurrentMonth()} />
         </div>
       </div>
       <BillLinkSelect bills={bills} payment={payment} />
-      <ProjectSelect projects={projects} clientId={clientId} defaultValue={payment ? payment.project_id ?? "" : soleProject(projects)} />
+      <ProjectSelect projects={projects} clientId={clientId} defaultValue={payment.project_id ?? ""} />
       <div className="space-y-1.5">
         <Label htmlFor="note">Note</Label>
-        <Input id="note" name="note" defaultValue={payment?.note ?? ""} placeholder="Reason (optional)" />
+        <Input id="note" name="note" defaultValue={payment.note ?? ""} placeholder="Reason (optional)" />
       </div>
     </>
-  );
-}
-
-export function AddClientDiscountDialog({ clientId, projects, balance, bills = [] }: { clientId: string; projects: ProjectOption[]; balance: number; bills?: BillOption[] }) {
-  return (
-    <FormDialog
-      trigger={
-        <Button size="sm" variant="outline">
-          <Tag className="size-4" /> Discount
-        </Button>
-      }
-      title="Give a Discount"
-      description="It lowers what the client has to pay. It is not counted as money received."
-      action={(fd) => addClientDiscount(clientId, fd)}
-      submitLabel="Add Discount"
-    >
-      <DiscountFields clientId={clientId} projects={projects} bills={bills} left={balance} />
-    </FormDialog>
   );
 }
 

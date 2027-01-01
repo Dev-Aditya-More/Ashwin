@@ -217,6 +217,12 @@ export function EditVendorPaymentDialog({
           <Label htmlFor="amount">Amount (₹)</Label>
           <Input id="amount" name="amount" type="number" min="0" step="0.01" defaultValue={payment.amount} required />
         </div>
+        {!payment.is_refund && (
+          <div className="space-y-1.5">
+            <Label htmlFor="discount">Discount (₹)</Label>
+            <Input id="discount" name="discount" type="number" min="0" step="0.01" defaultValue={Number(payment.discount_amount) || ""} placeholder="Optional" />
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="payment_date">Date</Label>
           <Input id="payment_date" name="payment_date" type="date" defaultValue={payment.payment_date} max={endOfCurrentMonth()} />

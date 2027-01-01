@@ -6,7 +6,6 @@ import {
   EditClientDialog,
   AddClientWorkDialog,
   AddClientPaymentDialog,
-  AddClientDiscountDialog,
 } from "@/components/admin/dialogs/ClientDialogs";
 import { DeleteRowButton } from "@/components/admin/dialogs/DeleteRowButton";
 import { AddRefundDialog } from "@/components/admin/dialogs/RefundDialog";
@@ -19,6 +18,7 @@ import { clientBillOptions } from "@/lib/pay-against";
 import { TrackVisit } from "@/components/admin/TrackVisit";
 import { BackButton } from "@/components/admin/BackButton";
 import { ClientLedgerTable } from "@/components/admin/EntityLedger";
+import { listProjectRows } from "@/lib/actions/projects";
 import { ProjectsTable } from "@/components/admin/ProjectsTable";
 import { formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -40,11 +40,12 @@ export default async function ClientDetailPage({
   // Once the account was settled (balance back to ₹0) and new entries started, only the current account shows.
   const current = clientSinceSettlement(data.work, data.payments);
   const { work, payments } = current;
-  const [clientEstimates, { rows: allBills }, { rows: allQuotes }, converted] = await Promise.all([
+  const [clientEstimates, { rows: allBills }, { rows: allQuotes }, converted, projectRows] = await Promise.all([
     listClientEstimates(id),
     listInvoices(),
     listQuotations(),
     getQuoteConversions(true),
+    listProjectRows(id),
   ]);
   // Quotations and estimates only join the client's ledger once their Detail Sheet is made: a confirmed estimate,
   // and the quotation it came from (struck through). Pending ones stay in the Quotations / Estimates pages.
@@ -107,7 +108,7 @@ export default async function ClientDetailPage({
       {projects.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Projects</h2>
-          <ProjectsTable rows={projects.map((p) => ({ ...p, client_name: client.name }))} clients={[client]} limit={5} hideClient />
+          <ProjectsTable rows={projectRows} clients={[client]} limit={5} hideClient />
         </section>
       )}
 
@@ -115,7 +116,6 @@ export default async function ClientDetailPage({
       <div className="flex flex-wrap items-center gap-2">
         <AddClientWorkDialog clientId={id} projects={projects} />
         <AddClientPaymentDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={billOptions} />
-        <AddClientDiscountDialog clientId={id} projects={projects} balance={Number(balance.balance) || 0} bills={billOptions} />
         <AddRefundDialog kind="client" id={id} bills={billOptions} />
       </div>
 

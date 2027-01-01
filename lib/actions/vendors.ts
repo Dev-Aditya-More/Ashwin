@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { hasRecentDuplicate, duplicateWarning } from "@/lib/actions/duplicate-check";
 import { currentUserEmail, insertWithActor, updateSafely } from "@/lib/actions/audit-helper";
+import { paidDiscount } from "@/lib/actions/paid-discount";
 import { applyOpeningBalance } from "@/lib/actions/import";
 import { GSTIN_RE } from "@/lib/doc-calc";
 import { isAfterCurrentMonth, FUTURE_MONTH_WARNING } from "@/lib/date-limits";
@@ -71,6 +72,7 @@ export async function getVendor(id: string) {
       name: vendor?.name ?? "",
       total_billed: 0,
       total_paid: 0,
+      total_discount: 0,
       balance: 0,
     },
     bills: (bills ?? []) as VendorBill[],
@@ -211,7 +213,7 @@ export async function updateVendorBill(id: string, vendorId: string, formData: F
   revalidatePath("/admin");
 }
 
-export async function updateVendorPayment(id: string, vendorId: string, formData: FormData) {
+export async function updateVendorPayment(id: string, vendorId: string, formData: FormData): Promise<{ error?: string } | void> {
   const amount = Number(formData.get("amount") ?? 0);
   const payment_date =
     String(formData.get("payment_date") ?? "") || todayIST();
@@ -220,12 +222,14 @@ export async function updateVendorPayment(id: string, vendorId: string, formData
   if (!amount) return;
 
   const supabase = await createClient();
+  const discount = await paidDiscount(supabase, "vendor", vendorId, formData, amount, id);
+  if ("error" in discount) return discount;
   const against = await againstFields(supabase, vendorId, formData);
   await updateSafely(
     supabase,
     "vendor_payments",
     id,
-    { amount, payment_date, note },
+    { amount, payment_date, note, ...discount.fields },
     { payment_mode, ...against }
   );
   revalidatePath(`/admin/vendors/${vendorId}`);
@@ -235,7 +239,7 @@ export async function updateVendorPayment(id: string, vendorId: string, formData
 export async function addVendorPayment(
   vendorId: string,
   formData: FormData
-): Promise<{ warning?: string; id?: string } | void> {
+): Promise<{ warning?: string; error?: string; id?: string } | void> {
   const amount = Number(formData.get("amount") ?? 0);
   const payment_date =
     String(formData.get("payment_date") ?? "") || todayIST();
@@ -247,6 +251,8 @@ export async function addVendorPayment(
   if (isAfterCurrentMonth(payment_date)) return { warning: FUTURE_MONTH_WARNING };
 
   const supabase = await createClient();
+  const discount = await paidDiscount(supabase, "vendor", vendorId, formData, amount);
+  if ("error" in discount) return discount;
 
   if (!confirmed) {
     const isDuplicate = await hasRecentDuplicate(
@@ -274,6 +280,7 @@ export async function addVendorPayment(
       amount,
       payment_date,
       note,
+      ...discount.fields,
       financial_year_id: fy.data?.id ?? null,
     },
     actorEmail,

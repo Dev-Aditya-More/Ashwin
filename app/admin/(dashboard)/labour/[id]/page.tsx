@@ -35,6 +35,7 @@ export default async function LabourDetailPage({
   const { work, payments } = current;
   if (!labourer) notFound();
   const projects = await listProjects();
+  const discount = Number(current.cutoff ? current.totalDiscount : balance.total_discount) || 0;
 
   return (
     <div className="space-y-6">
@@ -55,9 +56,10 @@ export default async function LabourDetailPage({
         />
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+      <div className={`grid grid-cols-2 gap-2 sm:gap-3 ${discount > 0 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
         <SummaryCard label="Total Work" value={current.cutoff ? current.totalWork : balance.total_work} />
         <SummaryCard label="Total Payment Made" value={current.cutoff ? current.totalPaid : balance.total_paid} />
+        {discount > 0 && <SummaryCard label="Discount Received" value={discount} />}
         <SummaryCard label="Remaining to Pay" value={balance.balance} tone="amber" />
       </div>
 
