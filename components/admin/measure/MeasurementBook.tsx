@@ -20,7 +20,6 @@ import {
   updateMeasurement,
   updateMeasurementItem,
 } from "@/lib/actions/measurements";
-import { DESIGNS, designForProduct, designImage } from "@/lib/designs";
 import type { DocClient } from "@/lib/doc-types";
 import { formatDate } from "@/lib/format";
 import {
@@ -44,9 +43,9 @@ import { CATALOG_LABEL, inchesToFraction, tidyInches, UNITS, unitKind } from "@/
 import type { CatalogMap } from "@/lib/doc-types";
 
 /** A row being typed: Floor / Specify are the dropdown choice, with the text typed for "Other / Custom". */
-type Draft = { floor: string; floorCustom: string; specify: string; customLocation: string; productType: string; unit: string; height: string; length: string; notes: string; design: string };
+type Draft = { floor: string; floorCustom: string; specify: string; customLocation: string; productType: string; unit: string; height: string; length: string; notes: string };
 
-const emptyDraft = (keep?: Pick<Draft, "floor" | "floorCustom" | "specify" | "customLocation" | "productType" | "unit" | "design">): Draft => ({
+const emptyDraft = (keep?: Pick<Draft, "floor" | "floorCustom" | "specify" | "customLocation" | "productType" | "unit">): Draft => ({
   floor: keep?.floor ?? FLOORS[0],
   floorCustom: keep?.floorCustom ?? "",
   specify: keep?.specify ?? LOCATIONS[0],
@@ -56,7 +55,6 @@ const emptyDraft = (keep?: Pick<Draft, "floor" | "floorCustom" | "specify" | "cu
   height: "",
   length: "",
   notes: "",
-  design: keep?.design ?? "",
 });
 
 const toInput = (d: Draft): MeasurementItemInput => ({
@@ -68,7 +66,6 @@ const toInput = (d: Draft): MeasurementItemInput => ({
   height: d.height,
   length: d.length,
   notes: d.notes,
-  design: d.design,
 });
 
 const fromItem = (i: MeasurementItem): Draft => {
@@ -83,25 +80,11 @@ const fromItem = (i: MeasurementItem): Draft => {
     height: num(i.height_inches),
     length: num(i.length_inches),
     notes: i.notes ?? "",
-    design: i.design ?? "",
   };
-};
-
-/** The first new row: like the last saved one, with the product's usual picture when that one has none. */
-const firstDraft = (last?: MeasurementItem): Draft => {
-  const d = emptyDraft(last ? fromItem(last) : undefined);
-  return { ...d, design: d.design || designForProduct(d.productType) };
 };
 
 /** Inches as a fraction; blank when there is no such side (running-feet items). */
 const num = (n: number) => (n > 0 ? inchesToFraction(n) : "");
-
-/** The row's picture, in the shape of its size. */
-function DesignPicture({ design, height, length }: { design?: string | null; height: number; length: number }) {
-  const img = designImage(design, length, height);
-  // eslint-disable-next-line @next/next/no-img-element
-  return img && design ? <img src={img.src} width={img.width} height={img.height} alt={DESIGNS[design].label} title={DESIGNS[design].label} className="mx-auto" /> : null;
-}
 
 const cell = "h-8 text-sm";
 const sel = "h-8 w-full rounded-md border border-[var(--border)] bg-background px-1.5 text-sm";
@@ -124,7 +107,7 @@ function InlineMeasurementRows({
 }) {
   const router = useRouter();
   const last = measurement.items[measurement.items.length - 1];
-  const [entry, setEntry] = useState<Draft>(() => firstDraft(last));
+  const [entry, setEntry] = useState<Draft>(() => emptyDraft(last ? fromItem(last) : undefined));
   const [editId, setEditId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<Draft | null>(null);
   const [search, setSearch] = useState("");
@@ -152,7 +135,6 @@ function InlineMeasurementRows({
         return;
       }
       toast.success("Measurement updated.");
-      if (result.note) toast.warning(result.note);
       setEditId(null);
       setEditDraft(null);
       router.refresh();
@@ -178,7 +160,6 @@ function InlineMeasurementRows({
       }
       setEntry((current) => emptyDraft(current));
       toast.success(`Row ${serialText(result.item.serial_number)} added.`);
-      if (result.note) toast.warning(result.note);
       router.refresh();
       requestAnimationFrame(() => heightRef.current?.focus());
     });
@@ -212,15 +193,15 @@ function InlineMeasurementRows({
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table data-mobile-center className="w-full min-w-[1390px] border-collapse text-sm">
+        <table data-mobile-center className="w-full min-w-[1240px] border-collapse text-sm">
           <colgroup>
             <col style={{ width: 56 }} /><col style={{ width: 130 }} /><col style={{ width: 145 }} />
             <col style={{ width: 145 }} /><col style={{ width: 90 }} /><col style={{ width: 90 }} />
-            <col style={{ width: 125 }} /><col style={{ width: 150 }} /><col /><col style={{ width: 110 }} /><col style={{ width: 92 }} />
+            <col style={{ width: 125 }} /><col /><col style={{ width: 110 }} /><col style={{ width: 92 }} />
           </colgroup>
           <thead className="bg-[var(--bg-2)]">
             <tr>
-              {["Sr. No.", "Floor", "Specify", "Product / Type", "Height (in)", "Length (in)", "Units", "Picture", "Notes", "Used in", ""].map((label, index) => (
+              {["Sr. No.", "Floor", "Specify", "Product / Type", "Height (in)", "Length (in)", "Units", "Notes", "Used in", ""].map((label, index) => (
                 <th key={label || index} className={`px-2 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] whitespace-nowrap ${index >= 4 ? "text-center" : "text-left"}`}>
                   {label}
                 </th>
@@ -255,7 +236,6 @@ function InlineMeasurementRows({
                 <td className={fixedCell}>{num(item.height_inches)}</td>
                 <td className={fixedCell}>{num(item.length_inches)}</td>
                 <td className={fixedCell}>{unitsTextOf(item)}</td>
-                <td className={fixedCell}><DesignPicture design={item.design} height={item.height_inches} length={item.length_inches} /></td>
                 <td className={fixedCell}>{item.notes || "–"}</td>
                 <td className={`${fixedCell} text-xs text-emerald-700`}>{usedText(item) || <span className="text-[var(--text-muted)]">Not used</span>}</td>
                 <td className="px-1.5 py-1.5">
@@ -353,10 +333,7 @@ function RowInputs({
           className={`${sel} min-w-32`}
           value={d.productType}
           aria-label="Product / type"
-          onChange={(e) => onProductPick(e.target.value, (product) =>
-            // The usual picture of the product comes with it, unless another one was chosen.
-            onChange({ productType: product, ...(!d.design || d.design === designForProduct(d.productType) ? { design: designForProduct(product) } : {}) })
-          )}
+          onChange={(e) => onProductPick(e.target.value, (product) => onChange({ productType: product }))}
         >
           <option value="">Select product</option>
           {(catalog.product ?? []).map((product) => <option key={product} value={product}>{product}</option>)}
@@ -379,13 +356,6 @@ function RowInputs({
             ? formatUnitQuantity(unitQuantityOf(inches(d.height), inches(d.length), d.unit), d.unit)
             : "–"}
         </p>
-      </td>
-      <td className="px-1.5 py-1.5 align-top">
-        <select className={`${sel} mb-1`} value={d.design} onChange={(e) => onChange({ design: e.target.value })} aria-label="Picture">
-          <option value="">No picture</option>
-          {Object.entries(DESIGNS).map(([key, design]) => <option key={key} value={key}>{design.label}</option>)}
-        </select>
-        <DesignPicture design={d.design} height={inches(d.height)} length={inches(d.length)} />
       </td>
       <td className="px-1.5 py-1.5 align-top">
         <Input className={`${cell} text-center`} placeholder="Optional" aria-label="Notes / Special Requirements" value={d.notes} onChange={(e) => onChange({ notes: e.target.value })} onKeyDown={enter} />
@@ -419,7 +389,7 @@ export function MeasurementBook({
   const [date, setDate] = useState(start?.measurement_date ?? todayIST());
   const [entry, setEntry] = useState<Draft>(() => {
     const last = start?.items[start.items.length - 1];
-    return firstDraft(last);
+    return emptyDraft(last ? fromItem(last) : undefined);
   });
   const [editId, setEditId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<Draft | null>(null);
@@ -512,7 +482,6 @@ export function MeasurementBook({
       }
       setEntry((cur) => emptyDraft(cur));
       toast.success(`Row ${serialText(res.item.serial_number)} saved`);
-      if (res.note) toast.warning(res.note);
       requestAnimationFrame(() => heightRef.current?.focus());
     });
   }
@@ -578,7 +547,6 @@ export function MeasurementBook({
         return;
       }
       toast.success("Row updated.");
-      if (res.note) toast.warning(res.note);
       cancelEdit();
     });
   }
@@ -700,7 +668,7 @@ export function MeasurementBook({
 
           {/* The register: one measured opening per row, new rows below. */}
           <div className="rounded-lg border border-[var(--border)] overflow-x-auto">
-            <table className="w-full min-w-[1270px] border-collapse text-sm">
+            <table className="w-full min-w-[1120px] border-collapse text-sm">
               <colgroup>
                 <col style={{ width: 56 }} />
                 <col style={{ width: 140 }} />
@@ -709,7 +677,6 @@ export function MeasurementBook({
                 <col style={{ width: 92 }} />
                 <col style={{ width: 92 }} />
                 <col style={{ width: 130 }} />
-                <col style={{ width: 150 }} />
                 <col />
                 <col style={{ width: 92 }} />
               </colgroup>
@@ -722,7 +689,6 @@ export function MeasurementBook({
                   <th className={`${th} text-right`}>Height (in)</th>
                   <th className={`${th} text-right`}>Length (in)</th>
                   <th className={`${th} text-center`}>Units</th>
-                  <th className={`${th} text-center`}>Picture</th>
                   <th className={`${th} text-center`}>Notes / Special Requirements</th>
                   <th className={th} />
                 </tr>
@@ -753,7 +719,6 @@ export function MeasurementBook({
                       <td className="px-2 py-1.5 align-top leading-8 text-right tabular-nums">{num(i.height_inches)}</td>
                       <td className="px-2 py-1.5 align-top leading-8 text-right tabular-nums">{num(i.length_inches)}</td>
                       <td className="px-2 py-1.5 align-top text-center leading-8 tabular-nums">{unitsTextOf(i)}</td>
-                      <td className="px-2 py-1.5 align-top"><DesignPicture design={i.design} height={i.height_inches} length={i.length_inches} /></td>
                       <td className="px-2 py-1.5 align-top text-center leading-8">
                         {i.notes || <span className="text-[var(--text-muted)]">–</span>}
                         {i.used.length > 0 && <span className="block text-xs leading-4 text-emerald-700">Used in {usedText(i)}</span>}
@@ -800,7 +765,6 @@ export function MeasurementBook({
             <div className="text-xs text-[var(--text-muted)] basis-full space-y-1">
               <p>Enter Height and Length in inches, like 45 3/8. For Rft., only Length is required. Type the whole inches, then tap a fraction button.</p>
               <p>Press + or Enter to save the row. The next row keeps the same Floor and Specify.</p>
-              <p>Picking a product fills in its usual picture. You can choose another one. It also prints on the Estimate and Detail Sheet.</p>
               <p>Product / type is saved with each row. Other estimate details can be selected later.</p>
             </div>
           </div>

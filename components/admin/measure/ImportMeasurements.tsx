@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, selectCls } from "@/components/admin/docs/shared";
 import { listClientMeasurements } from "@/lib/actions/measurements";
 import { CATALOG_LABEL, UNITS, inchesToFraction, type CatalogKey, type EstimateLineInput } from "@/lib/doc-calc";
+import { designForProduct } from "@/lib/designs";
 import type { CatalogMap } from "@/lib/doc-types";
 import { formatDate } from "@/lib/format";
 import { locationOf, serialText, sqftOf, unusedMeasurements, type Measurement, type MeasurementItem } from "@/lib/measure";
@@ -37,6 +38,7 @@ function toLine(m: Measurement, i: MeasurementItem, s: Spec): EstimateLineInput 
     rate: Number(s.rate) || 0,
     specify: s.specify.trim() || place,
     note: i.notes?.trim() ?? "",
+    design: designForProduct(s.product),
     site: {
       itemId: i.id,
       measurementId: m.id,
@@ -46,7 +48,6 @@ function toLine(m: Measurement, i: MeasurementItem, s: Spec): EstimateLineInput 
       height: num(i.height_inches),
       length: num(i.length_inches),
       ...(i.notes?.trim() ? { notes: i.notes.trim() } : {}),
-      ...(i.design ? { design: i.design } : {}),
     },
   };
 }

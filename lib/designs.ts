@@ -1,4 +1,4 @@
-// Pictures of windows and doors for the Measurement Book, the Estimate and the Detail Sheet. They are drawn here, in
+// Pictures of windows and doors for the items of an Estimate and its Detail Sheet. They are drawn here, in
 // the shape of the measured size, so nothing has to be uploaded.
 
 /** What fills one panel, left to right: glass, net, louvers, or a glass door / openable leaf with its hinge side. */

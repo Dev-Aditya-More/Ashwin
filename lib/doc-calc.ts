@@ -119,7 +119,7 @@ export type SiteRef = {
   height: string;
   length: string;
   notes?: string;
-  /** Picture chosen in the Measurement Book (lib/designs.ts). */
+  /** Picture of an item imported while the Measurement Book had pictures; now it is the item's own `design`. */
   design?: string;
 };
 
@@ -158,7 +158,12 @@ export type EstimateLine = {
   manual?: ManualFields;
   /** Size typed by hand (manual.size), printed instead of `height × length`. */
   sizeText?: string;
+  /** Its picture, a key of DESIGNS (lib/designs.ts); "" when none is wanted. */
+  design?: string;
 };
+
+/** An item's picture key, "" when it has none. */
+export const designOf = (l: Pick<EstimateLine, "design" | "site">): string => l.design ?? l.site?.design ?? "";
 
 /** Raw line as typed in the form (dimensions are free text such as "45 1/8"). */
 export type EstimateLineInput = {
@@ -183,6 +188,8 @@ export type EstimateLineInput = {
   manual?: ManualInput;
   /** Imported from the Measurement Book (see SiteRef). */
   site?: SiteRef;
+  /** Its picture, a key of DESIGNS (lib/designs.ts); "" when none is wanted. */
+  design?: string;
 };
 
 /**
@@ -245,6 +252,7 @@ export function calcEstimateLine(l: EstimateLineInput): EstimateLine {
   const specify = String(l.specify ?? "").trim().replace(/\s+/g, " ");
   return {
     ...(l.site?.itemId ? { site: { ...l.site } } : {}),
+    ...(l.design !== undefined ? { design: l.design } : {}),
     ...(note ? { note } : {}),
     ...(specify ? { specify } : {}),
     ...(manual ? { manual } : {}),
@@ -436,7 +444,7 @@ export function sameItemKey(l: EstimateLineInput): string {
   return [
     l.lumpSum ? "fee" : "item",
     l.productType, l.materialType, l.glassType, l.shadeType, l.floorType,
-    dim(l.height), dim(l.length), l.unit, Number(l.rate) || 0, String(l.note ?? "").trim(), String(l.specify ?? "").trim(),
+    dim(l.height), dim(l.length), l.unit, Number(l.rate) || 0, String(l.note ?? "").trim(), String(l.specify ?? "").trim(), l.design ?? "",
   ].join("|").toLowerCase();
 }
 
@@ -474,6 +482,7 @@ export function lineToInput(l: EstimateLine): EstimateLineInput {
     lumpSum: l.lumpSum,
     note: l.note ?? "",
     specify: l.specify ?? "",
+    design: l.lumpSum ? undefined : designOf(l),
     ...(l.manual ? { manual: { ...l.manual } } : {}),
     ...(l.site ? { site: { ...l.site } } : {}),
   };

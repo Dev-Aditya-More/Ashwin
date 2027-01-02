@@ -48,6 +48,7 @@ import {
   tidyInches,
   feetText,
 } from "@/lib/doc-calc";
+import { DESIGNS, designForProduct, designImage } from "@/lib/designs";
 import type { CatalogMap, DocClient, Estimate, Quotation } from "@/lib/doc-types";
 import { FractionButtons, withFraction } from "@/components/admin/measure/FractionButtons";
 import { ImportMeasurements } from "@/components/admin/measure/ImportMeasurements";
@@ -88,6 +89,14 @@ const newLine = (cat: CatalogMap): EstimateLineInput => ({
   qty: 1,
   unit: "Sq.Ft.",
   rate: 0,
+  design: designForProduct(cat.product?.[0] ?? ""),
+});
+
+/** A change to an item. A new product brings its usual picture, unless another one (or none) was chosen by hand. */
+const patched = (l: EstimateLineInput, p: Partial<EstimateLineInput>): EstimateLineInput => ({
+  ...l,
+  ...(p.productType !== undefined && (l.design ?? "") === designForProduct(l.productType) ? { design: designForProduct(p.productType) } : {}),
+  ...p,
 });
 
 export function estimatePrintDoc(e: Estimate): PrintDoc {
@@ -240,8 +249,8 @@ export function EstimateManager({
       }),
     [docLines, discountPct, discountMode, discountAmount, transport, hamali, gstRate]
   );
-  const patchDraft = (p: Partial<EstimateLineInput>) => setDraft((cur) => ({ ...cur, ...p }));
-  const patchRow = (p: Partial<EstimateLineInput>) => setRowDraft((cur) => (cur ? { ...cur, ...p } : cur));
+  const patchDraft = (p: Partial<EstimateLineInput>) => setDraft((cur) => patched(cur, p));
+  const patchRow = (p: Partial<EstimateLineInput>) => setRowDraft((cur) => (cur ? patched(cur, p) : cur));
   const patchLine = (i: number, p: Partial<EstimateLineInput>) => setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...p } : l)));
   const rowChanged = openRow !== null && !!rowDraft && JSON.stringify(rowDraft) !== JSON.stringify(lines[openRow]);
   const draftFilled = !!(draft.height || draft.length || draft.rate || draft.note?.trim());
@@ -587,9 +596,9 @@ export function EstimateManager({
           </datalist>
 
           <div className="rounded-lg border border-[var(--border)] overflow-x-auto">
-            <table data-mobile-center className="w-full min-w-[1060px] table-fixed border-collapse text-sm">
+            <table data-mobile-center className="w-full min-w-[1190px] table-fixed border-collapse text-sm">
               <colgroup>
-                {[44, 124, 112, undefined, 84, 84, 56, 84, 84, 84, 100, 76].map((width, i) => (
+                {[44, 124, 112, undefined, 130, 84, 84, 56, 84, 84, 84, 100, 76].map((width, i) => (
                   <col key={i} style={{ width }} />
                 ))}
               </colgroup>
@@ -599,6 +608,7 @@ export function EstimateManager({
                   <th className={th}>Floor</th>
                   <th className={th}>Specify</th>
                   <th className={th}>Product / Type</th>
+                  <th className={`${th} text-center`}>Picture</th>
                   <th className={`${th} text-right`}>Height (in)</th>
                   <th className={`${th} text-right`}>Length (in)</th>
                   <th className={`${th} text-right`}>Qty</th>
@@ -637,7 +647,7 @@ export function EstimateManager({
                         </tr>
                         <tr className="bg-blue-50/60" onKeyDown={keys}>
                           <td />
-                          <td colSpan={11} className="px-1.5 pb-3">
+                          <td colSpan={12} className="px-1.5 pb-3">
                             <ItemDetails line={rowDraft} onPatch={patchRow} onPick={(k, v) => pickCatalog(k, v, patchRow)} catalog={catalog} />
                           </td>
                         </tr>
@@ -663,6 +673,7 @@ export function EstimateManager({
                         {l.note?.trim() && <span className="block text-xs leading-4 italic text-[var(--text-muted)]">{l.note}</span>}
                         {c.sizeText && <span className="block text-xs leading-4 text-[var(--text-muted)]">Size: {c.sizeText}</span>}
                       </td>
+                      <td className={tdCls}><ItemPicture line={l} /></td>
                       {([["height", "heightFt"], ["length", "lengthFt"]] as const).map(([k, ft]) => (
                         <td key={k} className={`${text} text-right tabular-nums`}>
                           {(sized && l[k]) || "–"}
@@ -704,7 +715,7 @@ export function EstimateManager({
                 </tr>
                 <tr className="bg-[var(--bg-2)]/40" onKeyDown={entryKeys}>
                   <td />
-                  <td colSpan={11} className="px-1.5 pb-2 space-y-2">
+                  <td colSpan={12} className="px-1.5 pb-2 space-y-2">
                     <button type="button" aria-expanded={entryMore} onClick={() => setEntryMore((v) => !v)} className="flex items-center gap-1 text-left text-xs text-[var(--brand-2)] hover:underline">
                       {entryMore ? <ChevronUp className="size-3.5 shrink-0" /> : <ChevronDown className="size-3.5 shrink-0" />}
                       {entryMore ? "Hide details" : "Material, glass, shade, notes"}
@@ -726,6 +737,7 @@ export function EstimateManager({
             <p>Enter Height and Length in inches, like 45 3/8. Type the whole inches, then tap a fraction button.</p>
             <p>Press + or Enter to add the row. The next row keeps the same floor, product, material and glass.</p>
             <p>Sq.Ft. and Rft. round each side up to the next half foot. Sq.Mtr. uses the exact size. Nos. and Set charge per piece. LS means the rate is the full amount.</p>
+            <p>Picking a product fills in its usual picture. You can choose another one or No picture. It prints on the Estimate and Detail Sheet.</p>
             <p>You can type over Billed and Amount. Press ✏️ to change anything else in a row.</p>
           </div>
         </div>
@@ -996,6 +1008,14 @@ function CatalogSelect({ k, line, catalog, onPick, className }: Pick<ItemProps, 
   );
 }
 
+/** The item's picture, in the shape of its size. */
+function ItemPicture({ line }: { line: EstimateLineInput }) {
+  const c = calcEstimateLine(line);
+  const img = designImage(line.design, c.lengthIn, c.heightIn);
+  // eslint-disable-next-line @next/next/no-img-element
+  return img && line.design ? <img src={img.src} width={img.width} height={img.height} alt={DESIGNS[line.design].label} title={DESIGNS[line.design].label} className="mx-auto" /> : null;
+}
+
 /** The item's cells as inputs, Floor to Amount. Used by the entry row and by the row being edited. */
 function ItemCells({
   line,
@@ -1050,6 +1070,15 @@ function ItemCells({
       </td>
       <td className={tdCls}>
         <CatalogSelect k="product" line={line} catalog={catalog} onPick={onPick} className={cellSel} />
+      </td>
+      <td className={tdCls}>
+        <select className={`${cellSel} mb-1`} aria-label="Picture" value={line.design ?? ""} onChange={(e) => onPatch({ design: e.target.value })}>
+          <option value="">No picture</option>
+          {Object.entries(DESIGNS).map(([key, d]) => (
+            <option key={key} value={key}>{d.label}</option>
+          ))}
+        </select>
+        <ItemPicture line={line} />
       </td>
       <td className={tdCls}>{size("height")}</td>
       <td className={tdCls}>{size("length")}</td>
