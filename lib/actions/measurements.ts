@@ -17,6 +17,9 @@ import {
 const SETUP =
   "Database setup needed: run supabase/migrations/0016_measurement_book.sql, supabase/migrations/0018_measurement_product_units.sql, and supabase/migrations/0020_measurement_rft_height.sql in the Supabase SQL editor.";
 
+/** The picture column is not there yet: the row is saved without its picture. */
+const NO_DESIGN = "Saved without the picture. To save pictures, run supabase/migrations/0028_measurement_design.sql in the Supabase SQL editor.";
+
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 function missing(error: { code?: string; message?: string } | null | undefined) {
@@ -151,6 +154,7 @@ function rowValues(r: MeasurementItemInput) {
     height_inches: inches(r.height),
     length_inches: inches(r.length),
     notes: r.notes.trim() || null,
+    design: r.design || null,
   };
 }
 
@@ -162,7 +166,7 @@ export async function saveMeasurementItem(input: {
   measurementId: string | null;
   header: MeasurementHeader;
   row: MeasurementItemInput;
-}): Promise<Result<{ measurementId: string; item: MeasurementItem }>> {
+}): Promise<Result<{ measurementId: string; item: MeasurementItem; note?: string }>> {
   const bad = measurementError(input.row) || (input.measurementId ? "" : headerError(input.header));
   if (bad) return { ok: false, error: bad };
   const supabase = await createClient();
@@ -175,6 +179,8 @@ export async function saveMeasurementItem(input: {
   }
 
   const actor = await currentUserEmail(supabase);
+  const { design, ...plain } = rowValues(input.row);
+  let noDesign = false;
   // Next serial = highest so far + 1; if two phones save at once, the unique constraint makes one retry.
   for (let attempt = 0; attempt < 4; attempt++) {
     const { data: last, error: lastErr } = await supabase
@@ -187,7 +193,7 @@ export async function saveMeasurementItem(input: {
     const serial = (Number(last?.[0]?.serial_number) || 0) + 1;
     const { data, error } = await supabase
       .from("measurement_items")
-      .insert({ measurement_id: measurementId, serial_number: serial, ...rowValues(input.row), ...(actor ? { created_by: actor } : {}) })
+      .insert({ measurement_id: measurementId, serial_number: serial, ...plain, ...(noDesign ? {} : { design }), ...(actor ? { created_by: actor } : {}) })
       .select("*")
       .single();
     if (!error && data) {
@@ -196,8 +202,13 @@ export async function saveMeasurementItem(input: {
       return {
         ok: true,
         measurementId,
+        ...(noDesign && design ? { note: NO_DESIGN } : {}),
         item: { ...item, height_inches: Number(item.height_inches), length_inches: Number(item.length_inches), used: [] },
       };
+    }
+    if (!noDesign && missing(error)) {
+      noDesign = true;
+      continue;
     }
     if (error?.code !== "23505") return failed(error, "Could not save the measurement.");
   }
@@ -205,14 +216,18 @@ export async function saveMeasurementItem(input: {
 }
 
 /** Edits a saved row (its serial number stays). Estimates already made from it are not changed. */
-export async function updateMeasurementItem(id: string, row: MeasurementItemInput): Promise<Result> {
+export async function updateMeasurementItem(id: string, row: MeasurementItemInput): Promise<Result<{ note?: string }>> {
   const bad = measurementError(row);
   if (bad) return { ok: false, error: bad };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("measurement_items").update(rowValues(row)).eq("id", id).select("id");
+  const { design, ...plain } = rowValues(row);
+  const save = (values: object) => supabase.from("measurement_items").update(values).eq("id", id).select("id");
+  let { data, error } = await save({ ...plain, design });
+  const noDesign = missing(error);
+  if (noDesign) ({ data, error } = await save(plain));
   if (error || !data?.length) return failed(error, "Could not update the measurement.");
   revalidatePath("/admin/measurements");
-  return { ok: true };
+  return { ok: true, ...(noDesign && design ? { note: NO_DESIGN } : {}) };
 }
 
 /** Deletes one row. The other rows keep their serial numbers, so numbers already used on estimates stay true. */

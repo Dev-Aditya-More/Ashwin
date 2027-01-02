@@ -52,6 +52,8 @@ export type MeasurementItem = {
   height_inches: number;
   length_inches: number;
   notes: string | null;
+  /** Its picture, a key of DESIGNS (lib/designs.ts). Missing before migration 0028. */
+  design?: string | null;
   created_at: string;
   updated_at: string;
   used: MeasurementUse[];
@@ -67,6 +69,7 @@ export type MeasurementItemInput = {
   height: string;
   length: string;
   notes: string;
+  design: string;
 };
 
 /** Where the row was measured, as people say it: "Bedroom 1", or the custom place typed in. */

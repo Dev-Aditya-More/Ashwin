@@ -14,6 +14,7 @@ import { KEEP_LINK } from "@/lib/pay-against";
 import { DISCOUNT_LIMIT, chosenDiscount, paymentDiscount } from "@/lib/payment-discount";
 import { must, one, readAll, removeRow } from "@/lib/supabase-rows";
 import { deleteSheetLabour } from "@/lib/sheet-labour";
+import { removeSheetProject } from "@/lib/sheet-project";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Client, ClientBalance, ClientWork, ClientPayment } from "@/lib/types";
 
@@ -421,6 +422,8 @@ export async function deleteClientWork(id: string) {
   const { data: sheets, error: readError } = await supabase.from("estimates").select("id").eq("client_work_id", id);
   if (readError && !["42P01", "42703", "PGRST204", "PGRST205"].includes(readError.code)) throw readError;
   const ids = ((sheets ?? []) as { id: string }[]).map((e) => e.id);
+  const { data: entry, error: entryError } = await supabase.from("client_work").select("project_id, description").eq("id", id).maybeSingle();
+  if (entryError) throw entryError;
   if (ids.length) {
     await deleteSheetLabour(supabase, ids);
     const { error } = await supabase.from("estimates").update({ confirmed_at: null, client_work_id: null }).in("id", ids);
@@ -428,6 +431,7 @@ export async function deleteClientWork(id: string) {
   }
   const { error } = await supabase.from("client_work").delete().eq("id", id);
   if (error) throw error;
+  if (entry?.project_id && (ids.length || String(entry.description).startsWith("Estimate / Detail Sheet"))) await removeSheetProject(supabase, entry.project_id);
   // The labour ledgers, balances and dashboard change too.
   revalidatePath("/admin", "layout");
 }

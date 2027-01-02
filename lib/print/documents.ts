@@ -6,6 +6,7 @@ import type { EstimateLine, QuoteLine } from "@/lib/doc-calc";
 import { arnavLogoUrl, civilLogoUrl, esc, fmtDate, logoUrl, money, printHtmlInFrame } from "@/lib/print/frame";
 import type { PrintOptions } from "@/lib/print/frame";
 import { getPrintTheme } from "@/lib/print/theme";
+import { designImage } from "@/lib/designs";
 import { feetSizeOf, formatUnitQuantity, inchSizeOf, locationOf, serialText, unitQuantityOf, type Measurement } from "@/lib/measure";
 
 /** Every printed sheet shows feet as decimals (4.5′), never as fractions (4 1/2′). */
@@ -224,6 +225,13 @@ function fillerRow(cols: number) {
 /** A cell value that says nothing: empty, "N/A", "NA", "-" … */
 const blank = (v: unknown) => /^\s*(n\/?a|-+|—|none)?\s*$/i.test(String(v ?? ""));
 
+/** A row's picture from the Measurement Book; "" when it has none. */
+function designCell(design: string | null | undefined, lengthIn: number, heightIn: number, maxW = 76, maxH = 58) {
+  const img = designImage(design, lengthIn, heightIn, maxW, maxH);
+  return img ? `<img src="${img.src}" width="${img.width}" height="${img.height}" style="display:block;margin:1px auto">` : "";
+}
+const lineDesign = (l: EstimateLine) => designCell(l.site?.design, l.lengthIn, l.heightIn);
+
 /** Where an item goes at the site: its Specify, else the Measurement Book place, else (older items) its note. */
 function specifyOf(l: EstimateLine) {
   const place = String(l.specify ?? "").trim() || String(l.site?.specify ?? "").trim();
@@ -257,6 +265,8 @@ function measuredTable(
   const all: Col[] = [
     { head: "Sr.", cls: "c", cell: (_l, i) => String(i + 1) },
     { head: "Product / Type", cls: "d", cell: (l) => (opts.notes === false ? esc(l.productType || "") : describe(l)) },
+    // Not last: the totals under the table line up with the last column, Amount.
+    { head: "Image", cls: "c", cell: lineDesign, optional: lineDesign },
     ...(opts.specify ? [{ head: "Specify", cls: "d", cell: (l: EstimateLine) => esc(specifyOf(l)), optional: (l: EstimateLine) => specifyOf(l) }] : []),
     { head: "Material", cell: (l) => esc(l.materialType || ""), optional: (l) => l.materialType },
     { head: "Glass Type", cell: (l) => esc(l.glassType || ""), optional: (l) => l.glassType },
@@ -386,7 +396,7 @@ export function printQuotationOrEstimate(
   party: PrintParty
 ) {
   const quote = kind === "quotation";
-  if (!quote) lines = mergeForPrint(lines as EstimateLine[], { ignoreNotes: true, splitBy: specifyOf });
+  if (!quote) lines = mergeForPrint(lines as EstimateLine[], { ignoreNotes: true, splitBy: (l) => `${specifyOf(l)}|${l.site?.design ?? ""}` });
   // Civil / Interior estimates are fees only: print Sr. | Description | Amount instead of the measured-glass columns.
   const fees = !quote && lines.length > 0 && (lines as EstimateLine[]).every((l) => l.lumpSum);
   const rows = lines
@@ -944,20 +954,24 @@ ${frameEnd(COMPANY.enterprises)}</body></html>`;
 export function printMeasurementSheet(party: PrintParty, sessions: Measurement[]) {
   const one = sessions.length === 1;
   const latest = sessions.reduce((d, m) => (m.measurement_date > d ? m.measurement_date : d), "");
-  const head = `<tr><th class="c">Sr.</th><th>Floor</th><th class="d">Specify</th><th>Product / Type</th><th class="c">Size (inches)</th><th class="c">Size (ft)</th><th class="c">Units</th><th class="c">Notes</th></tr>`;
-  const cols = `<colgroup><col style="width:5%"><col style="width:12%"><col style="width:13%"><col style="width:16%"><col style="width:17%"><col style="width:11%"><col style="width:14%"><col></colgroup>`;
+  const pictures = sessions.some((m) => m.items.some((i) => designCell(i.design, i.length_inches, i.height_inches)));
+  const span = pictures ? 9 : 8;
+  const head = `<tr><th class="c">Sr.</th><th>Floor</th><th class="d">Specify</th><th>Product / Type</th>${pictures ? '<th class="c">Image</th>' : ""}<th class="c">Size (inches)</th><th class="c">Size (ft)</th><th class="c">Units</th><th class="c">Notes</th></tr>`;
+  const cols = pictures
+    ? `<colgroup><col style="width:5%"><col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:10%"><col style="width:12%"><col></colgroup>`
+    : `<colgroup><col style="width:5%"><col style="width:12%"><col style="width:13%"><col style="width:16%"><col style="width:17%"><col style="width:11%"><col style="width:14%"><col></colgroup>`;
   const section = (m: Measurement) => {
     const rows = m.items
       .map(
         (i) =>
-          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td>${esc(i.product_type ?? "")}</td><td class="c">${esc(inchSizeOf(i.height_inches, i.length_inches))}</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches, feetDecimal))}</td><td class="c">${esc(formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit))}</td><td class="d">${esc(i.notes ?? "")}</td></tr>`
+          `<tr><td class="c">${serialText(i.serial_number)}</td><td>${esc(i.floor)}</td><td class="d">${esc(locationOf(i))}</td><td>${esc(i.product_type ?? "")}</td>${pictures ? `<td class="c">${designCell(i.design, i.length_inches, i.height_inches)}</td>` : ""}<td class="c">${esc(inchSizeOf(i.height_inches, i.length_inches))}</td><td class="c">${esc(feetSizeOf(i.height_inches, i.length_inches, feetDecimal))}</td><td class="c">${esc(formatUnitQuantity(unitQuantityOf(i.height_inches, i.length_inches, i.unit), i.unit))}</td><td class="d">${esc(i.notes ?? "")}</td></tr>`
       )
       .join("");
     const totals = new Map<string, number>();
     for (const i of m.items) totals.set(i.unit, (totals.get(i.unit) ?? 0) + unitQuantityOf(i.height_inches, i.length_inches, i.unit));
     const totalText = [...totals].map(([unit, quantity]) => formatUnitQuantity(quantity, unit)).map(esc).join("<br>");
     const title = one ? "" : `<h3 class="ms">${esc(m.site_name || "Site")} <span>· ${esc(fmtDate(m.measurement_date))}</span></h3>`;
-    return `${title}<table class="it items">${cols}<thead>${head}</thead><tbody>${rows || '<tr><td colspan="8" class="c">No rows</td></tr>'}${one ? fillerRow(8) : ""}<tr class="tot"><td colspan="6" class="r"><b>Total (${m.items.length} rows)</b></td><td class="c" style="white-space:nowrap"><b>${totalText}</b></td><td></td></tr></tbody>${closeRow(8)}</table>`;
+    return `${title}<table class="it items">${cols}<thead>${head}</thead><tbody>${rows || `<tr><td colspan="${span}" class="c">No rows</td></tr>`}${one ? fillerRow(span) : ""}<tr class="tot"><td colspan="${span - 2}" class="r"><b>Total (${m.items.length} rows)</b></td><td class="c" style="white-space:nowrap"><b>${totalText}</b></td><td></td></tr></tbody>${closeRow(span)}</table>`;
   };
   const extra = one && sessions[0].site_name ? [`Site: ${esc(sessions[0].site_name)}`] : [];
   const partyHtml = [`<b class="pn">${esc(party.name)}</b>`, party.phone ? `Mobile: ${esc(party.phone)}` : "", party.address ? `Address: ${addrLines(party.address)}` : "", ...extra]

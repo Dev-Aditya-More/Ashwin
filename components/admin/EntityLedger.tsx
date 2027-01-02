@@ -190,7 +190,7 @@ export function ClientLedgerTable({
         ),
         del: {
           ...(w.description.startsWith("Estimate / Detail Sheet")
-            ? { what: "Detail Sheet entry", note: "Labour work assigned from this Detail Sheet will also be removed from the labour ledgers. The estimate stays." }
+            ? { what: "Detail Sheet entry", note: "Labour work assigned from this Detail Sheet will also be removed from the labour ledgers. Its project is removed too, unless it has other work or costs in it. The estimate and payments stay." }
             : { what: "work entry" }),
           action: deleteClientWork.bind(null, w.id),
         },

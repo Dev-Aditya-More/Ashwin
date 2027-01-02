@@ -46,6 +46,7 @@ function toLine(m: Measurement, i: MeasurementItem, s: Spec): EstimateLineInput 
       height: num(i.height_inches),
       length: num(i.length_inches),
       ...(i.notes?.trim() ? { notes: i.notes.trim() } : {}),
+      ...(i.design ? { design: i.design } : {}),
     },
   };
 }

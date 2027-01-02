@@ -73,16 +73,24 @@ export default async function DashboardPage({
         <Stats />
       </Suspense>
 
-      <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={3} rows={2} /></div>}>
-        <ProjectsAtAGlance />
-      </Suspense>
+      {/* Quick Add comes before Projects on a computer, after it on a phone. */}
+      <div className="flex flex-col gap-6">
+        <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={5} /></div>}>
+          <QuickAdd />
+        </Suspense>
+        <div className="order-first md:order-none">
+          <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={3} rows={2} /></div>}>
+            <ProjectsAtAGlance />
+          </Suspense>
+        </div>
+      </div>
 
       {/* Quick Access hidden for now - uncomment (and the import above) to bring it back.
       <QuickAccess />
       */}
 
-      <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={5} /></div>}>
-        <Operations />
+      <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={3} /></div>}>
+        <ReceivablesQuickAccess />
       </Suspense>
 
       {/* Two columns on wide screens instead of one long stack. */}
@@ -127,19 +135,9 @@ async function Stats() {
   );
 }
 
-async function Operations() {
+async function QuickAdd() {
   const [parties, projects] = await Promise.all([listPartyOptions(), dashboardProjects()]);
-
-  return (
-    <div className="space-y-6">
-      <QuickAddTransaction clients={parties.clients} labourers={parties.labourers} vendors={parties.vendors} projects={projects} />
-
-      <Suspense fallback={<div className="animate-pulse"><TableSkeleton columns={4} rows={3} /></div>}>
-        <ReceivablesQuickAccess />
-      </Suspense>
-
-    </div>
-  );
+  return <QuickAddTransaction clients={parties.clients} labourers={parties.labourers} vendors={parties.vendors} projects={projects} />;
 }
 
 const BUCKET_TONE = ["text-emerald-700", "text-amber-700", "text-orange-700", "text-rose-700"];

@@ -119,6 +119,8 @@ export type SiteRef = {
   height: string;
   length: string;
   notes?: string;
+  /** Picture chosen in the Measurement Book (lib/designs.ts). */
+  design?: string;
 };
 
 export type EstimateLine = {
